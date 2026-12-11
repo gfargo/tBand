@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tband",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A four-track groovebox for your terminal: drums, bass, chords and lead, locked to a key, layered with a smart looper. Built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tBand",
