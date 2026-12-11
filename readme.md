@@ -1,53 +1,51 @@
-# tBand
+# tBand 🎛️
+
+[![npm](https://img.shields.io/npm/v/@gfargo/tband)](https://www.npmjs.com/package/@gfargo/tband)
+[![Node.js 22+](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Built with Ink](https://img.shields.io/badge/built%20with-Ink-7c3aed)](https://github.com/vadimdemedes/ink)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A four-track groovebox for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
-Play drums, bass, chords and lead on your keyboard, locked to a key so nothing sounds wrong. Loop what you play, layer more on top, and shape every sound. You can even hum a melody or beatbox into the mic, and tBand turns it into notes, chords or a brand-new drum kit.
+Play drums, bass, chords and lead on your keyboard, locked to a key so nothing sounds wrong. Loop what you play, layer more on top, and shape every sound. Hum a melody or beatbox into the mic, and tBand turns it into notes, chords or a brand-new drum kit. Every sound is synthesized by tBand itself, so there's nothing to download.
 
-Every sound is synthesized by tBand itself, so there's nothing to download.
+![tBand looping drums, bass and chords while a lead line is played on the keyboard](media/tband-loop.gif)
+
+- **Four tracks** of drums, bass, chords and lead, each with eight sounds to start from
+- **Locked to a key:** pentatonic, diatonic or chromatic, with a chord on every scale degree that moves smoothly to the next
+- **A smart looper** that starts on your first note, rounds to whole bars, and keeps every overdub as a layer you can undo
+- **A full synth per track:** two oscillators with FM and unison, a filter, envelopes, two LFOs, six modulation slots and an effects chain
+- **Audio to music:** hum, sing or beatbox into the mic, or load a WAV, and get a bass line, a lead, chords, a beat or a new kit
+- **MIDI and WAV export**, and songs that save when you quit
 
 ## Install
 
 tBand needs Node.js 22 or newer.
 
 ```bash
-npx tband
+npx @gfargo/tband
 # or
-npm install --global tband
+npm install --global @gfargo/tband
 tband
 ```
 
-tBand streams its audio to a player on your PATH: `pacat` or `aplay` on Linux, or [SoX](https://sourceforge.net/projects/sox/) (`play`) or ffmpeg (`ffplay`) anywhere. For recording from the mic, it uses `parec`, SoX's `rec`, `arecord` or ffmpeg.
-
-## The four tracks
-
-| Track    | What the keys play                                                               |
-| -------- | -------------------------------------------------------------------------------- |
-| 1 Drums  | Twelve pads: kick, snare, clap, rim, hats, toms, crash, ride and cowbell         |
-| 2 Bass   | Scale notes, from low on the bottom row to an octave up on each row above        |
-| 3 Chords | One chord per scale degree: triads on the bottom row, sevenths, then sus4 chords |
-| 4 Lead   | Scale notes, an octave higher than the bass                                      |
-
-Every track has eight sounds to start with, and you can save your own.
-
-- **Drums:** Circuit, Studio, Dusty, Boom, Brush, Clank, Chip and Hand.
-- **Bass:** Round Sub, Rubber, Acid Squelch, Pluck, Wood, Growl, FM Slap and Chip.
-- **Chords:** Glass Keys, Warm Pad, Organ, Strum, Brass Stab, Super Saw, Bell and Lo-fi Keys.
-- **Lead:** Soft Square, Saw Lead, Whistle, Sync Sweep, Flute-ish, Chip, Mono Glide and Pluck Arp.
-
-Chords are voiced close to the chord before them, so changes sound smooth. Run `tband kits` to list every sound with a short description.
+tBand streams its audio to a player on your `PATH`. For the tightest timing, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). SoX's `rec` also records the mic. See [Sound](#sound).
 
 ## Playing
 
-The keys sit in three rows of seven. Each row covers a whole octave of the scale, so you can play by shape:
+Pick a track with `1`–`4` or `Tab`. The keys sit in three rows of seven, and each row covers a whole octave of the scale, so you can play by shape:
 
 ```text
-  Q W E R T Y U      octave up / sus4 chords
- A S D F G H J       middle / seventh chords
-Z X C V B N M        bottom / triads
+  Q W E R T Y U      octave up   /  sus4 chords
+ A S D F G H J       middle      /  seventh chords
+Z X C V B N M        bottom      /  triads
 ```
 
-Hold `Shift` for an accent. The screen shows what each key plays on the current track: note names, chord numerals like `ii` and `V7`, or drum pads. The chord you just played shows by name, like `Ebmaj7`.
+On the drums track the same keys are twelve pads: kick, snare, hat and open hat on the bottom row, clap and three toms in the middle, and rim, cowbell, ride and crash on top. Hold `Shift` for an accent.
+
+| Lead                                                            | Chords                                                                       |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![Playing the lead track in C minor](media/tband-play-lead.png) | ![The chords track, one chord per scale degree](media/tband-play-chords.png) |
 
 | Keys            | What they do                                     |
 | --------------- | ------------------------------------------------ |
@@ -65,52 +63,69 @@ Hold `Shift` for an accent. The screen shows what each key plays on the current 
 | `0`             | Tap the tempo                                    |
 | `5` `8` `9`     | Metronome click, quantize, scale                 |
 | `o` `k` `i`     | The Sound, Song and Convert screens              |
-| `?`             | Every key                                        |
+| `?`             | Show every key                                   |
 | `Esc`           | Back, or silence everything                      |
 | `Ctrl+C`        | Quit (your song is saved)                        |
 
-In terminals that support the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) (kitty, WezTerm, foot, Ghostty, iTerm2 and others), tBand hears exactly when you let go of a key, so held notes last as long as you hold them. Elsewhere it estimates the release.
+### Sounds
+
+| Track  | Sounds                                                                             |
+| ------ | ---------------------------------------------------------------------------------- |
+| Drums  | Circuit, Studio, Dusty, Boom, Brush, Clank, Chip, Hand                             |
+| Bass   | Round Sub, Rubber, Acid Squelch, Pluck, Wood, Growl, FM Slap, Chip                 |
+| Chords | Glass Keys, Warm Pad, Organ, Strum, Brass Stab, Super Saw, Bell, Lo-fi Keys        |
+| Lead   | Soft Square, Saw Lead, Whistle, Sync Sweep, Flute-ish, Chip, Mono Glide, Pluck Arp |
+
+`tband kits` lists them all with a short description, along with any you've saved.
 
 ## Looping
 
 1. Press `Enter` to arm the looper. It waits for you.
-2. Play. The loop starts on your first note. If you play along with the click, it starts on the click.
-3. Press `Enter` again to close the loop. Its length rounds to whole bars, and it starts playing right away.
-4. Pick another track and press `Enter` to record on top of it. Each pass is a layer that `Backspace` takes away again.
+2. Play. The loop starts on your first note, or on the click if you play along with it.
+3. Press `Enter` again to close the loop. Its length rounds to whole bars, and it plays straight away.
+4. Pick another track and press `Enter` to record on top. Each pass is a layer, and `Backspace` takes the newest one away.
 
-Notes snap to the quantize grid (1/16 to start with; `8` changes it, and Off keeps your timing). The loop bar at the top shows where you are, and each track's lane shows its notes.
+Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to Off for your own timing. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
+
+![Playing the drums track over the loop](media/tband-play-drums.png)
 
 ## Shaping the sound
 
 Press `o` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps.
 
-- **Bass, chords and lead** each have two oscillators (with FM, detune and unison), a filter with its own envelope, an amp envelope, glide, and two LFOs. Six modulation slots route the LFOs, the mod envelope, velocity, key position or the tone and space controls to pitch, filter, FM, drive, pan, the effects and more.
+- **Bass, chords and lead** each have two oscillators (with FM, detune, pulse width, noise and unison), a filter with its own envelope, an amp envelope, glide and two LFOs. Six modulation slots route the LFOs, the mod envelope, velocity, key position or the tone and space controls to pitch, filter, FM, drive, pan, the effects and more.
 - **Every track** has an effects chain: drive, a filter, chorus, a tempo-synced delay and reverb.
-- **Drums** let you tune, shorten, level and pan each pad. Play a pad to pick which one you're editing.
+- **Drums** let you tune, shorten, level and pan each pad. Play a pad to pick which one you're editing, and `p` plays it again.
 
-Save the result as your own sound from the Song screen (`k`). Your sounds sit next to the built-in ones.
+Save the result as your own sound from the Song screen. It shows up next to the built-in ones.
+
+| Sound                                                         | Song                                                                |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| ![The Sound screen for the bass track](media/tband-sound.png) | ![The Song screen with save, open and export](media/tband-song.png) |
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI or bounce it to a WAV file. Songs are saved in `~/.config/tband/songs` (or your `XDG_CONFIG_HOME`), and the song you're working on is saved when you quit.
+Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. The song you're working on is saved when you quit.
 
 ## Turning audio into music
 
-Press `i` for the Convert screen. Pick a source: the microphone, or a WAV file from the current folder or from `--convert`.
+Press `i` for the Convert screen and pick a source: the microphone, or a WAV file from the current folder or from `--convert`.
 
-- **On the bass, chords or lead track,** tBand follows the pitch of what you hum, sing or play. It turns it into notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
-- **On the drums track,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets its own name, and you can pick it like any other.
+- **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
+- **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
 
-With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get one bar of clicks to count you in. Whatever you convert goes on the track as a new layer, so `Backspace` takes it away if you don't like it. Recordings are kept in `~/.config/tband/recordings`.
+With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away if you don't like it.
 
-You can do the same from the command line:
+![Converting a hummed melody into a lead line](media/tband-convert.png)
+
+The same works from the command line:
 
 ```bash
-tband convert hum.wav --track bass            # show the notes
-tband convert beatbox.wav --track drums --out beat.mid
+tband convert hum.wav --track bass                       # show the notes
+tband convert beatbox.wav --track drums --out beat.mid   # write them as MIDI
 ```
 
-## Command line
+## Options
 
 ```text
 tband                           Play
@@ -129,18 +144,61 @@ tband kits                      List the sounds for every track
 --output       Sound output: pacat, aplay, sox, ffplay, ... or none
 --stream       Custom command that plays raw audio from stdin
 --latency      Output latency in seconds, to line up what you record
+--track        With convert: drums, bass, chords or lead (default lead)
+--out          With convert: write the result to a .mid file
+--passes       With export: how many times to play the loop
 ```
+
+Songs, your own sounds and mic recordings are kept in your config folder: `~/.config/tband`, or under `XDG_CONFIG_HOME` if you set it.
+
+## Key releases and your terminal
+
+Terminals traditionally only report that a key was pressed, never that it was let go. tBand uses the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) to hear real releases, so a held note lasts exactly as long as you hold the key.
+
+Terminals that report key releases:
+
+- kitty, Ghostty, foot, Alacritty, Warp, Rio
+- iTerm2 3.5 or newer
+- WezTerm, with `enable_kitty_keyboard = true` in its config
+- Windows Terminal 1.25 or newer
+- VS Code's terminal 1.109 or newer
+
+Everywhere else every key still plays, and tBand estimates releases from your keyboard's auto-repeat. The help screen shows which mode you're in.
+
+tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18:
+
+![tBand in a 64-column window](media/tband-narrow.png)
+
+## Sound
+
+tBand mixes its own audio and streams it to one long-running player, scheduling every note ahead of time. It looks for one of these on your `PATH`:
+
+- `pacat` (PulseAudio and PipeWire) or `aplay` (ALSA) on Linux
+- `play` from SoX, or `ffplay`, anywhere
+
+To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
+
+```bash
+tband --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
+```
+
+For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how much your output lags with `--latency 0.05`.
 
 ## Development
 
 ```bash
 yarn install
-yarn build
-yarn start
-yarn test   # builds, then runs the ava tests
-yarn lint   # prettier and xo
+yarn build    # compile to dist
+yarn dev      # recompile on change
+yarn test     # build, then run the tests
+yarn lint     # prettier and xo
 ```
+
+- `src/engine` is the synth: voices, the four track channels, effects and the frame-exact scheduler.
+- `src/song` holds songs, the looper, and MIDI and WAV export.
+- `src/analysis` and `src/convert` turn audio into pitches, hits, notes and kits.
+- `src/band` ties it together with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 
 ## License
 
-MIT
+MIT © gfargo
