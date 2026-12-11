@@ -1,0 +1,489 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import type { AudioOutput } from '../audio/output.js'
+import { encodeWav } from '../audio/wav.js'
+import type { PadId } from '../drums/pads.js'
+import { Engine } from '../engine/engine.js'
+import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
+import { SCALE_MODES, type Key } from '../music/theory.js'
+import { drumSounds } from '../sounds/drums.js'
+import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
+import { bounceSong, songToMidi } from '../song/export.js'
+import { Looper, type HeldRecording } from '../song/looper.js'
+import {
+  QUANTIZE_STEPS,
+  loadSong,
+  newSong,
+  newTrack,
+  saveSong,
+  songFile,
+  type Song,
+} from '../song/song.js'
+import { playForKey, type Played } from './layout.js'
+
+type HeldKey = {
+  track: number
+  played: Played
+  recording: HeldRecording | undefined
+}
+
+export const DEFAULT_VELOCITY = 0.8
+export const ACCENT_VELOCITY = 1
+
+/**
+The instrument as the screen sees it: four tracks, the looper and every
+action a key can take. The screen only draws; this does the work.
+*/
+export class Band {
+  song: Song
+  engine: Engine
+  looper: Looper
+  /**
+  The track the keys play.
+  */
+  track = 0
+  /**
+  The last thing played on each track, for the screen.
+  */
+  lastPlayed: Array<string | undefined> = [
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]
+
+  message: string | undefined
+  output: AudioOutput | undefined
+  onChange?: () => void
+  private readonly held = new Map<string, HeldKey>()
+  private previousChord: number[] | undefined
+  private taps: number[] = []
+
+  constructor(
+    readonly sampleRate: number,
+    song: Song = newSong()
+  ) {
+    this.song = song
+    this.engine = new Engine(
+      song.tracks.map((track) => track.sound),
+      sampleRate,
+      drumSounds,
+      song.tempo
+    )
+    this.looper = new Looper(song, this.engine, sampleRate)
+    this.looper.onChange = () => {
+      this.changed()
+    }
+
+    for (let index = 0; index < song.tracks.length; index++) {
+      this.syncTrack(index)
+    }
+  }
+
+  /**
+  The engine frame the player hears now (or the next frame, with no output).
+  */
+  heard(): number {
+    return this.output?.heardFrame() ?? this.engine.frame
+  }
+
+  changed(): void {
+    this.onChange?.()
+  }
+
+  /**
+  Call `listener` on every change, until the returned function is called.
+  */
+  listen(listener: () => void): () => void {
+    this.onChange = listener
+    return () => {
+      if (this.onChange === listener) {
+        this.onChange = undefined
+      }
+    }
+  }
+
+  say(message: string | undefined): void {
+    this.message = message
+    this.changed()
+  }
+
+  get trackState() {
+    return this.song.tracks[this.track]!
+  }
+
+  /**
+  Push a track's settings (sound, mute, macros) to the engine.
+  */
+  syncTrack(index: number): void {
+    const state = this.song.tracks[index]
+    const channel = this.engine.tracks[index]
+    if (!state || !channel) {
+      return
+    }
+
+    channel.setSound(state.sound)
+    channel.muted = state.muted
+    channel.soloed = state.soloed
+    channel.tone = state.tone
+    channel.space = state.space
+  }
+
+  // Playing
+
+  keyDown(key: string, velocity = DEFAULT_VELOCITY): boolean {
+    const lower = key.toLowerCase()
+    if (this.held.has(lower)) {
+      return true
+    }
+
+    const state = this.trackState
+    const played = playForKey(
+      state.sound.kind,
+      lower,
+      { key: this.song.key, scale: this.song.scale, octave: state.octave },
+      this.previousChord
+    )
+    if (!played) {
+      return false
+    }
+
+    const { track } = this
+    const heard = this.heard()
+    let recording: HeldRecording | undefined
+    if (played.kind === 'pad') {
+      this.engine.now({ type: 'hit', track, pad: played.pad, velocity })
+      recording = this.looper.noteStart(
+        track,
+        undefined,
+        played.pad,
+        velocity,
+        heard
+      )
+    } else {
+      if (state.sound.kind === 'chords') {
+        this.previousChord = played.notes
+        // A new chord replaces the one still ringing from another key.
+        for (const [other, held] of this.held) {
+          if (held.track === track && held.played.kind === 'notes') {
+            this.keyUp(other)
+          }
+        }
+      }
+
+      const strum = Math.round((state.sound.strum ?? 0) * this.sampleRate)
+      for (const [index, note] of played.notes.entries()) {
+        this.engine.schedule(this.engine.frame + index * strum, {
+          type: 'noteOn',
+          track,
+          note,
+          velocity,
+        })
+      }
+
+      recording = this.looper.noteStart(
+        track,
+        played.notes,
+        undefined,
+        velocity,
+        heard
+      )
+      this.held.set(lower, { track, played, recording })
+    }
+
+    this.lastPlayed[track] = played.label
+    this.changed()
+    return true
+  }
+
+  keyUp(key: string): void {
+    const lower = key.toLowerCase()
+    const held = this.held.get(lower)
+    if (!held) {
+      return
+    }
+
+    this.held.delete(lower)
+    if (held.played.kind === 'notes') {
+      for (const note of held.played.notes) {
+        this.engine.now({ type: 'noteOff', track: held.track, note })
+      }
+    }
+
+    this.looper.noteEnd(held.recording, this.heard())
+  }
+
+  releaseAll(): void {
+    // A Map's iterator copes with keys deleted along the way.
+    for (const key of this.held.keys()) {
+      this.keyUp(key)
+    }
+  }
+
+  /**
+  Keys held now, for lighting them up.
+  */
+  heldKeys(): Iterable<string> {
+    return this.held.keys()
+  }
+
+  /**
+  Play a drum pad from the screen (the Sound screen's audition).
+  */
+  audition(pad: PadId = 'kick'): void {
+    const { kind } = this.trackState.sound
+    if (kind === 'drums') {
+      this.engine.now({
+        type: 'hit',
+        track: this.track,
+        pad,
+        velocity: 0.9,
+      })
+      return
+    }
+
+    const played = playForKey(kind, kind === 'chords' ? 'z' : 'z', {
+      key: this.song.key,
+      scale: this.song.scale,
+      octave: this.trackState.octave,
+    })
+    if (played?.kind === 'notes') {
+      for (const note of played.notes) {
+        this.engine.now({
+          type: 'noteOn',
+          track: this.track,
+          note,
+          velocity: 0.8,
+        })
+        this.engine.schedule(
+          this.engine.frame + Math.round(this.sampleRate * 0.4),
+          { type: 'noteOff', track: this.track, note }
+        )
+      }
+    }
+  }
+
+  // Tracks
+
+  selectTrack(index: number): void {
+    if (index < 0 || index >= this.song.tracks.length || index === this.track) {
+      return
+    }
+
+    this.releaseAll()
+    this.track = index
+    this.looper.recordTrack = index
+    this.previousChord = undefined
+    this.changed()
+  }
+
+  /**
+  Kits for the current track: built-in, then the user's own.
+  */
+  sounds(): Sound[] {
+    return soundsFor(this.trackState.sound.kind)
+  }
+
+  stepSound(direction: 1 | -1): void {
+    const list = this.sounds()
+    const current = list.findIndex(
+      (sound) => sound.name === this.trackState.sound.name
+    )
+    const next = list[(current + direction + list.length) % list.length]!
+    this.setSound(next)
+  }
+
+  setSound(sound: Sound): void {
+    this.releaseAll()
+    this.trackState.sound = cloneSound(sound)
+    this.syncTrack(this.track)
+    this.say(`${this.trackLabel(this.track)}: ${sound.name}`)
+  }
+
+  /**
+  After an edit on the Sound screen.
+  */
+  soundEdited(): void {
+    this.syncTrack(this.track)
+    this.changed()
+  }
+
+  saveKit(name: string): string {
+    const sound = { ...cloneSound(this.trackState.sound), name }
+    this.trackState.sound = sound
+    const file = saveUserKit(sound)
+    this.syncTrack(this.track)
+    this.say(`Saved kit "${name}"`)
+    return file
+  }
+
+  trackLabel(index: number): string {
+    const kind = TRACK_KINDS[index] ?? 'drums'
+    return `${kind[0]!.toUpperCase()}${kind.slice(1)}`
+  }
+
+  toggleMute(index = this.track): void {
+    const state = this.song.tracks[index]!
+    state.muted = !state.muted
+    this.syncTrack(index)
+    this.changed()
+  }
+
+  toggleSolo(index = this.track): void {
+    const state = this.song.tracks[index]!
+    state.soloed = !state.soloed
+    this.syncTrack(index)
+    this.changed()
+  }
+
+  setMacro(which: 'tone' | 'space', value: number): void {
+    const state = this.trackState
+    state[which] = Math.round(Math.min(1, Math.max(0, value)) * 100) / 100
+    this.syncTrack(this.track)
+    this.changed()
+  }
+
+  shiftOctave(direction: 1 | -1): void {
+    const state = this.trackState
+    if (state.sound.kind === 'drums') {
+      return
+    }
+
+    this.releaseAll()
+    state.octave = Math.min(2, Math.max(-2, state.octave + direction))
+    this.say(`Octave ${state.octave > 0 ? '+' : ''}${state.octave}`)
+  }
+
+  // Song settings
+
+  setTempo(tempo: number): void {
+    this.looper.setTempo(tempo)
+    this.changed()
+  }
+
+  /**
+  Tap the beat to set the tempo: the average of the last few taps.
+  */
+  tap(): void {
+    const now = this.heard() / this.sampleRate
+    this.taps = [...this.taps.filter((time) => now - time < 2.5), now].slice(-5)
+    if (this.taps.length < 2) {
+      this.say('Tap again to set the tempo')
+      return
+    }
+
+    const gaps = this.taps
+      .slice(1)
+      .map((time, index) => time - this.taps[index]!)
+    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
+    this.setTempo(60 / average)
+    this.say(`Tempo ${this.song.tempo}`)
+  }
+
+  toggleMetronome(): void {
+    this.song.metronome = !this.song.metronome
+    this.say(`Metronome ${this.song.metronome ? 'on' : 'off'}`)
+  }
+
+  cycleQuantize(): void {
+    const index = QUANTIZE_STEPS.indexOf(this.song.quantize)
+    this.song.quantize = QUANTIZE_STEPS[(index + 1) % QUANTIZE_STEPS.length]!
+    this.say(`Quantize ${this.song.quantize}`)
+  }
+
+  cycleScale(): void {
+    this.releaseAll()
+    const index = SCALE_MODES.indexOf(this.song.scale)
+    this.song.scale = SCALE_MODES[(index + 1) % SCALE_MODES.length]!
+    this.say(`Scale ${this.song.scale}`)
+  }
+
+  setKey(key: Key): void {
+    this.releaseAll()
+    this.song.key = key
+    this.previousChord = undefined
+    this.changed()
+  }
+
+  // Looper
+
+  record(): void {
+    this.looper.recordTrack = this.track
+    this.looper.record(this.heard())
+  }
+
+  playStop(): void {
+    this.releaseAll()
+    if (this.looper.running) {
+      this.looper.stop()
+    } else {
+      this.looper.play()
+    }
+  }
+
+  undo(): void {
+    if (!this.looper.undo(this.track)) {
+      this.say('Nothing to undo on this track')
+    }
+  }
+
+  clearTrack(): void {
+    this.looper.clearTrack(this.track)
+    this.say(`Cleared ${this.trackLabel(this.track).toLowerCase()}`)
+  }
+
+  clearAll(): void {
+    this.looper.clearAll()
+    this.say('Cleared the loop')
+  }
+
+  // Files
+
+  save(file = songFile(this.song.name)): string {
+    saveSong(this.song, file)
+    this.say(`Saved ${path.basename(file)}`)
+    return file
+  }
+
+  /**
+  Load a saved song in place of this one. The engine keeps running, so the
+  sound output carries on.
+  */
+  load(file: string): void {
+    const song = loadSong(file)
+    this.looper.stop()
+    this.releaseAll()
+    Object.assign(this.song, song)
+    this.engine.tempo = song.tempo
+    this.track = 0
+    this.previousChord = undefined
+    for (let index = 0; index < this.song.tracks.length; index++) {
+      this.syncTrack(index)
+    }
+
+    this.say(`Loaded ${song.name}`)
+  }
+
+  exportMidi(file: string, passes = 1): string {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, songToMidi(this.song, passes))
+    this.say(`Wrote ${path.basename(file)}`)
+    return file
+  }
+
+  bounceWav(file: string, passes = 2): string {
+    const audio = bounceSong(this.song, this.sampleRate, passes)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, encodeWav(audio, this.sampleRate, 2))
+    this.say(`Wrote ${path.basename(file)}`)
+    return file
+  }
+
+  /**
+  A clean slate: same sounds, nothing recorded.
+  */
+  resetTrack(index: number, sound: Sound): void {
+    this.song.tracks[index] = newTrack(sound)
+    this.syncTrack(index)
+  }
+}

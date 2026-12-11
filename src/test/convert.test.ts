@@ -1,0 +1,213 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import test from 'ava'
+import { detectHits } from '../analysis/drums.js'
+import { segmentNotes } from '../analysis/notes.js'
+import { prepare } from '../analysis/prepare.js'
+import { encodeWav } from '../audio/wav.js'
+import { Band } from '../band/band.js'
+import { analyse } from '../convert/analyse.js'
+import { Converter } from '../convert/converter.js'
+import { makeKit } from '../convert/kit.js'
+import { hitsToEvents, notesToEvents, octaveShift } from '../convert/to-song.js'
+import { KITS } from '../drums/kits.js'
+import type { PadId } from '../drums/pads.js'
+import { kitSounds } from '../drums/sounds.js'
+import { BAR_TICKS } from '../song/song.js'
+import { hum, RATE } from './helpers.js'
+
+process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
+  path.join(os.tmpdir(), 'tband-config-')
+)
+
+const cMinor = { root: 0, mode: 'minor' as const }
+const BEAT = 60 / 96
+
+const wait = async (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+const drumLoop = (pattern: string, step = BEAT / 4): Float32Array => {
+  const kit = kitSounds(KITS[1]!)
+  const names: Record<string, PadId> = {
+    K: 'kick',
+    S: 'snare',
+    h: 'closedHat',
+    O: 'openHat',
+  }
+  const out = new Float32Array(Math.round((pattern.length * step + 0.6) * RATE))
+  for (const [index, letter] of [...pattern].entries()) {
+    const pad = names[letter]
+    if (pad === undefined) {
+      continue
+    }
+
+    const sound = kit.sounds[pad]
+    const at = Math.round((0.02 + index * step) * RATE)
+    for (
+      let sample = 0;
+      sample < sound.length && at + sample < out.length;
+      sample++
+    ) {
+      out[at + sample]! += sound[sample]! * 0.7
+    }
+  }
+
+  return out
+}
+
+test('a hummed melody becomes the right notes', (t) => {
+  const melody = [60, 63, 65, 67, 70, 67]
+  const { notes } = analyse(hum(melody, BEAT), RATE, 'notes')
+  t.deepEqual(
+    notes.map((note) => Math.round(note.pitch)),
+    melody
+  )
+  for (const [index, note] of notes.entries()) {
+    t.true(
+      Math.abs(note.start - (0.05 + index * BEAT)) < 0.05,
+      `note ${index} starts at ${note.start}`
+    )
+  }
+})
+
+test('notes land on the grid, in the scale and in the track range', (t) => {
+  const { notes } = analyse(hum([61, 64, 66, 68], BEAT), RATE, 'notes')
+  const placement = { startTick: 0, tempo: 96, loopTicks: 0, grid: 24 }
+  const musical = {
+    key: cMinor,
+    scale: 'pentatonic' as const,
+    octave: 0,
+    snap: 'scale' as const,
+  }
+  const bass = notesToEvents(notes, 'bass', musical, placement)
+  t.is(bass.loopTicks, BAR_TICKS)
+  t.deepEqual(
+    bass.events.map((event) => event.tick),
+    [0, 96, 192, 288]
+  )
+  for (const event of bass.events) {
+    const note = event.notes![0]!
+    t.true([0, 3, 5, 7, 10].includes(note % 12), `${note} is in the scale`)
+    t.true(note >= 30 && note < 55, `${note} is a bass note`)
+  }
+
+  const chords = notesToEvents(notes, 'chords', musical, placement)
+  t.true(chords.events.every((event) => event.notes!.length >= 3))
+})
+
+test('octave shifts move a melody near the middle of a range', (t) => {
+  t.is(octaveShift([60, 62, 64], 43), -24)
+  t.is(octaveShift([60, 62, 64], 67), 0)
+  t.is(octaveShift([], 40), 0)
+})
+
+test('drum hits are found and sorted', (t) => {
+  const audio = drumLoop('K.h.S.h.K.K.S.h.')
+  const prepared = prepare(audio, RATE)
+  const hits = detectHits(prepared.data, prepared.rate)
+  t.deepEqual(
+    hits.map((hit) => hit.pad),
+    [
+      'kick',
+      'closedHat',
+      'snare',
+      'closedHat',
+      'kick',
+      'kick',
+      'snare',
+      'closedHat',
+    ]
+  )
+  const placed = hitsToEvents(hits, {
+    startTick: 0,
+    tempo: 96,
+    loopTicks: 0,
+    grid: 24,
+  })
+  t.deepEqual(
+    placed.events.map((event) => event.tick),
+    [0, 48, 96, 144, 192, 240, 288, 336]
+  )
+})
+
+test('a kit made from hits has a sample for each kind of hit', (t) => {
+  const audio = drumLoop('K...S...h...K...')
+  const prepared = prepare(audio, RATE)
+  const hits = detectHits(prepared.data, prepared.rate)
+  const kit = makeKit(hits, audio, RATE, prepared.rate)
+  t.deepEqual(Object.keys(kit.samples).toSorted(), [
+    'closedHat',
+    'kick',
+    'snare',
+  ])
+  t.deepEqual(kit.pads, ['kick', 'snare', 'closedHat', 'kick'])
+  t.true(kit.samples.kick!.length > 1000)
+})
+
+test('the Convert screen adds a file as a layer that undo removes', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-wav-'))
+  const file = path.join(directory, 'line.wav')
+  fs.writeFileSync(file, encodeWav(hum([60, 63, 67, 70], BEAT), RATE, 1))
+  const band = new Band(RATE)
+  band.selectTrack(3)
+  const converter = new Converter(band, { files: [file], directory })
+  const { items } = converter.getState()
+  t.true(
+    items[0]!.value.startsWith('line.wav') ||
+      items[0]!.value.includes('line.wav')
+  )
+  converter.run()
+  await wait(2000)
+  const lead = band.song.tracks[3]!
+  t.is(lead.layers.length, 1)
+  t.is(lead.layers[0]!.events.length, 4)
+  t.is(band.song.loopTicks, BAR_TICKS)
+  t.regex(converter.getState().status ?? '', /Added 4 notes/v)
+  band.undo()
+  t.is(lead.layers.length, 0)
+  await converter.dispose()
+})
+
+test('the Convert screen makes a drum kit you can pick', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-wav-'))
+  const file = path.join(directory, 'box.wav')
+  fs.writeFileSync(file, encodeWav(drumLoop('K...S...h...K.S.'), RATE, 1))
+  const band = new Band(RATE)
+  const converter = new Converter(band, { files: [file], directory })
+  // Turn into: a new kit and the beat that plays it.
+  converter.change(1, 1)
+  converter.change(1, 1)
+  converter.run()
+  await wait(2000)
+  t.is(band.song.tracks[0]!.sound.name, 'box kit')
+  t.true(band.sounds().some((sound) => sound.name === 'box kit'))
+  t.is(band.song.tracks[0]!.layers[0]!.events.length, 5)
+  await converter.dispose()
+})
+
+test('a wavering pitch stays one note until it settles somewhere new', (t) => {
+  const hop = 256 / 22_050
+  const pitches = [
+    ...Array.from({ length: 20 }, () => 60),
+    60.9,
+    61,
+    ...Array.from({ length: 20 }, () => 60.1),
+    ...Array.from({ length: 20 }, () => 62),
+  ]
+  const frames = pitches.map((pitch, index) => ({
+    time: index * hop,
+    pitch,
+    clarity: 0.9,
+    level: 0.3,
+  }))
+  const notes = segmentNotes(frames, { hop })
+  t.deepEqual(
+    notes.map((note) => Math.round(note.pitch)),
+    [60, 62]
+  )
+  t.true(Math.abs(notes[1]!.start - 42 * hop + hop / 2) < 0.001)
+})

@@ -1,0 +1,324 @@
+import { Box, Text, useApp, useInput, useWindowSize } from 'ink'
+import React, {
+  useEffect,
+  useMemo,
+  useReducer,
+  useSyncExternalStore,
+} from 'react'
+import type { Band } from '../band/band.js'
+import type { Converter } from '../convert/converter.js'
+import type { InputMode } from '../input/key-tracker.js'
+import { keyName } from '../music/theory.js'
+import type { LooperState } from '../song/looper.js'
+import ConvertPanel from './convert-panel.js'
+import { Controls, type View } from './controls.js'
+import Help from './help.js'
+import Keyboard from './keyboard.js'
+import SongPanel from './song-panel.js'
+import SoundPanel from './sound-panel.js'
+import Tracks from './tracks.js'
+
+export type { View } from './controls.js'
+
+export type AppProps = {
+  readonly band: Band
+  readonly converter?: Converter
+  readonly initialView?: View
+  readonly onQuit?: () => void
+}
+
+export const MIN_COLUMNS = 56
+export const MIN_ROWS = 18
+
+const modeText: Record<InputMode, string> = {
+  unknown: 'waiting for the first key',
+  native: 'your terminal reports them, so notes last while held',
+  estimated: "estimated, as this terminal doesn't report them",
+}
+
+const STATE_TEXT: Record<LooperState, { text: string; color?: string }> = {
+  stopped: { text: '■ stopped' },
+  armed: { text: '◌ armed: play to start', color: 'yellow' },
+  first: { text: '● REC', color: 'red' },
+  playing: { text: '▶ playing', color: 'green' },
+  overdub: { text: '● OVERDUB', color: 'red' },
+}
+
+const FOOTER: Record<View, string> = {
+  play: 'Enter rec  Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ? help',
+  sound: '↑↓ choose  ←→ change (⇧ more)  , . kit  Tab track  Esc back',
+  song: '↑↓ choose  ←→ change  Enter run  Esc back',
+  convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
+}
+
+/**
+Redraw ~25 times a second while anything moves (the playhead, meters),
+and not at all when everything is still.
+*/
+const useAnimation = (band: Band): void => {
+  const [, bump] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => {
+    const stop = band.listen(bump)
+    const timer = setInterval(() => {
+      const meters = band.engine.tracks.some((track) => track.meter > 0.002)
+      if (meters || band.looper.running || band.looper.state === 'armed') {
+        bump()
+      }
+    }, 40)
+    return () => {
+      clearInterval(timer)
+      stop()
+    }
+  }, [band])
+}
+
+export default function App({
+  band,
+  converter,
+  initialView = 'play',
+  onQuit,
+}: AppProps) {
+  const { exit } = useApp()
+  const controls = useMemo(
+    () =>
+      new Controls({
+        band,
+        initialView,
+        convert: converter,
+        onQuit() {
+          onQuit?.()
+          exit()
+        },
+      }),
+    // The first view only matters at start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [band, converter]
+  )
+  const state = useSyncExternalStore(controls.subscribe, controls.getState)
+  const convertState = useSyncExternalStore(
+    converter?.subscribe ?? noSubscribe,
+    converter?.getState ?? noState
+  )
+  useAnimation(band)
+  const { columns, rows } = useWindowSize()
+  useEffect(
+    () => () => {
+      controls.dispose()
+    },
+    [controls]
+  )
+  useInput((input, key) => {
+    controls.handleInput(input, key)
+  })
+
+  const width = columns > 0 ? columns : 80
+  const height = rows > 0 ? rows : 24
+  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+    return (
+      <Box flexDirection="column">
+        <Text bold>tBand needs a bigger window</Text>
+        <Text>
+          It's {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
+        </Text>
+        <Text dimColor>The music keeps playing. Ctrl+C quits.</Text>
+      </Box>
+    )
+  }
+
+  const { song, looper } = band
+  const narrow = width < 76
+  const frame = band.heard()
+  const position = looper.position(frame)
+  const looperText = STATE_TEXT[looper.state]
+  // Header, loop bar, gap, 4 lanes, gap, (panel), gap, message, footer.
+  const panelHeight = height - 11
+  const laneSpace =
+    width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 9) - 2
+  const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
+
+  let panel: React.ReactNode
+  if (state.showHelp) {
+    panel = <Help width={width - 2} modeText={modeText[state.mode]} />
+  } else {
+    switch (state.view) {
+      case 'sound': {
+        panel = (
+          <SoundPanel
+            band={band}
+            selected={state.soundParameter}
+            pad={state.pad}
+            height={panelHeight}
+            width={width - 2}
+          />
+        )
+        break
+      }
+
+      case 'song': {
+        panel = (
+          <SongPanel
+            band={band}
+            selected={state.songItem}
+            height={panelHeight}
+          />
+        )
+        break
+      }
+
+      case 'convert': {
+        panel = converter ? (
+          <ConvertPanel
+            items={convertState.items}
+            selected={Math.min(
+              state.convertItem,
+              convertState.items.length - 1
+            )}
+            status={convertState.status}
+            busy={convertState.busy}
+          />
+        ) : (
+          <Text>Converting needs the analysis module.</Text>
+        )
+        break
+      }
+
+      case 'play': {
+        panel = (
+          <Keyboard band={band} width={width - 2} tall={panelHeight >= 10} />
+        )
+        break
+      }
+    }
+  }
+
+  return (
+    <Box flexDirection="column" paddingX={1} height={height}>
+      <Text wrap="truncate-end">
+        <Text bold color="cyan">
+          tBand
+        </Text>
+        <Text> </Text>
+        <Text bold color={looperText.color}>
+          {looperText.text}
+        </Text>
+        <Text> {song.tempo} BPM</Text>
+        <Text dimColor>
+          {'  '}
+          {keyName(song.key)} {song.scale}
+          {'  '}q {song.quantize}
+          {'  '}click {song.metronome ? 'on' : 'off'}
+          {narrow ? '' : `  sound: ${band.output?.name ?? 'off'}`}
+        </Text>
+      </Text>
+      {state.showHelp ? (
+        <Box flexDirection="column" height={height - 3} overflow="hidden">
+          {panel}
+        </Box>
+      ) : (
+        <>
+          <LoopBar
+            band={band}
+            position={position}
+            width={width - 2}
+            frame={frame}
+          />
+          <Text> </Text>
+          <Tracks
+            band={band}
+            position={position}
+            laneWidth={laneWidth}
+            narrow={narrow}
+          />
+          <Text> </Text>
+          <Box flexDirection="column" height={panelHeight} overflow="hidden">
+            {panel}
+          </Box>
+        </>
+      )}
+      <Text
+        wrap="truncate-end"
+        color={state.confirm === undefined ? undefined : 'yellow'}
+      >
+        {band.message ?? ' '}
+      </Text>
+      <Text dimColor wrap="truncate-end">
+        {state.showHelp
+          ? '? or Esc closes help'
+          : state.view === 'sound' && band.trackState.sound.kind === 'drums'
+            ? FOOTER.sound.replace('Esc back', 'p hear pad  Esc back')
+            : width < 84 && state.view === 'play'
+              ? 'Enter rec  Space play  ⌫ undo  Tab track  ? help'
+              : FOOTER[state.view]}
+      </Text>
+    </Box>
+  )
+}
+
+/**
+Cells across the track lanes: a whole number per bar (16, 8, 4 or 2), as
+many as fit.
+*/
+export const laneCellsFor = (bars: number, space: number): number => {
+  const count = Math.max(1, bars)
+  for (const perBar of [32, 16, 8, 4, 2]) {
+    if (count * perBar <= space) {
+      return count * perBar
+    }
+  }
+
+  return Math.max(8, Math.min(space, count))
+}
+
+const noSubscribe = () => () => {
+  // Nothing changes without a converter.
+}
+
+const emptyConvert = { items: [], status: undefined, busy: false }
+const noState = () => emptyConvert
+
+type LoopBarProps = {
+  readonly band: Band
+  readonly position: number
+  readonly width: number
+  readonly frame: number
+}
+
+function LoopBar({ band, position, width, frame }: LoopBarProps) {
+  const { looper, song } = band
+  if (!looper.hasLoop) {
+    const text =
+      looper.state === 'first'
+        ? `Recording the first loop: bar ${looper.recordedBars(frame)}. Enter closes it.`
+        : looper.state === 'armed'
+          ? 'Waiting for your first note. The loop starts on the nearest beat.'
+          : 'No loop yet. Press Enter to record, or just play.'
+    return (
+      <Text
+        wrap="truncate-end"
+        color={looper.state === 'first' ? 'red' : undefined}
+        dimColor={looper.state === 'stopped'}
+      >
+        {text}
+      </Text>
+    )
+  }
+
+  const bars = song.loopTicks / 384
+  const { bar, beat } = looper.beatAt(frame)
+  const label = looper.running
+    ? ` bar ${bar}.${beat} of ${bars}`
+    : ` ${bars} bar${bars === 1 ? '' : 's'}`
+  const barWidth = Math.max(8, width - label.length - 6)
+  const head = looper.running
+    ? Math.min(barWidth - 1, Math.floor(position * barWidth))
+    : -1
+  return (
+    <Text wrap="truncate-end">
+      <Text dimColor>Loop </Text>
+      <Text color="green">{head >= 0 ? '━'.repeat(head) : ''}</Text>
+      <Text bold>{head >= 0 ? '●' : ''}</Text>
+      <Text dimColor>{'─'.repeat(barWidth - Math.max(0, head + 1))}</Text>
+      <Text>{label}</Text>
+    </Text>
+  )
+}

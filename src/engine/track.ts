@@ -1,0 +1,456 @@
+import { PADS, type PadId } from '../drums/pads.js'
+import {
+  divisionBeats,
+  type DrumPadTweak,
+  type Lfo,
+  type Sound,
+} from './patch.js'
+import { Chorus, LfoUnit, StereoDelay, Svf, saturate } from './units.js'
+import {
+  CONTROL_RATE,
+  SampleVoice,
+  SynthVoice,
+  applyMatrix,
+  emptySums,
+  type TrackModulation,
+} from './voice.js'
+
+/**
+Gives a drum track its pad sounds, already tuned and shortened by the
+pad's tweak. The engine owns the cache.
+*/
+export type DrumSounds = (
+  kit: string,
+  pad: PadId,
+  tweak: DrumPadTweak
+) => Float32Array
+
+export const DEFAULT_TWEAK: DrumPadTweak = {
+  tune: 0,
+  decay: 1,
+  level: 1,
+  pan: 0,
+}
+
+const POLYPHONY: Record<Sound['kind'], number> = {
+  drums: 24,
+  bass: 4,
+  chords: 16,
+  lead: 8,
+}
+
+const lfoIncrement = (lfo: Lfo, tempo: number, sampleRate: number) => {
+  const hertz =
+    lfo.sync === undefined ? lfo.rate : tempo / 60 / divisionBeats(lfo.sync)
+  return (hertz * CONTROL_RATE) / sampleRate
+}
+
+/**
+One of the four tracks: its voices, LFOs and effects chain. Sound changes
+take effect on the next control block, so they can move while a loop
+plays.
+*/
+export class TrackChannel {
+  sound: Sound
+  muted = false
+  soloed = false
+  /**
+  Peak level of the last rendered block, for the meters.
+  */
+  meter = 0
+  private readonly synthVoices: SynthVoice[] = []
+  private sampleVoices: SampleVoice[] = []
+  /**
+  Notes held down, oldest first (for mono last-note priority).
+  */
+  private readonly noteStack: Array<{ note: number; velocity: number }> = []
+  private readonly lfo1 = new LfoUnit()
+  private readonly lfo2 = new LfoUnit()
+  private readonly modulation: TrackModulation = {
+    lfo1: 0,
+    lfo2: 0,
+    tone: 0,
+    space: 0,
+  }
+
+  private readonly trackSums = emptySums()
+  private readonly filter: [Svf, Svf]
+  private readonly chorus: Chorus
+  private readonly delay: StereoDelay
+  private readonly frame: [number, number] = [0, 0]
+  private dryLeft: Float32Array
+  private dryRight: Float32Array
+  private drumCache = new Map<PadId, Float32Array>()
+  private drumKey = ''
+  private voiceSeed = 1
+  private smoothedVolume: number
+
+  constructor(
+    sound: Sound,
+    private readonly sampleRate: number,
+    private readonly drumSounds: DrumSounds,
+    /**
+    Tone and space macros, 0..1 with 0.5 = neutral.
+    */
+    public tone = 0.5,
+    public space = 0.5
+  ) {
+    this.sound = sound
+    this.filter = [new Svf(sampleRate), new Svf(sampleRate)]
+    this.chorus = new Chorus(sampleRate)
+    this.delay = new StereoDelay(sampleRate)
+    this.dryLeft = new Float32Array(1024)
+    this.dryRight = new Float32Array(1024)
+    this.smoothedVolume = sound.volume * (sound.trim ?? 1)
+  }
+
+  get kind(): Sound['kind'] {
+    return this.sound.kind
+  }
+
+  /**
+  Number of voices sounding, for the screen.
+  */
+  get voicesActive(): number {
+    return this.sound.kind === 'drums'
+      ? this.sampleVoices.length
+      : this.synthVoices.filter((voice) => voice.active).length
+  }
+
+  setSound(sound: Sound): void {
+    const kindChanged = sound.kind !== this.sound.kind
+    this.sound = sound
+    if (kindChanged) {
+      this.allNotesOff(true)
+    }
+  }
+
+  private padSound(pad: PadId): Float32Array {
+    const kit = this.sound.drumKit ?? 'Circuit'
+    const key = `${kit}\u0000${JSON.stringify(this.sound.pads ?? {})}`
+    if (key !== this.drumKey) {
+      this.drumKey = key
+      this.drumCache = new Map()
+    }
+
+    let sound = this.drumCache.get(pad)
+    if (!sound) {
+      sound = this.drumSounds(kit, pad, this.sound.pads?.[pad] ?? DEFAULT_TWEAK)
+      this.drumCache.set(pad, sound)
+    }
+
+    return sound
+  }
+
+  /**
+  Play a drum pad.
+  */
+  hit(pad: PadId, velocity: number): void {
+    const info = PADS.find((candidate) => candidate.id === pad)
+    if (!info) {
+      return
+    }
+
+    const tweak = this.sound.pads?.[pad] ?? DEFAULT_TWEAK
+    if (info.chokeGroup !== undefined) {
+      for (const voice of this.sampleVoices) {
+        if (voice.chokeGroup === info.chokeGroup) {
+          voice.choke(this.sampleRate)
+        }
+      }
+    }
+
+    // Soft velocity curve: quiet hits still read, hard hits don't clip.
+    const gain = info.level * tweak.level * (0.25 + 0.75 * velocity ** 1.4)
+    const pan = Math.max(-1, Math.min(1, info.pan + tweak.pan))
+    this.sampleVoices.push(
+      new SampleVoice(this.padSound(pad), gain, pan, info.chokeGroup, pad)
+    )
+    if (this.sampleVoices.length > POLYPHONY.drums) {
+      this.sampleVoices.shift()
+    }
+  }
+
+  noteOn(note: number, velocity: number): void {
+    const patch = this.sound.synth
+    if (!patch) {
+      return
+    }
+
+    const existing = this.noteStack.findIndex((held) => held.note === note)
+    if (existing !== -1) {
+      this.noteStack.splice(existing, 1)
+    }
+
+    this.noteStack.push({ note, velocity })
+    if (patch.mono) {
+      const voice = this.monoVoice()
+      const legato = voice.held && voice.active
+      voice.start(note, velocity, patch, legato)
+      return
+    }
+
+    // Retrigger the same note on the voice already playing it.
+    const same = this.synthVoices.find(
+      (voice) => voice.note === note && voice.active
+    )
+    const voice = same ?? this.freeVoice()
+    voice.start(note, velocity, patch, false)
+  }
+
+  noteOff(note: number): void {
+    const patch = this.sound.synth
+    const index = this.noteStack.findIndex((held) => held.note === note)
+    if (index !== -1) {
+      this.noteStack.splice(index, 1)
+    }
+
+    if (patch?.mono) {
+      const voice = this.synthVoices[0]
+      if (voice?.note !== note) {
+        return
+      }
+
+      const previous = this.noteStack.at(-1)
+      if (previous) {
+        // Fall back to the last note still held, like a mono synth.
+        voice.start(previous.note, previous.velocity, patch, true)
+      } else {
+        voice.release()
+      }
+
+      return
+    }
+
+    for (const voice of this.synthVoices) {
+      if (voice.note === note && voice.held) {
+        voice.release()
+      }
+    }
+  }
+
+  allNotesOff(hard = false): void {
+    this.noteStack.length = 0
+    for (const voice of this.synthVoices) {
+      if (hard) {
+        voice.kill()
+      } else {
+        voice.release()
+      }
+    }
+
+    if (hard) {
+      for (const voice of this.sampleVoices) {
+        voice.choke(this.sampleRate)
+      }
+    }
+  }
+
+  /**
+  Clear delay tails, for a fresh start.
+  */
+  clearTails(): void {
+    this.delay.clear()
+  }
+
+  private monoVoice(): SynthVoice {
+    if (this.synthVoices.length === 0) {
+      this.synthVoices.push(new SynthVoice(this.sampleRate, this.voiceSeed++))
+    }
+
+    // Any extra voices left from poly mode fade out.
+    for (const voice of this.synthVoices.slice(1)) {
+      if (voice.active) {
+        voice.release()
+      }
+    }
+
+    return this.synthVoices[0]!
+  }
+
+  private freeVoice(): SynthVoice {
+    const idle = this.synthVoices.find((voice) => !voice.active)
+    if (idle) {
+      return idle
+    }
+
+    if (this.synthVoices.length < POLYPHONY[this.sound.kind]) {
+      const voice = new SynthVoice(this.sampleRate, this.voiceSeed++)
+      this.synthVoices.push(voice)
+      return voice
+    }
+
+    // Steal: a released voice first, the quietest, then the oldest.
+    const released = this.synthVoices.filter((voice) => !voice.held)
+    const pool = released.length > 0 ? released : this.synthVoices
+    let victim = pool[0]!
+    for (const voice of pool) {
+      if (
+        released.length > 0
+          ? voice.level < victim.level
+          : voice.age > victim.age
+      ) {
+        victim = voice
+      }
+    }
+
+    return victim
+  }
+
+  private ensureBuffers(frames: number) {
+    if (!(this.dryLeft.length < frames)) {
+      return
+    }
+
+    this.dryLeft = new Float32Array(frames)
+    this.dryRight = new Float32Array(frames)
+  }
+
+  /**
+  Render `count` frames of this track and add them to the output and the
+  reverb send buffers, starting at `offset`.
+  */
+  render(
+    out: [Float32Array, Float32Array],
+    send: [Float32Array, Float32Array],
+    offset: number,
+    count: number,
+    tempo: number,
+    audible: boolean
+  ): void {
+    this.ensureBuffers(count)
+    const { dryLeft } = this
+    const { dryRight } = this
+    dryLeft.fill(0, 0, count)
+    dryRight.fill(0, 0, count)
+    const { sound } = this
+    const { effects } = sound
+    let peak = 0
+
+    for (let start = 0; start < count; start += CONTROL_RATE) {
+      const size = Math.min(CONTROL_RATE, count - start)
+      // Track-wide modulation, once per control block.
+      const { modulation } = this
+      modulation.lfo1 = this.lfo1.next(
+        sound.lfo1.wave,
+        (lfoIncrement(sound.lfo1, tempo, this.sampleRate) * size) / CONTROL_RATE
+      )
+      modulation.lfo2 = this.lfo2.next(
+        sound.lfo2.wave,
+        (lfoIncrement(sound.lfo2, tempo, this.sampleRate) * size) / CONTROL_RATE
+      )
+      modulation.tone = (this.tone - 0.5) * 2
+      modulation.space = (this.space - 0.5) * 2
+      const sums = this.trackSums
+      for (const key of Object.keys(sums) as Array<keyof typeof sums>) {
+        sums[key] = 0
+      }
+
+      applyMatrix(sums, sound.matrix, modulation, undefined)
+
+      if (sound.kind === 'drums') {
+        for (const voice of this.sampleVoices) {
+          voice.render(dryLeft, dryRight, start, size)
+        }
+      } else if (sound.synth) {
+        for (const voice of this.synthVoices) {
+          if (voice.active) {
+            voice.render(
+              dryLeft,
+              dryRight,
+              start,
+              size,
+              sound.synth,
+              sound.matrix,
+              modulation
+            )
+          }
+        }
+      }
+
+      // Effects, per sample within the block.
+      const { tone } = modulation
+      const drive = Math.max(
+        1,
+        effects.drive + sums.drive + Math.max(0, tone) * 1.5
+      )
+      // On drums the tone macro is the only filter, so it tilts the track
+      // filter; synth voices already have their own.
+      const toneOctaves = sound.kind === 'drums' ? tone * 2.5 : 0
+      const trackCutoff =
+        effects.filterCutoff * 2 ** (sums.trackCutoff + toneOctaves)
+      const filterOn = effects.filterMode !== 'lowpass' || trackCutoff < 19_000
+      if (filterOn) {
+        const resonance = effects.filterResonance
+        this.filter[0].set(trackCutoff, resonance)
+        this.filter[1].set(trackCutoff, resonance)
+      }
+
+      const { space } = modulation
+      const delayMix = Math.min(
+        1,
+        Math.max(
+          0,
+          effects.delayMix + sums.delaySend + Math.max(0, space) * 0.3
+        )
+      )
+      const reverbSend = Math.min(
+        1,
+        Math.max(0, effects.reverbSend + sums.reverbSend + space * 0.35)
+      )
+      const delayFrames = Math.min(
+        this.sampleRate * 2,
+        (divisionBeats(effects.delayTime) * 60 * this.sampleRate) / tempo
+      )
+      const { frame } = this
+      const end = start + size
+      for (let index = start; index < end; index++) {
+        let left = dryLeft[index]!
+        let right = dryRight[index]!
+        if (drive > 1.01) {
+          left = saturate(left, drive)
+          right = saturate(right, drive)
+        }
+
+        if (filterOn) {
+          left = this.filter[0].process(left, effects.filterMode)
+          right = this.filter[1].process(right, effects.filterMode)
+        }
+
+        frame[0] = left
+        frame[1] = right
+        this.chorus.process(
+          frame,
+          effects.chorusMix,
+          effects.chorusRate,
+          effects.chorusDepth
+        )
+        this.delay.process(
+          frame,
+          delayMix,
+          delayFrames,
+          effects.delayFeedback,
+          effects.pingPong
+        )
+        this.smoothedVolume +=
+          (sound.volume * (sound.trim ?? 1) - this.smoothedVolume) * 0.002
+        const gain = audible ? this.smoothedVolume : 0
+        left = frame[0] * gain
+        right = frame[1] * gain
+        const target = offset + index
+        out[0][target]! += left
+        out[1][target]! += right
+        send[0][target]! += left * reverbSend
+        send[1][target]! += right * reverbSend
+        const level = Math.max(Math.abs(left), Math.abs(right))
+        if (level > peak) {
+          peak = level
+        }
+      }
+    }
+
+    this.sampleVoices = this.sampleVoices.filter((voice) => !voice.done)
+    // Meters fall back slowly so a hit is visible.
+    this.meter = Math.max(peak, this.meter * 0.85)
+  }
+}

@@ -1,0 +1,139 @@
+import path from 'node:path'
+import process from 'node:process'
+import type { Band } from '../band/band.js'
+import { pitchName } from '../music/theory.js'
+import { listSongs, QUANTIZE_STEPS, songFile } from '../song/song.js'
+
+/**
+One line on the Song screen: a setting to change with ← → or an action to
+run with Enter.
+*/
+export type SongItem = {
+  label: string
+  value: (band: Band) => string
+  change?: (band: Band, direction: 1 | -1, big: boolean) => void
+  action?: (band: Band) => void
+}
+
+export const timestamp = (): string =>
+  new Date()
+    .toISOString()
+    .replaceAll(/[\-:]/gv, '')
+    .replace('T', '-')
+    .slice(0, 15)
+
+const exportBase = (band: Band) =>
+  path.resolve(
+    process.cwd(),
+    `tband-${band.song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}-${timestamp()}`
+  )
+
+export const SONG_ITEMS: readonly SongItem[] = [
+  {
+    label: 'Key',
+    value: (band) => pitchName(band.song.key.root, false),
+    change(band, direction) {
+      const { key } = band.song
+      band.setKey({ ...key, root: (key.root + direction + 12) % 12 })
+    },
+  },
+  {
+    label: 'Mode',
+    value: (band) => band.song.key.mode,
+    change(band) {
+      const { key } = band.song
+      band.setKey({ ...key, mode: key.mode === 'major' ? 'minor' : 'major' })
+    },
+  },
+  {
+    label: 'Scale',
+    value: (band) => band.song.scale,
+    change(band) {
+      band.cycleScale()
+    },
+  },
+  {
+    label: 'Tempo',
+    value: (band) => `${band.song.tempo} BPM`,
+    change(band, direction, big) {
+      band.setTempo(band.song.tempo + direction * (big ? 5 : 1))
+    },
+  },
+  {
+    label: 'Quantize',
+    value: (band) => band.song.quantize,
+    change(band, direction) {
+      const index = QUANTIZE_STEPS.indexOf(band.song.quantize)
+      band.song.quantize =
+        QUANTIZE_STEPS[
+          (index + direction + QUANTIZE_STEPS.length) % QUANTIZE_STEPS.length
+        ]!
+    },
+  },
+  {
+    label: 'Metronome',
+    value: (band) => (band.song.metronome ? 'on' : 'off'),
+    change(band) {
+      band.toggleMetronome()
+    },
+  },
+  {
+    label: 'Save song',
+    value: (band) => path.basename(songFile(band.song.name)),
+    action(band) {
+      band.save()
+    },
+  },
+  {
+    label: 'Open song',
+    value() {
+      const songs = listSongs()
+      return songs.length === 0
+        ? 'no saved songs yet'
+        : `${songs.length} saved (Enter opens the next)`
+    },
+    action(band) {
+      const songs = listSongs().toSorted()
+      if (songs.length === 0) {
+        band.say('No saved songs yet')
+        return
+      }
+
+      const current = songs.indexOf(songFile(band.song.name))
+      band.load(songs[(current + 1) % songs.length]!)
+    },
+  },
+  {
+    label: 'Export MIDI',
+    value: () => 'one pass, a track per part',
+    action(band) {
+      if (band.song.loopTicks === 0) {
+        band.say('Record a loop first')
+        return
+      }
+
+      band.exportMidi(`${exportBase(band)}.mid`)
+    },
+  },
+  {
+    label: 'Bounce WAV',
+    value: () => 'two passes with effects',
+    action(band) {
+      if (band.song.loopTicks === 0) {
+        band.say('Record a loop first')
+        return
+      }
+
+      band.bounceWav(`${exportBase(band)}.wav`)
+    },
+  },
+  {
+    label: 'Save kit',
+    value: (band) => `save ${band.trackState.sound.name} as your own`,
+    action(band) {
+      const { sound } = band.trackState
+      const name = sound.user ? sound.name : `${sound.name} (mine)`
+      band.saveKit(name)
+    },
+  },
+]

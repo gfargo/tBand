@@ -1,0 +1,199 @@
+import { BASE_OCTAVE } from '../band/layout.js'
+import type { DetectedNote } from '../analysis/notes.js'
+import type { DrumHit } from '../analysis/drums.js'
+import type { TrackKind } from '../engine/patch.js'
+import {
+  chordOn,
+  degreeOf,
+  snapToScale,
+  tonicNote,
+  voiceChord,
+  type Key,
+  type ScaleMode,
+} from '../music/theory.js'
+import { BAR_TICKS, PPQ, type RecordedEvent } from '../song/song.js'
+
+/**
+Longest loop a recording sets, in bars, when there's no loop yet.
+*/
+export const MAX_CONVERTED_BARS = 8
+
+export type Placement = {
+  /**
+  The loop tick where the recording starts (0 = the top of the loop).
+  */
+  startTick: number
+  tempo: number
+  /**
+  The loop's length in ticks, or 0 when there's no loop yet.
+  */
+  loopTicks: number
+  /**
+  Grid to snap to, in ticks (0 = no quantize).
+  */
+  grid: number
+}
+
+export type Musical = {
+  key: Key
+  scale: ScaleMode
+  octave: number
+  /**
+  Snap pitches to the song's scale, or only to the nearest semitone.
+  */
+  snap: 'scale' | 'chromatic'
+}
+
+export type Converted = {
+  events: RecordedEvent[]
+  /**
+  The loop length to set, when the song had no loop.
+  */
+  loopTicks: number
+  /**
+  Events that fell past the longest loop and were left out.
+  */
+  dropped: number
+}
+
+const ticksPerSecond = (tempo: number) => (tempo * PPQ) / 60
+
+const snapTick = (tick: number, grid: number) =>
+  grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+
+/**
+Place timed events on the loop: snap to the grid, then wrap them into the
+loop (or size a new loop to fit them).
+*/
+const place = (
+  timed: Array<{
+    start: number
+    end: number
+    event: Omit<RecordedEvent, 'tick' | 'length'>
+  }>,
+  placement: Placement,
+  minLength: number
+): Converted => {
+  const rate = ticksPerSecond(placement.tempo)
+  const ticked = timed.map(({ start, end, event }) => {
+    const tick = snapTick(placement.startTick + start * rate, placement.grid)
+    const length =
+      minLength === 0
+        ? 0
+        : Math.max(minLength, snapTick((end - start) * rate, placement.grid))
+    return { ...event, tick, length }
+  })
+
+  let { loopTicks } = placement
+  let dropped = 0
+  if (loopTicks <= 0) {
+    const last = Math.max(
+      0,
+      ...ticked.map((event) => event.tick + Math.max(1, event.length))
+    )
+    const bars = Math.min(
+      MAX_CONVERTED_BARS,
+      Math.max(1, Math.ceil((last - 1) / BAR_TICKS))
+    )
+    loopTicks = bars * BAR_TICKS
+    const kept = ticked.filter((event) => event.tick < loopTicks)
+    dropped = ticked.length - kept.length
+    return {
+      events: kept.map((event) => ({
+        ...event,
+        length: Math.min(event.length, loopTicks),
+      })),
+      loopTicks,
+      dropped,
+    }
+  }
+
+  return {
+    events: ticked.map((event) => ({
+      ...event,
+      tick: ((event.tick % loopTicks) + loopTicks) % loopTicks,
+      length: Math.min(event.length, loopTicks),
+    })),
+    loopTicks,
+    dropped,
+  }
+}
+
+/**
+Shift a melody by whole octaves so its middle sits in the track's range.
+People sing an octave or two above a bass line.
+*/
+export const octaveShift = (
+  pitches: readonly number[],
+  center: number
+): number => {
+  if (pitches.length === 0) {
+    return 0
+  }
+
+  const sorted = pitches.toSorted((a, b) => a - b)
+  const middle = sorted[Math.floor(sorted.length / 2)]!
+  return Math.round((center - middle) / 12) * 12
+}
+
+/**
+Sung or played notes as a bass line, a lead line, or chords (one chord per
+note, built on the note's scale degree).
+*/
+export const notesToEvents = (
+  notes: readonly DetectedNote[],
+  kind: Exclude<TrackKind, 'drums'>,
+  musical: Musical,
+  placement: Placement
+): Converted => {
+  const center = tonicNote(musical.key, BASE_OCTAVE[kind] + musical.octave) + 7
+  const shift = octaveShift(
+    notes.map((note) => note.pitch),
+    kind === 'chords' ? center - 7 : center
+  )
+  const snap = (pitch: number) => {
+    const rounded = Math.round(pitch + shift)
+    return musical.snap === 'scale'
+      ? snapToScale(rounded, musical.key, musical.scale)
+      : rounded
+  }
+
+  let previous: number[] | undefined
+  const timed = notes.map((note) => {
+    const pitch = snap(note.pitch)
+    let played: number[]
+    if (kind === 'chords') {
+      const chord = chordOn(musical.key, degreeOf(pitch, musical.key), 'triad')
+      played = voiceChord(chord, center, previous)
+      previous = played
+    } else {
+      played = [pitch]
+    }
+
+    return {
+      start: note.start,
+      end: note.end,
+      event: { velocity: note.velocity, notes: played, cycle: -1 },
+    }
+  })
+
+  const minimum = placement.grid > 0 ? placement.grid : PPQ / 8
+  return place(timed, placement, minimum)
+}
+
+/**
+Drum hits as a pattern on the drum track.
+*/
+export const hitsToEvents = (
+  hits: readonly DrumHit[],
+  placement: Placement
+): Converted =>
+  place(
+    hits.map((hit) => ({
+      start: hit.time,
+      end: hit.time,
+      event: { velocity: hit.velocity, pad: hit.pad, cycle: -1 },
+    })),
+    placement,
+    0
+  )

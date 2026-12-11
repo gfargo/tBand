@@ -1,0 +1,324 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import type { PadId } from '../drums/pads.js'
+import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
+import { SCALE_MODES, type Key, type ScaleMode } from '../music/theory.js'
+import { LIBRARY } from '../sounds/library.js'
+
+/**
+Ticks per quarter note.
+*/
+export const PPQ = 96
+
+export const BEATS_PER_BAR = 4
+
+export const BAR_TICKS = PPQ * BEATS_PER_BAR
+
+/**
+One recorded note, chord or drum hit.
+*/
+export type RecordedEvent = {
+  /**
+  Position in the loop, 0 to the loop's length in ticks.
+  */
+  tick: number
+  /**
+  How long it was held, in ticks (0 for drum hits).
+  */
+  length: number
+  velocity: number
+  /**
+  MIDI notes, low to high (one for a melody note, several for a chord).
+  */
+  notes?: number[]
+  pad?: PadId
+  /**
+  The loop pass it was recorded in. It plays back from the next pass on,
+  so you don't hear it twice while recording.
+  */
+  cycle: number
+}
+
+/**
+One pass of recording on a track. Undo removes the newest layer.
+*/
+export type Layer = {
+  events: RecordedEvent[]
+}
+
+export type TrackState = {
+  sound: Sound
+  layers: Layer[]
+  muted: boolean
+  soloed: boolean
+  /**
+  Tone and space macros, 0-1 (0.5 = as the kit was made).
+  */
+  tone: number
+  space: number
+  /**
+  Octave shift for the keys, -2 to +2.
+  */
+  octave: number
+}
+
+export type Quantize = 'off' | '1/4' | '1/8' | '1/16' | '1/32'
+
+export const QUANTIZE_STEPS: readonly Quantize[] = [
+  'off',
+  '1/4',
+  '1/8',
+  '1/16',
+  '1/32',
+]
+
+export const quantizeTicks = (quantize: Quantize): number =>
+  quantize === 'off' ? 0 : (PPQ * 4) / Number(quantize.split('/', 2)[1])
+
+export type Song = {
+  name: string
+  tempo: number
+  key: Key
+  scale: ScaleMode
+  /**
+  Loop length in ticks, 0 until the first loop is recorded.
+  */
+  loopTicks: number
+  quantize: Quantize
+  metronome: boolean
+  tracks: TrackState[]
+}
+
+export const newTrack = (sound: Sound): TrackState => ({
+  sound: cloneSound(sound),
+  layers: [],
+  muted: false,
+  soloed: false,
+  tone: 0.5,
+  space: 0.5,
+  octave: 0,
+})
+
+export const newSong = (): Song => ({
+  name: 'Untitled',
+  tempo: 96,
+  key: { root: 0, mode: 'minor' },
+  scale: 'pentatonic',
+  loopTicks: 0,
+  quantize: '1/16',
+  metronome: true,
+  tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
+})
+
+export const trackEvents = (track: TrackState): RecordedEvent[] =>
+  track.layers.flatMap((layer) => layer.events)
+
+export const hasNotes = (song: Song): boolean =>
+  song.tracks.some((track) => trackEvents(track).length > 0)
+
+/**
+Where songs and user kits live: `$XDG_CONFIG_HOME/tband`, or
+`~/.config/tband`.
+*/
+export const configDirectory = (): string => {
+  const base =
+    process.env['XDG_CONFIG_HOME'] ?? path.join(os.homedir(), '.config')
+  return path.join(base, 'tband')
+}
+
+export const songsDirectory = (): string =>
+  path.join(configDirectory(), 'songs')
+
+export const SONG_VERSION = 1
+
+export const serializeSong = (song: Song): string => {
+  type SavedSong = Song & { version: number; app: 'tband' }
+  const saved: SavedSong = {
+    app: 'tband',
+    version: SONG_VERSION,
+    ...song,
+    // Every recorded note plays from the first pass after loading.
+    tracks: song.tracks.map((track) => ({
+      ...track,
+      layers: track.layers
+        .filter((layer) => layer.events.length > 0)
+        .map((layer) => ({
+          events: layer.events.map((event) => ({ ...event, cycle: -1 })),
+        })),
+    })),
+  }
+  return JSON.stringify(saved, undefined, 1)
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+/**
+A saved number, or the fallback where it is missing, zero or not a number.
+*/
+const numberOr = (value: unknown, fallback: number): number => {
+  const number = Number(value)
+  return number === 0 || Number.isNaN(number) ? fallback : number
+}
+
+/**
+Read a saved song, keeping what makes sense and filling in the rest, so a
+hand-edited file loads as far as it can.
+*/
+export const parseSong = (text: string): Song => {
+  const data: unknown = JSON.parse(text)
+  if (!isObject(data) || data['app'] !== 'tband') {
+    throw new Error("This isn't a tBand song")
+  }
+
+  const song = newSong()
+  if (typeof data['name'] === 'string') {
+    song.name = data['name']
+  }
+
+  if (typeof data['tempo'] === 'number') {
+    song.tempo = Math.min(240, Math.max(40, data['tempo']))
+  }
+
+  const { key } = data
+  if (
+    isObject(key) &&
+    typeof key['root'] === 'number' &&
+    (key['mode'] === 'major' || key['mode'] === 'minor')
+  ) {
+    song.key = {
+      root: ((Math.round(key['root']) % 12) + 12) % 12,
+      mode: key['mode'],
+    }
+  }
+
+  const scale = SCALE_MODES.find((mode) => mode === data['scale'])
+  if (scale !== undefined) {
+    song.scale = scale
+  }
+
+  if (typeof data['loopTicks'] === 'number' && data['loopTicks'] >= 0) {
+    song.loopTicks = Math.round(data['loopTicks'])
+  }
+
+  if (QUANTIZE_STEPS.includes(data['quantize'] as Quantize)) {
+    song.quantize = data['quantize'] as Quantize
+  }
+
+  if (typeof data['metronome'] === 'boolean') {
+    song.metronome = data['metronome']
+  }
+
+  const { tracks } = data
+  if (Array.isArray(tracks)) {
+    for (const [index, kind] of TRACK_KINDS.entries()) {
+      const saved: unknown = tracks[index]
+      if (!isObject(saved)) {
+        continue
+      }
+
+      const track = song.tracks[index]!
+      const { sound } = saved
+      if (isObject(sound) && sound['kind'] === kind) {
+        // Fill any setting a newer or older version left out.
+        const base = cloneSound(
+          LIBRARY[kind].find((item) => item.name === sound['name']) ??
+            LIBRARY[kind][0]!
+        )
+        track.sound = {
+          ...base,
+          ...(sound as Partial<Sound>),
+          effects: {
+            ...base.effects,
+            ...(sound['effects'] as Record<string, unknown>),
+          },
+          ...(base.synth &&
+            isObject(sound['synth']) && {
+              synth: { ...base.synth, ...sound['synth'] },
+            }),
+        }
+      }
+
+      for (const field of ['tone', 'space'] as const) {
+        if (typeof saved[field] === 'number') {
+          track[field] = Math.min(1, Math.max(0, saved[field]))
+        }
+      }
+
+      if (typeof saved['octave'] === 'number') {
+        track.octave = Math.min(2, Math.max(-2, Math.round(saved['octave'])))
+      }
+
+      track.muted = saved['muted'] === true
+      track.soloed = saved['soloed'] === true
+      if (Array.isArray(saved['layers'])) {
+        track.layers = (saved['layers'] as unknown[])
+          .filter(isObject)
+          .map((layer) => ({
+            events: (Array.isArray(layer['events']) ? layer['events'] : [])
+              .filter(isObject)
+              .filter(
+                (event) =>
+                  typeof event['tick'] === 'number' &&
+                  (Array.isArray(event['notes']) ||
+                    typeof event['pad'] === 'string')
+              )
+              .map((event) => ({
+                tick: Math.max(0, event['tick'] as number),
+                length: Math.max(0, numberOr(event['length'], 0)),
+                velocity: Math.min(
+                  1,
+                  Math.max(0, numberOr(event['velocity'], 0.8))
+                ),
+                ...(Array.isArray(event['notes'])
+                  ? {
+                      notes: (event['notes'] as unknown[])
+                        .filter(
+                          (note): note is number => typeof note === 'number'
+                        )
+                        .map((note) =>
+                          Math.min(127, Math.max(0, Math.round(note)))
+                        ),
+                    }
+                  : { pad: event['pad'] as PadId }),
+                cycle: -1,
+              })),
+          }))
+      }
+    }
+  }
+
+  return song
+}
+
+export const saveSong = (song: Song, file: string): void => {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, serializeSong(song))
+}
+
+export const loadSong = (file: string): Song =>
+  parseSong(fs.readFileSync(file, 'utf8'))
+
+/**
+A file name for the song in the songs folder.
+*/
+export const songFile = (name: string): string => {
+  const slug = name
+    .toLowerCase()
+    .replaceAll(/[^\da-z]+/gv, '-')
+    .replaceAll(/^-|-$/gv, '')
+  return path.join(songsDirectory(), `${slug === '' ? 'untitled' : slug}.json`)
+}
+
+export const listSongs = (): string[] => {
+  try {
+    return fs
+      .readdirSync(songsDirectory())
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => path.join(songsDirectory(), file))
+  } catch {
+    return []
+  }
+}

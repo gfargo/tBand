@@ -1,0 +1,511 @@
+import type { Key } from 'ink'
+import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
+import { slotForKey } from '../band/layout.js'
+import { PADS, type PadId } from '../drums/pads.js'
+import { KeyTracker, type InputMode } from '../input/key-tracker.js'
+import { normalizeKey, type KeyPress } from '../input/keys.js'
+import { parametersFor } from './parameters.js'
+import { SONG_ITEMS } from './song-items.js'
+
+export type View = 'play' | 'sound' | 'song' | 'convert'
+
+export const VIEWS: readonly View[] = ['play', 'sound', 'song', 'convert']
+
+export type ControlsState = {
+  readonly view: View
+  readonly showHelp: boolean
+  readonly mode: InputMode
+  readonly soundParameter: number
+  readonly songItem: number
+  readonly convertItem: number
+  /**
+  The drum pad the Sound screen edits: the last one played.
+  */
+  readonly pad: PadId
+  /**
+  A clear waiting for a second press.
+  */
+  readonly confirm: 'track' | 'all' | undefined
+}
+
+/**
+What the Convert screen offers: a list of settings, changed with ← → and
+run with Enter.
+*/
+export type ConvertControls = {
+  readonly count: () => number
+  readonly change: (item: number, direction: 1 | -1) => void
+  readonly run: (item: number) => void
+}
+
+export type ControlsOptions = {
+  readonly band: Band
+  readonly initialView?: View
+  /**
+  The Convert screen's settings and actions.
+  */
+  readonly convert?: ConvertControls
+  readonly onQuit?: () => void
+}
+
+const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
+const REPEATING_CHARS = new Set(['-', '='])
+
+const padKeys = new Map(PADS.map((pad) => [pad.key, pad.id]))
+
+/**
+Is this character a play key on the current track?
+*/
+const isPlayKey = (band: Band, char: string): boolean => {
+  if (char.length !== 1) {
+    return false
+  }
+
+  return band.trackState.sound.kind === 'drums'
+    ? padKeys.has(char)
+    : slotForKey(char) !== undefined
+}
+
+/**
+Turns key presses into band actions and keeps the screen's own state.
+Kept out of React so keys that arrive together each see what the key
+before them did.
+*/
+export class Controls {
+  private state: ControlsState
+  private readonly listeners = new Set<() => void>()
+  private readonly band: Band
+  private readonly tracker: KeyTracker
+  private readonly accents = new Map<string, boolean>()
+  private readonly convert: ControlsOptions['convert']
+  private readonly onQuit: ControlsOptions['onQuit']
+
+  constructor({
+    band,
+    initialView = 'play',
+    convert,
+    onQuit,
+  }: ControlsOptions) {
+    this.band = band
+    this.convert = convert
+    this.onQuit = onQuit
+    this.state = {
+      view: initialView,
+      showHelp: false,
+      mode: 'unknown',
+      soundParameter: 0,
+      songItem: 0,
+      convertItem: 0,
+      pad: 'kick',
+      confirm: undefined,
+    }
+    this.tracker = new KeyTracker({
+      onDown: (key) => {
+        const velocity = this.accents.get(key)
+          ? ACCENT_VELOCITY
+          : DEFAULT_VELOCITY
+        if (
+          !band.keyDown(key, velocity) ||
+          band.trackState.sound.kind !== 'drums'
+        ) {
+          return
+        }
+
+        const pad = padKeys.get(key)
+        if (pad !== undefined && pad !== this.state.pad) {
+          this.set({ pad })
+        }
+      },
+      onUp(key) {
+        band.keyUp(key)
+      },
+    })
+  }
+
+  getState = (): ControlsState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  handleInput(input: string, key: Key): void {
+    // Keys pressed together can arrive in one read, as "zx".
+    if (
+      input.length > 1 &&
+      !key.ctrl &&
+      !key.meta &&
+      /^[\u{21}-\u{7E}]+$/v.test(input)
+    ) {
+      for (const char of input) {
+        const shift = char !== char.toLowerCase()
+        this.handle(normalizeKey(char, { ...key, shift }))
+      }
+
+      return
+    }
+
+    this.handle(normalizeKey(input, key))
+  }
+
+  handle(press: KeyPress): void {
+    if (press.char === '' && press.name === undefined) {
+      return
+    }
+
+    if (!press.ctrl && !press.meta && isPlayKey(this.band, press.char)) {
+      if (press.type !== 'release') {
+        this.accents.set(press.char, press.shift)
+      }
+
+      this.tracker.handle(press.char, press.type)
+      this.syncMode()
+      return
+    }
+
+    if (press.type === 'release') {
+      return
+    }
+
+    if (press.type === 'repeat') {
+      if (
+        REPEATING_NAMES.has(press.name ?? '') ||
+        REPEATING_CHARS.has(press.char)
+      ) {
+        this.command(press)
+      }
+
+      return
+    }
+
+    if (press.type === undefined) {
+      this.tracker.noteLegacyInput()
+    }
+
+    this.syncMode()
+    this.command(press)
+  }
+
+  dispose(): void {
+    this.tracker.releaseAll()
+    this.tracker.dispose()
+    this.listeners.clear()
+  }
+
+  set(change: Partial<ControlsState>): void {
+    this.state = { ...this.state, ...change }
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+
+  private syncMode(): void {
+    if (this.tracker.mode !== this.state.mode) {
+      this.set({ mode: this.tracker.mode })
+    }
+  }
+
+  private openView(view: View): void {
+    this.set({
+      view: this.state.view === view ? 'play' : view,
+      showHelp: false,
+      soundParameter: view === 'sound' ? 0 : this.state.soundParameter,
+    })
+  }
+
+  private command(press: KeyPress): void {
+    const { band } = this
+    const { confirm } = this.state
+    if (confirm !== undefined) {
+      this.set({ confirm: undefined })
+    }
+
+    if (press.ctrl) {
+      if (press.char === 'c') {
+        this.onQuit?.()
+      }
+
+      return
+    }
+
+    switch (press.name) {
+      case 'space': {
+        band.playStop()
+        return
+      }
+
+      case 'return': {
+        if (this.state.view === 'song') {
+          this.songAction()
+          return
+        }
+
+        if (this.state.view === 'convert' && this.convert) {
+          this.convert.run(this.state.convertItem)
+          return
+        }
+
+        band.record()
+        return
+      }
+
+      case 'backspace': {
+        band.undo()
+        return
+      }
+
+      case 'tab': {
+        const count = band.song.tracks.length
+        band.selectTrack((band.track + (press.shift ? count - 1 : 1)) % count)
+        this.set({
+          soundParameter: Math.min(
+            this.state.soundParameter,
+            this.parameterCount() - 1
+          ),
+        })
+        return
+      }
+
+      case 'escape': {
+        if (this.state.showHelp || this.state.view !== 'play') {
+          this.set({ showHelp: false, view: 'play' })
+        } else {
+          band.releaseAll()
+          band.engine.now({ type: 'allOff', hard: true })
+          band.say('Silenced')
+        }
+
+        return
+      }
+
+      case 'up':
+      case 'down': {
+        this.vertical(press.name === 'up' ? -1 : 1, press.shift)
+        return
+      }
+
+      case 'left':
+      case 'right': {
+        this.horizontal(press.name === 'left' ? -1 : 1, press.shift)
+        return
+      }
+
+      case undefined: {
+        break
+      }
+    }
+
+    this.character(press, confirm)
+  }
+
+  private character(press: KeyPress, confirm: ControlsState['confirm']): void {
+    const { band } = this
+    switch (press.char) {
+      case '1':
+      case '2':
+      case '3':
+      case '4': {
+        band.selectTrack(Number(press.char) - 1)
+        this.set({
+          soundParameter: Math.min(
+            this.state.soundParameter,
+            this.parameterCount() - 1
+          ),
+        })
+        break
+      }
+
+      case '-':
+      case '=': {
+        const step = press.shift ? 5 : 1
+        band.setTempo(band.song.tempo + (press.char === '-' ? -step : step))
+        break
+      }
+
+      case '0': {
+        band.tap()
+        break
+      }
+
+      case '5': {
+        band.toggleMetronome()
+        break
+      }
+
+      case '6': {
+        band.toggleMute()
+        break
+      }
+
+      case '7': {
+        band.toggleSolo()
+        break
+      }
+
+      case '8': {
+        band.cycleQuantize()
+        break
+      }
+
+      case '9': {
+        band.cycleScale()
+        break
+      }
+
+      case '[':
+      case ']': {
+        band.shiftOctave(press.char === '[' ? -1 : 1)
+        break
+      }
+
+      case ',':
+      case '.': {
+        band.stepSound(press.char === ',' ? -1 : 1)
+        break
+      }
+
+      case 'o': {
+        this.openView('sound')
+        break
+      }
+
+      case 'k': {
+        this.openView('song')
+        break
+      }
+
+      case 'i': {
+        this.openView('convert')
+        break
+      }
+
+      case '?': {
+        this.set({ showHelp: !this.state.showHelp })
+        break
+      }
+
+      case '/': {
+        if (press.shift) {
+          this.set({ showHelp: !this.state.showHelp })
+        }
+
+        break
+      }
+
+      case '\\': {
+        const which = press.shift ? 'all' : 'track'
+        if (confirm === which) {
+          if (which === 'all') {
+            band.clearAll()
+          } else {
+            band.clearTrack()
+          }
+        } else {
+          this.set({ confirm: which })
+          band.say(
+            which === 'all'
+              ? 'Press | again to clear every track and the loop length'
+              : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
+          )
+        }
+
+        break
+      }
+
+      case 'p': {
+        band.audition(this.state.pad)
+        break
+      }
+
+      default: {
+        break
+      }
+    }
+  }
+
+  private parameterCount(): number {
+    return parametersFor(this.band.trackState.sound, this.state.pad).length
+  }
+
+  private vertical(direction: 1 | -1, big: boolean): void {
+    const { view } = this.state
+    if (view === 'sound') {
+      const count = this.parameterCount()
+      const step = big ? 4 : 1
+      this.set({
+        soundParameter: Math.min(
+          count - 1,
+          Math.max(0, this.state.soundParameter + direction * step)
+        ),
+      })
+      return
+    }
+
+    if (view === 'song') {
+      const count = SONG_ITEMS.length
+      this.set({ songItem: (this.state.songItem + direction + count) % count })
+      return
+    }
+
+    if (view === 'convert') {
+      const count = this.convert?.count() ?? 1
+      this.set({
+        convertItem: (this.state.convertItem + direction + count) % count,
+      })
+      return
+    }
+
+    // Play screen: ↑ ↓ is the space macro.
+    const state = this.band.trackState
+    this.band.setMacro('space', state.space - direction * (big ? 0.2 : 0.05))
+  }
+
+  private horizontal(direction: 1 | -1, big: boolean): void {
+    const { view } = this.state
+    if (view === 'sound') {
+      const parameter = parametersFor(
+        this.band.trackState.sound,
+        this.state.pad
+      )[this.state.soundParameter]
+      if (parameter) {
+        parameter.change(this.band.trackState.sound, direction, big)
+        this.band.soundEdited()
+      }
+
+      return
+    }
+
+    if (view === 'song') {
+      const item = SONG_ITEMS[this.state.songItem]
+      if (item?.change) {
+        item.change(this.band, direction, big)
+        this.band.changed()
+      }
+
+      return
+    }
+
+    if (view === 'convert') {
+      this.convert?.change(this.state.convertItem, direction)
+      return
+    }
+
+    const state = this.band.trackState
+    this.band.setMacro('tone', state.tone + direction * (big ? 0.2 : 0.05))
+  }
+
+  private songAction(): void {
+    const item = SONG_ITEMS[this.state.songItem]
+    if (item?.action) {
+      try {
+        item.action(this.band)
+      } catch (error) {
+        this.band.say(`${item.label} failed: ${(error as Error).message}`)
+      }
+    } else {
+      this.band.record()
+    }
+  }
+}

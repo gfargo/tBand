@@ -1,0 +1,83 @@
+import { Box, Text } from 'ink'
+import React from 'react'
+
+const SECTIONS: ReadonlyArray<
+  readonly [string, ReadonlyArray<readonly [string, string]>]
+> = [
+  [
+    'Play',
+    [
+      ['Z–M A–J Q–U', 'play (Shift: accent)'],
+      ['1–4  Tab', 'pick a track'],
+      [', .', 'change the kit'],
+      ['[ ]', 'octave down / up'],
+      ['← →', 'tone: darker / brighter'],
+      ['↑ ↓', 'space: echo and reverb'],
+      ['6  7', 'mute / solo'],
+    ],
+  ],
+  [
+    'Loop',
+    [
+      ['Enter', 'record / close / overdub'],
+      ['Space', 'play / stop'],
+      ['Backspace', 'undo the last layer'],
+      ['\\  |', 'clear track / all (×2)'],
+      ['- =', 'tempo (Shift: ±5)'],
+      ['0', 'tap the tempo'],
+      ['5  8  9', 'click, quantize, scale'],
+    ],
+  ],
+  [
+    'Screens',
+    [
+      ['o', 'Sound: shape the sound'],
+      ['k', 'Song: save, open, export'],
+      ['i', 'Convert: audio to notes'],
+      ['p', 'hear the pad (Sound)'],
+      ['Esc', 'back, or silence'],
+      ['?', 'this help'],
+      ['Ctrl+C', 'quit and save'],
+    ],
+  ],
+]
+
+export type HelpProps = {
+  readonly width: number
+  readonly modeText: string
+}
+
+/**
+Every key, in three groups.
+*/
+export default function Help({ width, modeText }: HelpProps) {
+  const column =
+    width >= 114
+      ? Math.floor(width / 3)
+      : Math.min(44, Math.max(37, Math.floor(width / 2) - 1))
+  return (
+    <Box flexDirection="column">
+      <Box flexWrap="wrap" width={width}>
+        {SECTIONS.map(([title, keys]) => (
+          <Box
+            key={title}
+            flexDirection="column"
+            width={column}
+            marginBottom={1}
+          >
+            <Text bold>{title}</Text>
+            {keys.map(([key, what]) => (
+              <Text key={key} wrap="truncate-end">
+                <Text color="cyan">{key.padEnd(12)}</Text>
+                <Text> {what}</Text>
+              </Text>
+            ))}
+          </Box>
+        ))}
+      </Box>
+      <Text dimColor wrap="truncate-end">
+        Key releases: {modeText}
+      </Text>
+    </Box>
+  )
+}

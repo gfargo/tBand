@@ -1,0 +1,114 @@
+import test from 'ava'
+import { Band } from '../band/band.js'
+import type { EngineEvent } from '../engine/engine.js'
+import { BAR_TICKS } from '../song/song.js'
+import { advance, RATE, tap } from './helpers.js'
+
+const watch = (band: Band) => {
+  const events: Array<{ frame: number; event: EngineEvent }> = []
+  const engine = band.engine as unknown as {
+    apply: (event: EngineEvent) => void
+  }
+  const apply = engine.apply.bind(band.engine)
+  engine.apply = (event) => {
+    events.push({ frame: band.engine.frame, event })
+    apply(event)
+  }
+
+  return events
+}
+
+const newBand = () => {
+  const band = new Band(RATE)
+  band.setTempo(120)
+  band.song.metronome = false
+  return band
+}
+
+test('the first loop starts on the first note and closes to whole bars', (t) => {
+  const band = newBand()
+  band.record()
+  t.is(band.looper.state, 'armed')
+  advance(band, 0.3)
+  for (const key of ['z', 'x', 'z', 'x']) {
+    tap(band, key)
+    advance(band, 0.45)
+  }
+
+  t.is(band.looper.state, 'first')
+  band.record()
+  t.is(band.looper.state, 'overdub')
+  t.is(band.song.loopTicks, BAR_TICKS)
+  const events = band.song.tracks[0]!.layers.flatMap((layer) => layer.events)
+  t.deepEqual(
+    events.map((event) => [event.pad, event.tick]),
+    [
+      ['kick', 0],
+      ['snare', 96],
+      ['kick', 192],
+      ['snare', 288],
+    ]
+  )
+})
+
+test('a closed loop plays back on the beat', (t) => {
+  const band = newBand()
+  band.record()
+  advance(band, 0.2)
+  tap(band, 'z')
+  advance(band, 0.45)
+  tap(band, 'x')
+  advance(band, 1.45)
+  band.record()
+  band.record()
+  t.is(band.looper.state, 'playing')
+  const events = watch(band)
+  advance(band, 2.1)
+  const hits = events.filter((each) => each.event.type === 'hit')
+  t.true(hits.length >= 2)
+  const beats = hits.map((each) => band.looper.tickAt(each.frame) % BAR_TICKS)
+  t.deepEqual(beats.slice(0, 2), [0, 96])
+})
+
+test('overdubs add layers and undo takes the newest away', (t) => {
+  const band = newBand()
+  band.record()
+  advance(band, 0.1)
+  tap(band, 'z')
+  advance(band, 1.8)
+  band.record()
+  band.selectTrack(1)
+  advance(band, 0.2)
+  tap(band, 'a', 0.3)
+  advance(band, 2.2)
+  band.record()
+  const bass = band.song.tracks[1]!
+  t.is(bass.layers.length, 1)
+  t.deepEqual(bass.layers[0]!.events[0]!.notes, [48])
+  band.undo()
+  t.is(bass.layers.length, 0)
+})
+
+test('changing the tempo keeps the loop where it is', (t) => {
+  const band = newBand()
+  band.record()
+  tap(band, 'z')
+  advance(band, 1.9)
+  band.record()
+  advance(band, 0.5)
+  const before = band.looper.tickAt(band.engine.frame)
+  band.setTempo(90)
+  const after = band.looper.tickAt(band.engine.frame)
+  t.true(Math.abs(after - before) < 2)
+})
+
+test('a first note just after a click starts the loop on that click', (t) => {
+  const band = newBand()
+  band.record()
+  const armed = band.looper.frameAt(0)
+  // At 120 BPM a beat is half a second; play 40 ms late.
+  advance(band, 0.54)
+  tap(band, 'z')
+  t.is(band.looper.state, 'first')
+  t.true(Math.abs(band.looper.frameAt(0) - (armed + 0.5 * RATE)) < 2)
+})

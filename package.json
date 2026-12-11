@@ -1,0 +1,68 @@
+{
+  "name": "tband",
+  "version": "0.1.0",
+  "description": "A four-track groovebox for your terminal: drums, bass, chords and lead, locked to a key, layered with a smart looper. Built with React and Ink.",
+  "license": "MIT",
+  "repository": "github:gfargo/tBand",
+  "homepage": "https://github.com/gfargo/tBand#readme",
+  "bugs": "https://github.com/gfargo/tBand/issues",
+  "author": "gfargo <ghfargo@gmail.com>",
+  "type": "module",
+  "bin": {
+    "tband": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prestart": "yarn build",
+    "start": "node dist/cli.js",
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "prepack": "yarn build",
+    "release": "release-it",
+    "lint": "prettier --check . && xo",
+    "lint:fix": "prettier --write . && xo --fix",
+    "pretest": "yarn build",
+    "test": "ava"
+  },
+  "files": [
+    "dist",
+    "!dist/test"
+  ],
+  "keywords": [
+    "groovebox",
+    "looper",
+    "synthesizer",
+    "drums",
+    "chords",
+    "music",
+    "terminal",
+    "cli",
+    "tui",
+    "ink",
+    "react"
+  ],
+  "dependencies": {
+    "ink": "^8.0.0",
+    "meow": "^14.1.0",
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@release-it/conventional-changelog": "^12.0.2",
+    "@types/node": "^22",
+    "@types/react": "^19.3.0",
+    "ava": "^8.6.0",
+    "eslint-config-xo-react": "^0.34.0",
+    "ink-testing-library": "^4.0.0",
+    "prettier": "^3.10.0",
+    "release-it": "^21.2.0",
+    "typescript": "^6.0.3",
+    "xo": "^5.0.1"
+  },
+  "ava": {
+    "files": [
+      "dist/**/*.test.js"
+    ]
+  }
+}

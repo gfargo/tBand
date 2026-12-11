@@ -1,0 +1,134 @@
+import { Box, Text } from 'ink'
+import React from 'react'
+import type { Band } from '../band/band.js'
+import { trackEvents } from '../song/song.js'
+import { block, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
+
+export type TracksProps = {
+  readonly band: Band
+  readonly position: number
+  readonly laneWidth: number
+  readonly narrow: boolean
+}
+
+/**
+Which lane cells hold a note: 0 none, 1 one, 2 several.
+*/
+export const laneCells = (
+  ticks: readonly number[],
+  loop: number,
+  cells: number
+): number[] => {
+  const counts = Array.from({ length: cells }, () => 0)
+  if (loop <= 0) {
+    return counts
+  }
+
+  for (const tick of ticks) {
+    const cell = Math.min(cells - 1, Math.floor((tick / loop) * cells))
+    counts[cell] = Math.min(2, counts[cell]! + 1)
+  }
+
+  return counts
+}
+
+/**
+The four tracks: name, kit, a timeline of the loop with its notes, a meter
+and mute / solo.
+*/
+export default function Tracks({
+  band,
+  position,
+  laneWidth,
+  narrow,
+}: TracksProps) {
+  const { song, looper } = band
+  const loop = song.loopTicks
+  const playCell =
+    looper.running && loop > 0 ? Math.floor(position * laneWidth) : -1
+  const beatsPerCell = loop > 0 ? loop / 96 / laneWidth : 1
+  return (
+    <Box flexDirection="column">
+      {song.tracks.map((track, index) => {
+        const { kind } = track.sound
+        const selected = index === band.track
+        const channel = band.engine.tracks[index]!
+        const cells = laneCells(
+          trackEvents(track).map((event) => event.tick),
+          loop,
+          laneWidth
+        )
+        const recordingHere = looper.recordingNow && selected
+        return (
+          <Box key={index}>
+            <Text inverse={selected} bold={selected} color={TRACK_COLOR[kind]}>
+              {` ${index + 1} ${band.trackLabel(index).padEnd(6)} `}
+            </Text>
+            <Text> </Text>
+            {narrow ? null : (
+              <Text bold={selected} dimColor={!selected} wrap="truncate-end">
+                {track.sound.name.slice(0, 12).padEnd(13)}
+              </Text>
+            )}
+            <Text>
+              {cells.map((count, cell) => {
+                const beat = Math.floor(cell * beatsPerCell)
+                const onBeat =
+                  cell === 0 || Math.floor((cell - 1) * beatsPerCell) !== beat
+                const isBar = onBeat && beat % 4 === 0
+                let glyph = isBar ? '┊' : '·'
+                if (count === 1) {
+                  glyph = '•'
+                } else if (count > 1) {
+                  glyph = '●'
+                }
+
+                const here = cell === playCell
+                return (
+                  <Text
+                    key={cell}
+                    inverse={here}
+                    color={count > 0 ? TRACK_COLOR[kind] : undefined}
+                    dimColor={count === 0 && !here}
+                  >
+                    {glyph}
+                  </Text>
+                )
+              })}
+            </Text>
+            <Text color={TRACK_BRIGHT[kind]}>
+              {' '}
+              {block(Math.sqrt(channel.meter))}
+            </Text>
+            <Text>
+              {' '}
+              <Text
+                color={track.muted ? 'red' : undefined}
+                dimColor={!track.muted}
+                bold={track.muted}
+              >
+                M
+              </Text>
+              <Text
+                color={track.soloed ? 'green' : undefined}
+                dimColor={!track.soloed}
+                bold={track.soloed}
+              >
+                S
+              </Text>
+            </Text>
+            {narrow ? null : (
+              <Text dimColor>
+                {' '}
+                {track.layers.length > 0
+                  ? `${track.layers.length} layer${track.layers.length === 1 ? '' : 's'}`
+                  : ''}
+              </Text>
+            )}
+            {recordingHere ? <Text color="red"> ●</Text> : null}
+          </Box>
+        )
+      })}
+    </Box>
+  )
+}

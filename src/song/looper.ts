@@ -1,0 +1,565 @@
+import type { Engine } from '../engine/engine.js'
+import {
+  BAR_TICKS,
+  PPQ,
+  quantizeTicks,
+  type Layer,
+  type RecordedEvent,
+  type Song,
+} from './song.js'
+
+/**
+- `stopped`: nothing plays.
+- `armed`: the metronome counts; the first note starts the loop.
+- `first`: recording the first loop; its length is open until Enter.
+- `playing`: the loop repeats.
+- `overdub`: the loop repeats and new notes are recorded on top.
+*/
+export type LooperState = 'stopped' | 'armed' | 'first' | 'playing' | 'overdub'
+
+/**
+A note being held while recording, finished when the key comes up.
+*/
+export type HeldRecording = {
+  track: number
+  event: RecordedEvent
+  startTick: number
+}
+
+/**
+The loop recorder and player. Time is counted in ticks from `anchor`, the
+engine frame where the loop's first pass begins; the loop repeats every
+`song.loopTicks`. Recording happens at the frame the player heard, so a
+note lands where it sounded, not where the audio buffer was.
+*/
+export class Looper {
+  state: LooperState = 'stopped'
+  /**
+  Which track new notes are recorded on.
+  */
+  recordTrack = 0
+  /**
+  Engine frame of tick 0.
+  */
+  private anchor = 0
+  /**
+  The layer being recorded on this pass, per track.
+  */
+  private readonly recording = new Map<number, Layer>()
+  private readonly held = new Set<HeldRecording>()
+  /**
+  Last block's end tick, to notice a new pass.
+  */
+  private lastCycle = 0
+  onChange?: () => void
+
+  constructor(
+    readonly song: Song,
+    private readonly engine: Engine,
+    private readonly sampleRate: number
+  ) {
+    engine.onBlock = (from, to) => {
+      this.block(from, to)
+    }
+  }
+
+  get framesPerTick(): number {
+    return (this.sampleRate * 60) / (this.song.tempo * PPQ)
+  }
+
+  /**
+  Ticks since tick 0 at an engine frame (not wrapped).
+  */
+  tickAt(frame: number): number {
+    return (frame - this.anchor) / this.framesPerTick
+  }
+
+  frameAt(tick: number): number {
+    return this.anchor + tick * this.framesPerTick
+  }
+
+  get running(): boolean {
+    return this.state !== 'stopped'
+  }
+
+  get recordingNow(): boolean {
+    return this.state === 'first' || this.state === 'overdub'
+  }
+
+  get hasLoop(): boolean {
+    return this.song.loopTicks > 0
+  }
+
+  /**
+  Where the loop is, 0-1, for the progress bar.
+  */
+  position(frame: number): number {
+    if (!this.hasLoop) {
+      return 0
+    }
+
+    const tick = this.tickAt(frame)
+    const loop = this.song.loopTicks
+    return (((tick % loop) + loop) % loop) / loop
+  }
+
+  /**
+  Beat and bar at a frame, counted from the loop start (1-based).
+  */
+  beatAt(frame: number): { bar: number; beat: number } {
+    let tick = this.tickAt(frame)
+    if (this.hasLoop) {
+      const loop = this.song.loopTicks
+      tick = ((tick % loop) + loop) % loop
+    }
+
+    const beats = Math.floor(tick / PPQ)
+    return {
+      bar: Math.floor(beats / 4) + 1,
+      beat: (((beats % 4) + 4) % 4) + 1,
+    }
+  }
+
+  /**
+  Length of the loop being recorded so far, in bars (rounded up).
+  */
+  recordedBars(frame: number): number {
+    return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
+  }
+
+  setTempo(tempo: number): void {
+    const { frame } = this.engine
+    const tick = this.tickAt(frame)
+    this.song.tempo = Math.min(240, Math.max(40, Math.round(tempo)))
+    this.engine.tempo = this.song.tempo
+    // Keep the position steady across the change.
+    this.anchor = frame - tick * this.framesPerTick
+    this.reschedule()
+  }
+
+  /**
+  Start the loop (or the metronome, with no loop yet) from the top.
+  */
+  play(): void {
+    if (!this.hasLoop) {
+      this.arm()
+      return
+    }
+
+    this.anchor = this.engine.frame + Math.round(this.sampleRate * 0.01)
+    this.lastCycle = 0
+    // Pass numbers start again, so everything recorded plays at once.
+    for (const track of this.song.tracks) {
+      for (const layer of track.layers) {
+        for (const event of layer.events) {
+          event.cycle = -1
+        }
+      }
+    }
+
+    this.state = 'playing'
+    this.engine.cancel()
+    this.changed()
+  }
+
+  stop(): void {
+    this.finishHeld(this.engine.frame)
+    this.closeRecording()
+    this.state = 'stopped'
+    this.engine.cancel()
+    this.engine.now({ type: 'allOff' })
+    this.changed()
+  }
+
+  /**
+  Wait for the first note, with the metronome counting.
+  */
+  arm(): void {
+    this.anchor = this.engine.frame + Math.round(this.sampleRate * 0.01)
+    this.lastCycle = 0
+    this.state = 'armed'
+    this.engine.cancel()
+    this.changed()
+  }
+
+  /**
+  The record key: arm, close the first loop, or toggle overdub.
+  */
+  record(heard: number): void {
+    switch (this.state) {
+      case 'stopped': {
+        if (this.hasLoop) {
+          this.play()
+          this.startOverdub()
+        } else {
+          this.arm()
+        }
+
+        break
+      }
+
+      case 'armed': {
+        this.stop()
+        break
+      }
+
+      case 'first': {
+        this.closeFirstLoop(heard)
+        break
+      }
+
+      case 'playing': {
+        this.startOverdub()
+        break
+      }
+
+      case 'overdub': {
+        this.finishHeld(heard)
+        this.closeRecording()
+        this.state = 'playing'
+        this.changed()
+        break
+      }
+    }
+  }
+
+  private startOverdub(): void {
+    this.state = 'overdub'
+    this.changed()
+  }
+
+  private cycleAt(frame: number): number {
+    return this.hasLoop
+      ? Math.floor(this.tickAt(frame) / this.song.loopTicks)
+      : 0
+  }
+
+  private closeFirstLoop(heard: number): void {
+    const end = this.tickAt(heard)
+    const bars = Math.max(1, Math.round(end / BAR_TICKS))
+    const loop = bars * BAR_TICKS
+    this.finishHeld(heard)
+    this.song.loopTicks = loop
+    for (const layer of this.recording.values()) {
+      for (const event of layer.events) {
+        // Fold notes played before the start or past the end into the loop.
+        event.cycle = Math.floor(event.tick / loop)
+        event.tick = ((event.tick % loop) + loop) % loop
+        event.length = Math.min(event.length, loop)
+      }
+    }
+
+    this.closeRecording()
+    // Keep recording on top: each pass becomes its own layer.
+    this.state = 'overdub'
+    this.lastCycle = this.cycleAt(this.engine.frame)
+    this.changed()
+  }
+
+  private closeRecording(): void {
+    for (const [track, layer] of this.recording) {
+      if (layer.events.length > 0) {
+        this.song.tracks[track]?.layers.push(layer)
+      }
+    }
+
+    this.recording.clear()
+  }
+
+  private layerFor(track: number): Layer {
+    let layer = this.recording.get(track)
+    if (!layer) {
+      layer = { events: [] }
+      this.recording.set(track, layer)
+    }
+
+    return layer
+  }
+
+  private snap(tick: number): number {
+    const grid = quantizeTicks(this.song.quantize)
+    return grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+  }
+
+  /**
+  A note or chord starts while recording. Returns a handle for `noteEnd`,
+  or undefined when not recording.
+  */
+  noteStart(
+    track: number,
+    notes: number[] | undefined,
+    pad: RecordedEvent['pad'],
+    velocity: number,
+    heard: number
+  ): HeldRecording | undefined {
+    if (this.state === 'armed') {
+      // The first note starts the loop. Played close to a click, the loop
+      // starts on that click so the count-in and the loop agree; played
+      // anywhere else, it starts right on the note.
+      const tick = this.tickAt(heard)
+      const beat = Math.round(tick / PPQ) * PPQ
+      this.anchor =
+        Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      this.state = 'first'
+      this.changed()
+    }
+
+    if (!this.recordingNow) {
+      return undefined
+    }
+
+    const raw = this.tickAt(heard)
+    let tick = this.snap(raw)
+    let cycle = 0
+    if (this.hasLoop) {
+      const loop = this.song.loopTicks
+      cycle = Math.floor(tick / loop)
+      tick -= cycle * loop
+      if (tick >= loop) {
+        tick -= loop
+        cycle++
+      }
+    }
+
+    const event: RecordedEvent = {
+      tick,
+      length: 0,
+      velocity,
+      ...(notes !== undefined && { notes: [...notes] }),
+      ...(pad !== undefined && { pad }),
+      cycle,
+    }
+    // A note snapped onto a tick that already passed this cycle would play
+    // twice; one snapped ahead hasn't played yet, so mark it to wait a pass
+    // either way.
+    if (this.hasLoop && cycle < this.cycleAt(heard)) {
+      event.cycle = this.cycleAt(heard)
+    }
+
+    this.layerFor(track).events.push(event)
+    if (pad !== undefined) {
+      this.changed()
+      return undefined
+    }
+
+    const handle = { track, event, startTick: raw }
+    this.held.add(handle)
+    this.changed()
+    return handle
+  }
+
+  noteEnd(handle: HeldRecording | undefined, heard: number): void {
+    if (!handle || !this.held.has(handle)) {
+      return
+    }
+
+    this.held.delete(handle)
+    const length = Math.max(
+      1,
+      Math.round(this.tickAt(heard) - handle.startTick)
+    )
+    handle.event.length = this.hasLoop
+      ? Math.min(length, this.song.loopTicks)
+      : length
+  }
+
+  private finishHeld(heard: number): void {
+    // A Set's iterator copes with handles deleted along the way.
+    for (const handle of this.held) {
+      this.noteEnd(handle, heard)
+    }
+  }
+
+  /**
+  Remove the newest layer on a track (the one being recorded first).
+  */
+  undo(track: number): boolean {
+    const current = this.recording.get(track)
+    if (current && current.events.length > 0) {
+      current.events = []
+      this.engine.now({ type: 'allOff', track })
+      this.changed()
+      return true
+    }
+
+    const layers = this.song.tracks[track]?.layers
+    if (layers && layers.length > 0) {
+      layers.pop()
+      this.reschedule()
+      this.engine.now({ type: 'allOff', track })
+      this.changed()
+      return true
+    }
+
+    return false
+  }
+
+  clearTrack(track: number): void {
+    this.recording.delete(track)
+    const state = this.song.tracks[track]
+    if (state) {
+      state.layers = []
+    }
+
+    this.reschedule()
+    this.engine.now({ type: 'allOff', track })
+    this.changed()
+  }
+
+  /**
+  Forget the loop entirely: every track and the loop length.
+  */
+  clearAll(): void {
+    this.stop()
+    this.recording.clear()
+    for (const track of this.song.tracks) {
+      track.layers = []
+    }
+
+    this.song.loopTicks = 0
+    this.changed()
+  }
+
+  /**
+  Add events made elsewhere (from a converted recording) as a new layer, so
+  undo removes them in one go. Sets the loop length when there's no loop.
+  */
+  addLayer(track: number, events: RecordedEvent[], loopTicks?: number): void {
+    const state = this.song.tracks[track]
+    if (!state || events.length === 0) {
+      return
+    }
+
+    if (loopTicks !== undefined && loopTicks > 0 && !this.hasLoop) {
+      this.song.loopTicks = loopTicks
+      if (this.state === 'armed') {
+        this.state = 'stopped'
+      }
+    }
+
+    state.layers.push({
+      events: events.map((event) => ({ ...event, cycle: -1 })),
+    })
+    this.reschedule()
+    this.changed()
+  }
+
+  /**
+  After a change to what's recorded (quantize, undo, tempo), drop what was
+  scheduled ahead and let the next block schedule it again.
+  */
+  reschedule(): void {
+    this.engine.cancel()
+    this.scheduledTo = this.engine.frame
+  }
+
+  private scheduledTo = 0
+
+  private changed(): void {
+    this.onChange?.()
+  }
+
+  /**
+  Schedule everything in engine frames [from, to).
+  */
+  private block(from: number, to: number): void {
+    const start = Math.max(from, this.scheduledTo)
+    this.scheduledTo = to
+    if (this.state === 'stopped' || start >= to) {
+      return
+    }
+
+    const fromTick = this.tickAt(start)
+    const toTick = this.tickAt(to)
+
+    if (this.song.metronome || this.state === 'armed') {
+      const firstBeat = Math.ceil(fromTick / PPQ)
+      for (let beat = firstBeat; beat * PPQ < toTick; beat++) {
+        this.engine.schedule(Math.round(this.frameAt(beat * PPQ)), {
+          type: 'click',
+          accent: ((beat % 4) + 4) % 4 === 0,
+        })
+      }
+    }
+
+    if (!this.hasLoop) {
+      return
+    }
+
+    const loop = this.song.loopTicks
+    const cycle = Math.floor(toTick / loop)
+    if (this.state === 'overdub' && cycle > this.lastCycle) {
+      // A new pass: what was just recorded becomes its own layer.
+      this.closeRecording()
+    }
+
+    this.lastCycle = cycle
+
+    for (const [index, track] of this.song.tracks.entries()) {
+      const layers = [...track.layers]
+      const current = this.recording.get(index)
+      if (current) {
+        layers.push(current)
+      }
+
+      for (const layer of layers) {
+        for (const event of layer.events) {
+          this.scheduleEvent(
+            index,
+            event,
+            fromTick,
+            toTick,
+            loop,
+            track.sound.strum ?? 0
+          )
+        }
+      }
+    }
+  }
+
+  private scheduleEvent(
+    track: number,
+    event: RecordedEvent,
+    fromTick: number,
+    toTick: number,
+    loop: number,
+    strum: number
+  ): void {
+    const firstCycle = Math.floor((fromTick - event.tick) / loop)
+    for (let cycle = firstCycle; ; cycle++) {
+      const tick = cycle * loop + event.tick
+      if (tick >= toTick) {
+        break
+      }
+
+      if (tick < fromTick || cycle <= event.cycle) {
+        continue
+      }
+
+      const frame = Math.round(this.frameAt(tick))
+      if (event.pad !== undefined) {
+        this.engine.schedule(frame, {
+          type: 'hit',
+          track,
+          pad: event.pad,
+          velocity: event.velocity,
+        })
+        continue
+      }
+
+      const offFrame = Math.round(
+        this.frameAt(tick + Math.max(event.length, 6))
+      )
+      const strumFrames = Math.round(strum * this.sampleRate)
+      for (const [index, note] of (event.notes ?? []).entries()) {
+        this.engine.schedule(frame + index * strumFrames, {
+          type: 'noteOn',
+          track,
+          note,
+          velocity: event.velocity,
+        })
+        this.engine.schedule(offFrame - 1, { type: 'noteOff', track, note })
+      }
+    }
+  }
+}
