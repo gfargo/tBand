@@ -1,6 +1,6 @@
-import { Box, Text } from 'ink'
 import React from 'react'
 import type { ConvertItem } from '../convert/converter.js'
+import { Box, Text } from './ink.js'
 
 export type ConvertPanelProps = {
   readonly items: readonly ConvertItem[]

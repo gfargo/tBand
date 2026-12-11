@@ -1,15 +1,17 @@
-import { Box, Text, useApp, useInput, useWindowSize } from 'ink'
+import { useApp, useInput, useWindowSize } from 'ink'
 import React, {
   useEffect,
   useMemo,
   useReducer,
   useSyncExternalStore,
 } from 'react'
+import { suspendToShell } from '../terminal.js'
 import type { Band } from '../band/band.js'
 import type { Converter } from '../convert/converter.js'
 import type { InputMode } from '../input/key-tracker.js'
 import { keyName } from '../music/theory.js'
 import type { LooperState } from '../song/looper.js'
+import { Box, Text } from './ink.js'
 import ConvertPanel from './convert-panel.js'
 import { Controls, type View } from './controls.js'
 import Help from './help.js'
@@ -78,7 +80,7 @@ export default function App({
   initialView = 'play',
   onQuit,
 }: AppProps) {
-  const { exit } = useApp()
+  const { exit, suspendTerminal } = useApp()
   const controls = useMemo(
     () =>
       new Controls({
@@ -88,6 +90,9 @@ export default function App({
         onQuit() {
           onQuit?.()
           exit()
+        },
+        onSuspend() {
+          void suspendToShell(suspendTerminal)
         },
       }),
     // The first view only matters at start.

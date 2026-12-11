@@ -1,5 +1,5 @@
-import { Box, Text } from 'ink'
 import React from 'react'
+import { Box, Text } from './ink.js'
 
 const SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -37,6 +37,7 @@ const SECTIONS: ReadonlyArray<
       ['p', 'hear the pad (Sound)'],
       ['Esc', 'back, or silence'],
       ['?', 'this help'],
+      ['Ctrl+Z', 'suspend (fg comes back)'],
       ['Ctrl+C', 'quit and save'],
     ],
   ],

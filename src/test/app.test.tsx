@@ -1,9 +1,10 @@
 import { EventEmitter } from 'node:events'
 import test from 'ava'
-import { render } from 'ink'
+import { render, type Key } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
 import App from '../ui/app.js'
+import { Controls } from '../ui/controls.js'
 import { RATE } from './helpers.js'
 
 class Screen extends EventEmitter {
@@ -103,4 +104,30 @@ test.serial('keys open the sound and help screens', async (t) => {
 test.serial('Tab moves to the next track', async (t) => {
   const { band } = await show(80, 24, ['\t'])
   t.is(band.track, 1)
+})
+
+test.serial('track rows show M and S only while they are on', async (t) => {
+  const quiet = await show(80, 24)
+  const rows = lines(quiet.text).filter((line) => /^ {2}\d /v.test(line))
+  t.is(rows.length, 4)
+  t.true(rows.every((line) => !/[MS]$/v.test(line.trimEnd())))
+  const muted = await show(80, 24, ['6'])
+  t.true(muted.band.song.tracks[0]!.muted)
+  t.regex(muted.text, /Drums .* M$/mv)
+})
+
+test.serial('Ctrl+Z stops the loop before suspending', (t) => {
+  const band = new Band(RATE)
+  let suspended = false
+  const controls = new Controls({
+    band,
+    onSuspend() {
+      t.false(band.looper.running)
+      suspended = true
+    },
+  })
+  band.playStop()
+  t.true(band.looper.running)
+  controls.handleInput('z', { ctrl: true } as Key)
+  t.true(suspended)
 })

@@ -46,6 +46,10 @@ export type ControlsOptions = {
   */
   readonly convert?: ConvertControls
   readonly onQuit?: () => void
+  /**
+  Hand the terminal back to the shell (Ctrl+Z). The loop stops first.
+  */
+  readonly onSuspend?: () => void
 }
 
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
@@ -79,16 +83,19 @@ export class Controls {
   private readonly accents = new Map<string, boolean>()
   private readonly convert: ControlsOptions['convert']
   private readonly onQuit: ControlsOptions['onQuit']
+  private readonly onSuspend: ControlsOptions['onSuspend']
 
   constructor({
     band,
     initialView = 'play',
     convert,
     onQuit,
+    onSuspend,
   }: ControlsOptions) {
     this.band = band
     this.convert = convert
     this.onQuit = onQuit
+    this.onSuspend = onSuspend
     this.state = {
       view: initialView,
       showHelp: false,
@@ -225,6 +232,8 @@ export class Controls {
     if (press.ctrl) {
       if (press.char === 'c') {
         this.onQuit?.()
+      } else if (press.char === 'z') {
+        this.suspend()
       }
 
       return
@@ -494,6 +503,25 @@ export class Controls {
 
     const state = this.band.trackState
     this.band.setMacro('tone', state.tone + direction * (big ? 0.2 : 0.05))
+  }
+
+  /**
+  Ctrl+Z: stop the loop and every note, so nothing hangs or catches up
+  while the program is stopped, then let the shell have the terminal.
+  */
+  private suspend(): void {
+    if (this.onSuspend === undefined) {
+      return
+    }
+
+    const { band } = this
+    band.releaseAll()
+    if (band.looper.running) {
+      band.looper.stop()
+    }
+
+    band.engine.now({ type: 'allOff', hard: true })
+    this.onSuspend()
   }
 
   private songAction(): void {

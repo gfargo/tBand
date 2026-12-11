@@ -1,7 +1,7 @@
-import { Box, Text } from 'ink'
 import React from 'react'
 import type { Band } from '../band/band.js'
 import { trackEvents } from '../song/song.js'
+import { Box, Text } from './ink.js'
 import { block, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
 
 export type TracksProps = {
@@ -102,19 +102,11 @@ export default function Tracks({
             </Text>
             <Text>
               {' '}
-              <Text
-                color={track.muted ? 'red' : undefined}
-                dimColor={!track.muted}
-                bold={track.muted}
-              >
-                M
+              <Text bold color="red">
+                {track.muted ? 'M' : ' '}
               </Text>
-              <Text
-                color={track.soloed ? 'green' : undefined}
-                dimColor={!track.soloed}
-                bold={track.soloed}
-              >
-                S
+              <Text bold color="green">
+                {track.soloed ? 'S' : ' '}
               </Text>
             </Text>
             {narrow ? null : (

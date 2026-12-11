@@ -65,7 +65,10 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `o` `k` `i`     | The Sound, Song and Convert screens              |
 | `?`             | Show every key                                   |
 | `Esc`           | Back, or silence everything                      |
+| `Ctrl+Z`        | Suspend to the shell (`fg` brings it back)       |
 | `Ctrl+C`        | Quit (your song is saved)                        |
+
+Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR` to draw without colors; the playhead, lit keys and the chosen item then show in reverse video instead.
 
 ### Sounds
 

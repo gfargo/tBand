@@ -70,7 +70,12 @@ const cli = meow(
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
-    Tab changes track, ? shows every key. Your song is saved when you quit.
+    Tab changes track, ? shows every key, Ctrl+Z suspends to the shell. Your
+    song is saved when you quit.
+
+  Colors
+    Set NO_COLOR to draw without colors. The playhead, lit keys and the
+    chosen item then show in reverse video instead.
 
   Sound
     tBand makes its own audio and streams it to a player on your PATH:
