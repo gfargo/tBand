@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "changelog-path": "changelog.md",
+  "bump-minor-pre-major": true,
+  "bootstrap-sha": "ca2741285b5d3f5bfbe9584cd6585dbcdf265ce9",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "@gfargo/tband",
+      "include-component-in-tag": false,
+      "changelog-sections": [
+        { "type": "feat", "section": "🌟 New Features" },
+        { "type": "fix", "section": "🐞 Bug Fixes" },
+        { "type": "refactor", "section": "📦 Code Refactoring" },
+        { "type": "docs", "section": "📝 Documentation" },
+        { "type": "style", "section": "🎨 Styles" },
+        { "type": "test", "section": "✅ Tests" },
+        { "type": "perf", "section": "🚀 Performance Improvements" },
+        { "type": "chore", "hidden": true },
+        { "type": "build", "hidden": true },
+        { "type": "ci", "hidden": true }
+      ]
+    }
+  }
+}
