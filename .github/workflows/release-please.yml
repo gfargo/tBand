@@ -1,0 +1,74 @@
+name: release-please
+
+on:
+  push:
+    branches: [main]
+  # Run by hand to stage the version on main again, if staging failed.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # Publishing lives in this workflow, not in one triggered by the release,
+  # because releases made with GITHUB_TOKEN don't start other workflows.
+  # It is also the workflow file npm's trusted publisher points at.
+  publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Update npm for trusted publishing
+        run: npm install --global npm@11.19.1
+
+      # setup-node's .npmrc reads NODE_AUTH_TOKEN, and yarn fails when that
+      # variable is unset, so each yarn step gets an empty one.
+      - name: Install dependencies
+        run: NODE_AUTH_TOKEN= yarn install --frozen-lockfile
+
+      - name: Lint
+        run: NODE_AUTH_TOKEN= yarn lint
+
+      - name: Test
+        run: NODE_AUTH_TOKEN= yarn test
+
+      - name: Stage on npm
+        # The version goes live once a maintainer approves it with 2FA under
+        # Staged Packages on npmjs.com. npm tries trusted publishing (OIDC)
+        # first; NPM_TOKEN is only a fallback.
+        run: npm stage publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

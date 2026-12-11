@@ -199,6 +199,10 @@ yarn lint     # prettier and xo
 - `src/analysis` and `src/convert` turn audio into pitches, hits, notes and kits.
 - `src/band` ties it together with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and stages it on npm from GitHub Actions, with provenance. It goes live once a maintainer approves it under Staged Packages on npmjs.com.
+
 ## License
 
 MIT © gfargo
