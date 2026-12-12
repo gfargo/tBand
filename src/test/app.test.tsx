@@ -5,6 +5,8 @@ import React from 'react'
 import { Band } from '../band/band.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
+import { HELP_SECTIONS } from '../ui/help.js'
+import { PADS } from '../drums/pads.js'
 import { RATE } from './helpers.js'
 
 class Screen extends EventEmitter {
@@ -99,6 +101,14 @@ test.serial('keys open the sound and help screens', async (t) => {
   const help = await show(80, 24, ['?'])
   t.regex(help.text, /Play/v)
   t.regex(help.text, /Loop/v)
+  t.regex(help.text, /Drum pads/v)
+  t.regex(help.text, /⇧Tab back/v)
+})
+
+test('help names every drum pad key', (t) => {
+  const drums = HELP_SECTIONS.find(([title]) => title === 'Drum pads')![1]
+  const keys = drums.flatMap(([key]) => key.toLowerCase().split(' '))
+  t.deepEqual(keys.toSorted(), PADS.map((pad) => pad.key).toSorted())
 })
 
 test.serial('Tab moves to the next track', async (t) => {

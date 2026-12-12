@@ -1,15 +1,18 @@
+import { performance } from 'node:perf_hooks'
+import { setImmediate } from 'node:timers'
 import { PADS } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
 import { encodeMidiFile, type MidiNote, type MidiTrack } from './midi.js'
 import { Looper } from './looper.js'
-import { PPQ, trackEvents, type Song } from './song.js'
+import { isAudible, PPQ, trackEvents, type Song } from './song.js'
 
 const PROGRAMS = { bass: 38, chords: 4, lead: 80 } as const
 
 /**
 The loop as a MIDI file: drums on channel 10, the other tracks on their own
-channels, `passes` times through.
+channels, `passes` times through. Muted tracks, and the others while one is
+soloed, are left out, as they are from the WAV.
 */
 export const songToMidi = (song: Song, passes = 1): Uint8Array => {
   const loop = song.loopTicks
@@ -44,18 +47,41 @@ export const songToMidi = (song: Song, passes = 1): Uint8Array => {
       ...(kind !== 'drums' && { program: PROGRAMS[kind] }),
     }
   })
-  return encodeMidiFile(tracks, song.tempo, song.name)
+  const audible = tracks.filter((_, index) =>
+    isAudible(song, song.tracks[index]!)
+  )
+  return encodeMidiFile(audible, song.tempo, song.name)
 }
 
 /**
-Render the loop to audio, `passes` times through plus a second of tail for
-the delays and reverb. Interleaved stereo.
+Renders the loop a block at a time, so a caller can stop between blocks and
+let the rest of the app run.
 */
-export const bounceSong = (
+export type Bouncer = {
+  /**
+  Frames rendered so far, and in all.
+  */
+  readonly done: number
+  readonly total: number
+  /**
+  Render up to `frames` more frames. Returns true once the bounce is done.
+  */
+  step(frames: number): boolean
+  /**
+  The finished audio, interleaved stereo, without the lead.
+  */
+  result(): Float32Array
+}
+
+/**
+Set up a render of the loop, `passes` times through plus a second of tail for
+the delays and reverb.
+*/
+export const createBouncer = (
   song: Song,
   sampleRate: number,
   passes = 2
-): Float32Array => {
+): Bouncer => {
   const copy = structuredClone(song)
   copy.metronome = false
   const engine = new Engine(
@@ -81,21 +107,87 @@ export const bounceSong = (
   let done = 0
   // Stop the loop from starting another pass in the tail.
   const stopAt = lead + loopFrames * passes
-  while (done < total) {
-    const frames = Math.min(1024, total - done)
-    if (done < stopAt && done + frames > stopAt) {
-      const head = engine.render(stopAt - done)
-      out.set(head, done * 2)
-      done = stopAt
+
+  /**
+  Render one block, no further than `limit`. Returns the new frame count.
+  */
+  const renderBlock = (from: number, limit: number): number => {
+    const frames = Math.min(1024, limit - from)
+    if (from < stopAt && from + frames > stopAt) {
+      out.set(engine.render(stopAt - from), from * 2)
       looper.state = 'stopped'
       engine.cancel((event) => event.type !== 'noteOff')
-      continue
+      return stopAt
     }
 
-    out.set(engine.render(frames), done * 2)
-    done += frames
+    out.set(engine.render(frames), from * 2)
+    return from + frames
   }
 
-  // Trim the 10 ms lead so the file starts on the beat.
-  return out.subarray(lead * 2)
+  return {
+    get done() {
+      return done
+    },
+    total,
+    step(frames) {
+      const until = Math.min(total, done + frames)
+      // Whole blocks only, so the sound doesn't depend on the slice sizes.
+      while (done < until) {
+        done = renderBlock(done, total)
+      }
+
+      return done >= total
+    },
+    // Trim the 10 ms lead so the file starts on the beat.
+    result: () => out.subarray(lead * 2),
+  }
+}
+
+/**
+Render the loop to audio, `passes` times through plus a second of tail for
+the delays and reverb. Interleaved stereo.
+*/
+export const bounceSong = (
+  song: Song,
+  sampleRate: number,
+  passes = 2
+): Float32Array => {
+  const bouncer = createBouncer(song, sampleRate, passes)
+  bouncer.step(bouncer.total)
+  return bouncer.result()
+}
+
+/**
+The same render, a slice at a time, giving the event loop a turn between
+slices so sound and the screen keep going. `onProgress` gets 0 to 1.
+*/
+export const bounceSongInSlices = async (
+  song: Song,
+  sampleRate: number,
+  {
+    passes = 2,
+    onProgress,
+    sliceMs = 15,
+  }: {
+    passes?: number
+    onProgress?: (fraction: number) => void
+    sliceMs?: number
+  } = {}
+): Promise<Float32Array> => {
+  const bouncer = createBouncer(song, sampleRate, passes)
+  // Start small, then size slices to take about `sliceMs` each.
+  let frames = 4096
+  let started = performance.now()
+  while (!bouncer.step(frames)) {
+    const took = Math.max(0.1, performance.now() - started)
+    frames = Math.max(1024, Math.round((frames * sliceMs) / took))
+    onProgress?.(bouncer.done / bouncer.total)
+    // eslint-disable-next-line no-await-in-loop -- one slice at a time
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve)
+    })
+    started = performance.now()
+  }
+
+  return bouncer.result()
 }

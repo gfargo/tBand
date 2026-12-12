@@ -8,7 +8,7 @@ import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
 import { SCALE_MODES, type Key } from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
 import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
-import { bounceSong, songToMidi } from '../song/export.js'
+import { bounceSongInSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording } from '../song/looper.js'
 import {
   QUANTIZE_STEPS,
@@ -54,6 +54,11 @@ export class Band {
     undefined,
   ]
 
+  /**
+  The file the song was opened from, if it wasn't a new jam. Saving goes back
+  there, so a song opened from ./x.json stays in ./x.json.
+  */
+  file: string | undefined
   message: string | undefined
   output: AudioOutput | undefined
   onChange?: () => void
@@ -253,7 +258,7 @@ export class Band {
       return
     }
 
-    const played = playForKey(kind, kind === 'chords' ? 'z' : 'z', {
+    const played = playForKey(kind, 'z', {
       key: this.song.key,
       scale: this.song.scale,
       octave: this.trackState.octave,
@@ -451,7 +456,14 @@ export class Band {
 
   // Files
 
-  save(file = songFile(this.song.name)): string {
+  /**
+  Where saving writes: the file the song came from, or the songs folder.
+  */
+  songPath(): string {
+    return this.file ?? songFile(this.song.name)
+  }
+
+  save(file = this.songPath()): string {
     saveSong(this.song, file)
     this.say(`Saved ${path.basename(file)}`)
     return file
@@ -463,6 +475,7 @@ export class Band {
   */
   load(file: string): void {
     const song = loadSong(file)
+    this.file = file
     this.looper.stop()
     this.releaseAll()
     Object.assign(this.song, song)
@@ -484,12 +497,46 @@ export class Band {
     return file
   }
 
-  bounceWav(file: string, passes = 2): string {
-    const audio = bounceSong(this.song, this.sampleRate, passes)
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, encodeWav(audio, this.sampleRate, 2))
-    this.say(`Wrote ${path.basename(file)}`)
-    return file
+  /**
+  True while a WAV bounce is rendering.
+  */
+  bouncing = false
+
+  /**
+  Render the loop to a WAV file a slice at a time, so the band keeps playing
+  and the screen keeps moving while it works.
+  */
+  async bounceWav(file: string, passes = 2): Promise<string | undefined> {
+    if (this.bouncing) {
+      this.say('Already bouncing')
+      return undefined
+    }
+
+    this.bouncing = true
+    let shown = -1
+    try {
+      const audio = await bounceSongInSlices(this.song, this.sampleRate, {
+        passes,
+        onProgress: (fraction) => {
+          const percent = Math.floor(fraction * 10) * 10
+          if (percent === shown) {
+            return
+          }
+
+          shown = percent
+          this.say(`Bouncing ${path.basename(file)}… ${percent}%`)
+        },
+      })
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, encodeWav(audio, this.sampleRate, 2))
+      this.say(`Wrote ${path.basename(file)}`)
+      return file
+    } catch (error) {
+      this.say(`Couldn't bounce: ${(error as Error).message}`)
+      return undefined
+    } finally {
+      this.bouncing = false
+    }
   }
 
   /**

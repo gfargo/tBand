@@ -56,6 +56,17 @@ export type Converted = {
   dropped: number
 }
 
+export const plural = (count: number, word: string): string =>
+  `${count} ${word}${count === 1 ? '' : 's'}`
+
+/**
+What fell past the longest loop and was left out, as a sentence, or ''.
+*/
+export const leftOut = (converted: Converted, word: string): string =>
+  converted.dropped > 0
+    ? `Left out ${plural(converted.dropped, word)} past ${plural(converted.loopTicks / BAR_TICKS, 'bar')}.`
+    : ''
+
 const ticksPerSecond = (tempo: number) => (tempo * PPQ) / 60
 
 const snapTick = (tick: number, grid: number) =>

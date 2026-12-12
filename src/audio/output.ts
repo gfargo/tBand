@@ -497,6 +497,31 @@ export const installHint = (
 }
 
 /**
+The names `--output` accepts here: each stream player, plus "none".
+*/
+export const outputNames = (
+  platform: NodeJS.Platform = process.platform
+): string[] => [...streamPlayers(platform).map((player) => player.name), 'none']
+
+/**
+Why `--output` can't be used, or nothing when it is a known name.
+*/
+export const outputNameProblem = (
+  name: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): string | undefined => {
+  if (
+    name === undefined ||
+    name === 'off' ||
+    outputNames(platform).includes(name)
+  ) {
+    return undefined
+  }
+
+  return `--output must be one of: ${outputNames(platform).join(', ')}`
+}
+
+/**
 Find the best way to make sound here: the first stream player that is
 installed and starts, else silence.
 */
@@ -559,12 +584,19 @@ export const openOutput = async (
     return { output, problems }
   }
 
-  if (prefer !== undefined && !found) {
-    problems.push(`${prefer} isn't installed or isn't a known player`)
-  }
-
   if (!found && custom === undefined) {
-    problems.push(installHint(platform))
+    if (prefer === undefined) {
+      problems.push(installHint(platform))
+    } else {
+      const installed = streamPlayers(platform)
+        .filter((player) => isInstalled(player.command))
+        .map((player) => player.name)
+      problems.push(
+        installed.length > 0
+          ? `${prefer} isn't installed. Installed here: ${installed.join(', ')}`
+          : `${prefer} isn't installed. ${installHint(platform)}`
+      )
+    }
   }
 
   return { output: silentOutput(renderer), problems }

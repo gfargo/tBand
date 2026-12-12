@@ -71,16 +71,6 @@ export const ffplayProgress = (line: string): PlayerProgress | undefined => {
     : { queuedBytes: Number(kilobytes) * 1024 }
 }
 
-/**
-A command that plays one sound file and exits. The fallback when no stream
-player is installed: each hit starts its own process, so timing is looser.
-*/
-export type FilePlayer = {
-  name: string
-  command: string
-  args: (file: string) => string[]
-}
-
 export const streamPlayers = (
   platform: NodeJS.Platform = process.platform
 ): StreamPlayer[] => {
@@ -189,34 +179,6 @@ export const streamPlayers = (
   return [sox, ffplay]
 }
 
-export const filePlayers = (
-  platform: NodeJS.Platform = process.platform
-): FilePlayer[] => {
-  if (platform === 'darwin') {
-    return [{ name: 'afplay', command: 'afplay', args: (file) => [file] }]
-  }
-
-  if (platform === 'win32') {
-    return [
-      {
-        name: 'PowerShell',
-        command: 'powershell',
-        args: (file) => [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(New-Object Media.SoundPlayer '${file.replaceAll("'", "''")}').PlaySync()`,
-        ],
-      },
-    ]
-  }
-
-  return [
-    { name: 'pw-play', command: 'pw-play', args: (file) => [file] },
-    { name: 'paplay', command: 'paplay', args: (file) => [file] },
-  ]
-}
-
 /**
 Whether a command can be found on PATH.
 */
@@ -254,26 +216,6 @@ const isExecutable = (file: string): boolean => {
 
 const splitCommand = (command: string): string[] =>
   command.trim().split(/\s+/v).filter(Boolean)
-
-/**
-Parse a custom file player such as `"mpv --really-quiet {file}"`. The file
-is appended unless the command contains `{file}`.
-*/
-export const parseFilePlayer = (command: string): FilePlayer | undefined => {
-  const [bin, ...rest] = splitCommand(command)
-  if (bin === undefined) {
-    return undefined
-  }
-
-  return {
-    name: path.basename(bin),
-    command: bin,
-    args: (file) =>
-      rest.includes('{file}')
-        ? rest.map((part) => (part === '{file}' ? file : part))
-        : [...rest, file],
-  }
-}
 
 /**
 Parse a custom stream player. `{rate}` and `{channels}` are replaced with

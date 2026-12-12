@@ -1,5 +1,7 @@
 import test from 'ava'
 import {
+  openOutput,
+  outputNameProblem,
   PLAY_HEADROOM,
   READ_HEADROOM,
   STARTUP_SECONDS,
@@ -417,4 +419,30 @@ test('a new player takes over the stream and counts from where it starts', (t) =
   )
   t.true(Math.abs(renderer.frame - expected) <= 1)
   t.true(written.length > 0)
+})
+
+test('--output names are checked against the players tBand knows', (t) => {
+  t.is(outputNameProblem(undefined, 'linux'), undefined)
+  t.is(outputNameProblem('aplay', 'linux'), undefined)
+  t.is(outputNameProblem('none', 'darwin'), undefined)
+  t.is(
+    outputNameProblem('bogus', 'linux'),
+    '--output must be one of: pacat, aplay, sox, ffplay, none'
+  )
+  t.is(
+    outputNameProblem('pacat', 'darwin'),
+    '--output must be one of: sox, ffplay, none'
+  )
+})
+
+test('a known player that is not installed names the ones that are', async (t) => {
+  const renderer = new FakeRenderer()
+  const { output, problems } = await openOutput(renderer, {
+    prefer: 'pacat',
+    platform: 'linux',
+    isInstalled: (command) => command === 'ffplay',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["pacat isn't installed. Installed here: ffplay"])
+  output.close()
 })

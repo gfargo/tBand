@@ -49,11 +49,11 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 
 | Keys            | What they do                                     |
 | --------------- | ------------------------------------------------ |
-| `1`–`4` / `Tab` | Pick a track                                     |
+| `1`–`4` / `Tab` | Pick a track (`Shift+Tab` goes back)             |
 | `,` `.`         | Previous / next sound                            |
 | `[` `]`         | Octave down / up                                 |
-| `←` `→`         | Tone: darker / brighter                          |
-| `↑` `↓`         | Space: less / more echo and reverb               |
+| `←` `→`         | Tone: darker / brighter (`Shift`: bigger steps)  |
+| `↑` `↓`         | Space: echo and reverb (`Shift`: bigger steps)   |
 | `6` / `7`       | Mute / solo the track                            |
 | `Enter`         | Record, close the loop, then overdub             |
 | `Space`         | Play / stop                                      |
@@ -84,7 +84,7 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 ## Looping
 
 1. Press `Enter` to arm the looper. It waits for you.
-2. Play. The loop starts on your first note, or on the click if you play along with it.
+2. Play. The loop starts on your first note, or on the beat if that note was within a sixteenth of it.
 3. Press `Enter` again to close the loop. Its length rounds to whole bars, and it plays straight away.
 4. Pick another track and press `Enter` to record on top. Each pass is a layer, and `Backspace` takes the newest one away.
 
@@ -108,7 +108,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. The song you're working on is saved when you quit.
+Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. Both leave out muted tracks, and play only the soloed ones when a track is soloed. The song you're working on is saved when you quit: back to the .json file you opened, or to the songs folder.
 
 ## Turning audio into music
 
@@ -136,7 +136,7 @@ tband export <file.wav|.mid>    Write a saved song (--song) to a file
 tband convert <file.wav>        Show the notes or hits in a recording; --out writes MIDI
 tband kits                      List the sounds for every track
 
---song, -s     A saved song to open: a name or a .json file
+--song, -s     A song to open: a name or a .json file (a new one starts a new song)
 --tempo, -t    Tempo in BPM (40-240)
 --key, -k      Key, such as "C minor", "F#" or "Bb major"
 --scale        pentatonic, diatonic or chromatic
@@ -146,11 +146,14 @@ tband kits                      List the sounds for every track
 --mic          Command that records the mic as raw 16-bit mono 44.1 kHz audio
 --output       Sound output: pacat, aplay, sox, ffplay, ... or none
 --stream       Custom command that plays raw audio from stdin
---latency      Output latency in seconds, to line up what you record
+--latency      How late the sound output plays, in seconds
+--mic-latency  How late the mic's audio arrives, in seconds (default 0.03)
 --track        With convert: drums, bass, chords or lead (default lead)
 --out          With convert: write the result to a .mid file
 --passes       With export: how many times to play the loop
 ```
+
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.
 
 Songs, your own sounds and mic recordings are kept in your config folder: `~/.config/tband`, or under `XDG_CONFIG_HOME` if you set it.
 
@@ -187,7 +190,7 @@ To use another player, pass a command that reads raw 16-bit little-endian audio 
 tband --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
 
-For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how much your output lags with `--latency 0.05`.
+For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how late the mic is with `--mic-latency 0.08`. `--latency` is for the sound output.
 
 ## Development
 

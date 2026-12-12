@@ -6,12 +6,17 @@ import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
 import { Band } from './band/band.js'
-import { openOutput, SAMPLE_RATE } from './audio/output.js'
+import { openOutput, outputNameProblem, SAMPLE_RATE } from './audio/output.js'
 import { decodeWav, encodeWav } from './audio/wav.js'
 import { analyse } from './convert/analyse.js'
 import { Converter } from './convert/converter.js'
 import { findRecorder } from './convert/recorder.js'
-import { hitsToEvents, notesToEvents } from './convert/to-song.js'
+import {
+  hitsToEvents,
+  leftOut,
+  notesToEvents,
+  plural,
+} from './convert/to-song.js'
 import { PADS } from './drums/pads.js'
 import { TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import {
@@ -51,7 +56,8 @@ const cli = meow(
     $ tband kits                      List the sounds for every track
 
   Options
-    --song, -s       A saved song to open: a name or a .json file
+    --song, -s       A song to open: a name or a .json file. A new name
+                     starts a new song, saved under that name
     --tempo, -t      Tempo in BPM (40-240)
     --key, -k        Key, such as "C minor", "F#", "Bb major"
     --scale          pentatonic, diatonic or chromatic
@@ -64,7 +70,9 @@ const cli = meow(
     --output         Sound output: pacat, aplay, sox, ffplay, ... or none
     --stream         Custom command that plays raw audio from stdin,
                      e.g. "pacat --raw --rate={rate} --channels={channels}"
-    --latency        Output latency in seconds, to line up what you record
+    --latency        How late the sound output plays, in seconds
+    --mic-latency    How late the microphone's audio arrives, in seconds
+                     (default 0.03), to line up what you record
     --track          With convert: drums, bass, chords or lead (default lead)
     --out            With convert: write the result to a .mid file
     --passes         With export: how many times to play the loop
@@ -96,6 +104,7 @@ const cli = meow(
       output: { type: 'string' },
       stream: { type: 'string' },
       latency: { type: 'number' },
+      micLatency: { type: 'number' },
       track: { type: 'string', default: 'lead' },
       out: { type: 'string' },
       passes: { type: 'number' },
@@ -141,25 +150,61 @@ const latencyFlag = numberFlag('latency', cli.flags.latency, {
   min: 0,
   max: 2,
 })
+const micLatencyFlag = numberFlag('mic-latency', cli.flags.micLatency, {
+  min: 0,
+  max: 2,
+})
 const passesFlag = numberFlag('passes', cli.flags.passes, {
   min: 1,
   max: 64,
   integer: true,
 })
 
-const openSong = (name: string): Song => {
-  const file = name.endsWith('.json') ? path.resolve(name) : songFile(name)
+if (
+  cli.flags.view !== undefined &&
+  !VIEWS.includes(cli.flags.view as (typeof VIEWS)[number])
+) {
+  fail(`--view must be one of: ${VIEWS.join(', ')}`)
+}
+
+const outputProblem = outputNameProblem(cli.flags.output)
+if (outputProblem !== undefined) {
+  fail(outputProblem)
+}
+
+/**
+Open --song: a name in the songs folder or a .json file. One that doesn't exist
+yet starts a new song that saves there, except for export, which needs a song.
+*/
+const openSong = (name: string): { song: Song; file: string } => {
+  const json = name.toLowerCase().endsWith('.json')
+  const file = json ? path.resolve(name) : songFile(name)
+  if (!fs.existsSync(file)) {
+    if (cli.input[0] === 'export') {
+      return fail(`There's no saved song called ${name} (looked for ${file})`)
+    }
+
+    return {
+      song: {
+        ...newSong(),
+        name: json ? path.basename(name).slice(0, -5) : name,
+      },
+      file,
+    }
+  }
+
   try {
-    return loadSong(file)
+    return { song: loadSong(file), file }
   } catch (error) {
     return fail(`Couldn't open the song ${name}: ${(error as Error).message}`)
   }
 }
 
-const song: Song =
+const opened =
   cli.flags.song === undefined || cli.flags.song === ''
-    ? { ...newSong(), name: jamName() }
+    ? undefined
     : openSong(cli.flags.song)
+const song: Song = opened?.song ?? { ...newSong(), name: jamName() }
 if (tempoFlag !== undefined) {
   song.tempo = Math.round(tempoFlag)
 }
@@ -306,9 +351,15 @@ switch (command) {
       )
     }
 
+    const word = kind === 'drums' ? 'hit' : 'note'
     console.log(
-      `${converted.events.length} ${kind === 'drums' ? 'hits' : 'notes'} in ${converted.loopTicks / BAR_TICKS} bars at ${song.tempo} BPM`
+      `${plural(converted.events.length, word)} in ${plural(converted.loopTicks / BAR_TICKS, 'bar')} at ${song.tempo} BPM`
     )
+    const dropped = leftOut(converted, word)
+    if (dropped !== '') {
+      console.log(dropped)
+    }
+
     if (cli.flags.out !== undefined && cli.flags.out !== '') {
       const tracks = TRACK_KINDS.map((each) => {
         const track = newTrack(LIBRARY[each][0]!)
@@ -338,6 +389,7 @@ switch (command) {
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song)
+band.file = opened?.file
 const { output, problems } = await openOutput(band.engine, {
   prefer: cli.flags.output,
   streamCommand: cli.flags.stream,
@@ -363,7 +415,7 @@ if (notices.length > 0) {
 const converter = new Converter(band, {
   recorder: findRecorder(cli.flags.mic),
   files: cli.flags.convert,
-  inputLatency: latencyFlag,
+  inputLatency: micLatencyFlag,
 })
 
 // Ink asks the terminal about key-release support as soon as it starts,
@@ -405,7 +457,7 @@ const saveAndStop = () => {
   let saved: string | undefined
   if (hasNotes(band.song)) {
     try {
-      saved = songFile(band.song.name)
+      saved = band.songPath()
       saveSong(band.song, saved)
     } catch (error) {
       console.error(`Couldn't save the song: ${(error as Error).message}`)
@@ -413,11 +465,17 @@ const saveAndStop = () => {
     }
   }
 
-  if (saved !== undefined) {
-    console.log(
-      `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${band.song.name}"`
-    )
+  if (saved === undefined) {
+    return
   }
+
+  const again =
+    saved === songFile(band.song.name)
+      ? band.song.name
+      : path.relative(process.cwd(), saved)
+  console.log(
+    `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${again}"`
+  )
 }
 
 // Closing the terminal window or a kill sends a signal: save first. Ink puts

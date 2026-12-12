@@ -9,7 +9,7 @@
   "author": "gfargo <ghfargo@gmail.com>",
   "type": "module",
   "bin": {
-    "tband": "./dist/cli.js"
+    "tband": "./dist/bin.js"
   },
   "engines": {
     "node": ">=22"
@@ -19,7 +19,7 @@
   },
   "scripts": {
     "prestart": "yarn build",
-    "start": "node dist/cli.js",
+    "start": "node dist/bin.js",
     "build": "tsc",
     "dev": "tsc --watch",
     "prepack": "yarn build",

@@ -11,7 +11,12 @@ import { Band } from '../band/band.js'
 import { analyse } from '../convert/analyse.js'
 import { Converter } from '../convert/converter.js'
 import { makeKit } from '../convert/kit.js'
-import { hitsToEvents, notesToEvents, octaveShift } from '../convert/to-song.js'
+import {
+  hitsToEvents,
+  leftOut,
+  notesToEvents,
+  octaveShift,
+} from '../convert/to-song.js'
 import { KITS } from '../drums/kits.js'
 import type { PadId } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
@@ -239,4 +244,28 @@ test('cancelling the microphone count-in stops its clicks and keeps no take', as
   t.is(clicks(), 0)
   t.is(converter.getState().status, 'Cancelled before recording started.')
   await converter.dispose()
+})
+
+test('hits past eight bars are counted as left out, in plain words', (t) => {
+  // At 120 BPM a bar is 2 seconds: hits at 0 s and 20 s set an 8 bar loop and
+  // leave the second one out.
+  const hit = (time: number) => ({
+    time,
+    index: 0,
+    velocity: 1,
+    pad: 'kick' as const,
+    centroid: 0,
+    low: 0,
+    high: 0,
+    decay: 0,
+  })
+  const placement = { startTick: 0, tempo: 120, loopTicks: 0, grid: 0 }
+  const long = hitsToEvents([hit(0), hit(20), hit(21)], placement)
+  t.is(long.dropped, 2)
+  t.is(leftOut(long, 'hit'), 'Left out 2 hits past 8 bars.')
+
+  const short = hitsToEvents([hit(0)], placement)
+  t.is(short.loopTicks, 384)
+  t.is(leftOut(short, 'hit'), '')
+  t.is(leftOut({ ...short, dropped: 1 }, 'note'), 'Left out 1 note past 1 bar.')
 })

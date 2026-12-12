@@ -19,7 +19,13 @@ import {
   type Capture,
   type RecorderCommand,
 } from './recorder.js'
-import { hitsToEvents, notesToEvents, type Placement } from './to-song.js'
+import {
+  hitsToEvents,
+  leftOut,
+  notesToEvents,
+  plural,
+  type Placement,
+} from './to-song.js'
 
 export type ConvertItem = {
   id: 'source' | 'length' | 'target' | 'snap' | 'go'
@@ -87,9 +93,6 @@ const wavFiles = (directory: string): string[] => {
     return []
   }
 }
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? '' : 's'}`
 
 const PAD_WORD: Partial<Record<PadId, string>> = {
   kick: 'kick',
@@ -341,9 +344,7 @@ export class Converter implements ConvertControls {
           `Added the beat to ${label} as a new layer; Backspace undoes it.`
         )
         if (converted.dropped > 0) {
-          parts.push(
-            `Left out ${plural(converted.dropped, 'hit')} past ${converted.loopTicks / BAR_TICKS} bars.`
-          )
+          parts.push(leftOut(converted, 'hit'))
         }
       }
 
@@ -379,11 +380,8 @@ export class Converter implements ConvertControls {
       converted.events.length,
       kind === 'chords' ? 'chord' : 'note'
     )
-    const dropped =
-      converted.dropped > 0
-        ? ` Left out ${converted.dropped} past ${converted.loopTicks / BAR_TICKS} bars.`
-        : ''
-    return `Added ${what}${range} to ${label} as a new layer; Backspace undoes it.${dropped}`
+    const dropped = leftOut(converted, kind === 'chords' ? 'chord' : 'note')
+    return `Added ${what}${range} to ${label} as a new layer; Backspace undoes it.${dropped === '' ? '' : ` ${dropped}`}`
   }
 
   private recordMicrophone(): void {

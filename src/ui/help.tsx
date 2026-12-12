@@ -1,18 +1,18 @@
 import React from 'react'
 import { Box, Text } from './ink.js'
 
-const SECTIONS: ReadonlyArray<
+export const HELP_SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
 > = [
   [
     'Play',
     [
       ['Z–M A–J Q–U', 'play (Shift: accent)'],
-      ['1–4  Tab', 'pick a track'],
+      ['1–4  Tab', 'pick a track (⇧Tab back)'],
       [', .', 'change the kit'],
       ['[ ]', 'octave down / up'],
-      ['← →', 'tone: darker / brighter'],
-      ['↑ ↓', 'space: echo and reverb'],
+      ['← →', 'tone (⇧ bigger steps)'],
+      ['↑ ↓', 'echo, reverb (⇧ bigger)'],
       ['6  7', 'mute / solo'],
     ],
   ],
@@ -41,6 +41,15 @@ const SECTIONS: ReadonlyArray<
       ['Ctrl+C', 'quit and save'],
     ],
   ],
+  [
+    'Drum pads',
+    [
+      ['Z X A Q', 'kick, snare, clap, rim'],
+      ['C V', 'hat, open hat'],
+      ['S D F', 'low, mid, high tom'],
+      ['R E W', 'crash, ride, cowbell'],
+    ],
+  ],
 ]
 
 export type HelpProps = {
@@ -49,7 +58,7 @@ export type HelpProps = {
 }
 
 /**
-Every key, in three groups.
+Every key, in four groups.
 */
 export default function Help({ width, modeText }: HelpProps) {
   const column =
@@ -59,7 +68,7 @@ export default function Help({ width, modeText }: HelpProps) {
   return (
     <Box flexDirection="column">
       <Box flexWrap="wrap" width={width}>
-        {SECTIONS.map(([title, keys]) => (
+        {HELP_SECTIONS.map(([title, keys]) => (
           <Box
             key={title}
             flexDirection="column"

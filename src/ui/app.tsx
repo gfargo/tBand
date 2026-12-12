@@ -5,7 +5,7 @@ import React, {
   useReducer,
   useSyncExternalStore,
 } from 'react'
-import { suspendToShell } from '../terminal.js'
+import { CannotSuspendError, suspendToShell } from '../terminal.js'
 import type { Band } from '../band/band.js'
 import type { Converter } from '../convert/converter.js'
 import type { InputMode } from '../input/key-tracker.js'
@@ -92,7 +92,13 @@ export default function App({
           exit()
         },
         onSuspend() {
-          void suspendToShell(suspendTerminal)
+          suspendToShell(suspendTerminal).catch((error: unknown) => {
+            band.say(
+              error instanceof CannotSuspendError
+                ? `${error.message}: this terminal has no job control`
+                : `Couldn't suspend: ${error instanceof Error ? error.message : String(error)}`
+            )
+          })
         },
       }),
     // The first view only matters at start.
@@ -295,7 +301,7 @@ function LoopBar({ band, position, width, frame }: LoopBarProps) {
       looper.state === 'first'
         ? `Recording the first loop: bar ${looper.recordedBars(frame)}. Enter closes it.`
         : looper.state === 'armed'
-          ? 'Waiting for your first note. The loop starts on the nearest beat.'
+          ? "Waiting for your first note. The loop starts there, or on the beat if you're close."
           : 'No loop yet. Press Enter to record, or just play.'
     return (
       <Text
