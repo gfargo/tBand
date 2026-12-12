@@ -212,3 +212,47 @@ test('reads the progress SoX and ffplay print', (t) => {
   t.false(sox?.args(44_100, 2).includes('-q'))
   t.true(ffplay?.args(44_100, 2).includes('-stats'))
 })
+
+test('the engine keeps time after the player quits with its pipe full', (t) => {
+  let time = 0
+  const timers: Timers = {
+    repeat: (callback) => callback,
+    clearRepeat() {
+      // Nothing to clear.
+    },
+  }
+  let writes = 0
+  const sink: Sink = {
+    write() {
+      writes++
+      // The pipe is full and the player never reads again.
+      return false
+    },
+    onDrain() {
+      // Never drains: the player is gone.
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const renderer = new FakeRenderer()
+  const output = new StreamOutput({
+    name: 'test',
+    sink,
+    renderer,
+    clock: () => time,
+    timers,
+    sampleRate: RATE,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  time = 0.1
+  output.pump()
+  const stuck = renderer.frame
+  t.is(stuck, LEAD * RATE)
+  output.playerStopped()
+  time = 0.2
+  output.pump()
+  t.true(renderer.frame > stuck)
+  t.is(writes, 1)
+})

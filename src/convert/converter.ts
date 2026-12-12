@@ -400,6 +400,7 @@ export class Converter implements ConvertControls {
     let startFrame: number
     let lengthTicks: number
     let startTick = 0
+    let countingIn = false
     if (looper.hasLoop) {
       if (!looper.running) {
         looper.play()
@@ -425,6 +426,7 @@ export class Converter implements ConvertControls {
       }
 
       startTick = 0
+      countingIn = true
     }
 
     const lengthFrames = Math.round(lengthTicks * framesPerTick)
@@ -444,8 +446,20 @@ export class Converter implements ConvertControls {
     const finish = (early: boolean) => {
       clearInterval(timer)
       this.finishRecording = undefined
+      if (early && countingIn) {
+        // The count-in and its clicks through the take were queued ahead.
+        engine.cancel((event) => event.type === 'click')
+      }
+
+      const cancelled = early && band.heard() < startFrame
       void capture.stop().then(() => {
         this.capture = undefined
+        if (cancelled) {
+          this.busy = false
+          this.setStatus('Cancelled before recording started.')
+          return
+        }
+
         if (failed !== undefined || firstFrame === undefined) {
           this.busy = false
           this.setStatus(

@@ -162,8 +162,25 @@ export class Looper {
     this.changed()
   }
 
-  stop(): void {
-    this.finishHeld(this.engine.frame)
+  /**
+  Stop playing. Stopping during the first take closes its loop, as the
+  record key would, so the take is kept and plays back next time.
+  */
+  stop(heard = this.engine.frame): void {
+    if (this.state === 'first') {
+      let played = false
+      for (const layer of this.recording.values()) {
+        played ||= layer.events.length > 0
+      }
+
+      if (played) {
+        this.closeFirstLoop(heard)
+      } else {
+        this.recording.clear()
+      }
+    }
+
+    this.finishHeld(heard)
     this.closeRecording()
     this.state = 'stopped'
     this.engine.cancel()
@@ -552,13 +569,20 @@ export class Looper {
       )
       const strumFrames = Math.round(strum * this.sampleRate)
       for (const [index, note] of (event.notes ?? []).entries()) {
-        this.engine.schedule(frame + index * strumFrames, {
+        const onFrame = frame + index * strumFrames
+        this.engine.schedule(onFrame, {
           type: 'noteOn',
           track,
           note,
           velocity: event.velocity,
         })
-        this.engine.schedule(offFrame - 1, { type: 'noteOff', track, note })
+        // Never before the note's own start: a short strummed chord would
+        // otherwise leave its later notes ringing on every pass.
+        this.engine.schedule(Math.max(offFrame - 1, onFrame), {
+          type: 'noteOff',
+          track,
+          note,
+        })
       }
     }
   }

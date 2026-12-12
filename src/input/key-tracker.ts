@@ -90,7 +90,16 @@ export class KeyTracker {
 
     if (type === 'release') {
       this.up(key)
-    } else if (type === 'press' || !this.held.has(key)) {
+    } else if (type === 'press') {
+      // A press for a key that still looks held means its release was lost
+      // (focus moved away, or the app was suspended): strike it again
+      // instead of ignoring it.
+      if (this.held.has(key)) {
+        this.up(key)
+      }
+
+      this.down(key)
+    } else if (!this.held.has(key)) {
       this.down(key)
     }
     // A 'repeat' for a key that is already down changes nothing.

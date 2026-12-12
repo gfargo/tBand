@@ -2,6 +2,7 @@ import test from 'ava'
 import { Band } from '../band/band.js'
 import type { EngineEvent } from '../engine/engine.js'
 import { BAR_TICKS } from '../song/song.js'
+import { LIBRARY } from '../sounds/library.js'
 import { advance, RATE, tap } from './helpers.js'
 
 const watch = (band: Band) => {
@@ -111,4 +112,90 @@ test('a first note just after a click starts the loop on that click', (t) => {
   tap(band, 'z')
   t.is(band.looper.state, 'first')
   t.true(Math.abs(band.looper.frameAt(0) - (armed + 0.5 * RATE)) < 2)
+})
+
+const strummed = () => {
+  const band = newBand()
+  band.selectTrack(2)
+  const strum = LIBRARY.chords.find((sound) => sound.name === 'Strum')!
+  band.setSound(strum)
+  return band
+}
+
+const lastEvent = (
+  events: Array<{ frame: number; event: EngineEvent }>,
+  note: number
+) =>
+  events.findLast(
+    (each) =>
+      (each.event.type === 'noteOn' || each.event.type === 'noteOff') &&
+      each.event.note === note
+  )?.event.type
+
+test('a quick tap on a strummed chord lets every note go', (t) => {
+  const band = strummed()
+  const events = watch(band)
+  band.keyDown('z')
+  advance(band, 0.01)
+  band.keyUp('z')
+  advance(band, 0.5)
+  const notes = new Set<number>()
+  for (const { event } of events) {
+    if (event.type === 'noteOn') {
+      notes.add(event.note)
+    }
+  }
+
+  t.true(notes.size >= 3)
+  for (const note of notes) {
+    t.is(lastEvent(events, note), 'noteOff', `note ${note}`)
+  }
+})
+
+test('a short strummed chord in a loop lets every note go on each pass', (t) => {
+  const band = strummed()
+  band.setTempo(200)
+  band.record()
+  advance(band, 0.2)
+  band.keyDown('z')
+  advance(band, 0.005)
+  band.keyUp('z')
+  advance(band, 1)
+  band.record()
+  band.record()
+  t.is(band.looper.state, 'playing')
+  const events = watch(band)
+  advance(band, 3)
+  const notes = new Set<number>()
+  for (const { event } of events) {
+    if (event.type === 'noteOn') {
+      notes.add(event.note)
+    }
+  }
+
+  t.true(notes.size >= 3)
+  for (const note of notes) {
+    t.is(lastEvent(events, note), 'noteOff', `note ${note}`)
+  }
+})
+
+test('stopping during the first take keeps it as the loop', (t) => {
+  const band = newBand()
+  band.record()
+  advance(band, 0.2)
+  for (let index = 0; index < 6; index++) {
+    tap(band, 'z')
+    advance(band, 0.45)
+  }
+
+  t.is(band.looper.state, 'first')
+  band.playStop()
+  t.is(band.looper.state, 'stopped')
+  t.is(band.song.loopTicks, 2 * BAR_TICKS)
+  t.is(band.song.tracks[0]!.layers.length, 1)
+  band.playStop()
+  t.is(band.looper.state, 'playing')
+  const events = watch(band)
+  advance(band, 1)
+  t.true(events.some((each) => each.event.type === 'hit'))
 })

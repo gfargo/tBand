@@ -27,6 +27,7 @@ import { bounceSong, songToMidi } from './song/export.js'
 import {
   BAR_TICKS,
   hasNotes,
+  jamName,
   loadSong,
   newSong,
   newTrack,
@@ -108,6 +109,44 @@ function fail(message: string): never {
   process.exit(1)
 }
 
+/**
+A number flag, checked: meow turns "abc" into NaN, which would otherwise
+silence the band or write an empty file.
+*/
+const numberFlag = (
+  name: string,
+  value: number | undefined,
+  { min, max, integer = false }: { min: number; max: number; integer?: boolean }
+): number | undefined => {
+  if (value === undefined) {
+    return undefined
+  }
+
+  if (
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max ||
+    (integer && !Number.isSafeInteger(value))
+  ) {
+    fail(
+      `--${name} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}.`
+    )
+  }
+
+  return value
+}
+
+const tempoFlag = numberFlag('tempo', cli.flags.tempo, { min: 40, max: 240 })
+const latencyFlag = numberFlag('latency', cli.flags.latency, {
+  min: 0,
+  max: 2,
+})
+const passesFlag = numberFlag('passes', cli.flags.passes, {
+  min: 1,
+  max: 64,
+  integer: true,
+})
+
 const openSong = (name: string): Song => {
   const file = name.endsWith('.json') ? path.resolve(name) : songFile(name)
   try {
@@ -117,18 +156,12 @@ const openSong = (name: string): Song => {
   }
 }
 
-const jamName = () => {
-  const now = new Date()
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `Jam ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}`
-}
-
 const song: Song =
   cli.flags.song === undefined || cli.flags.song === ''
     ? { ...newSong(), name: jamName() }
     : openSong(cli.flags.song)
-if (cli.flags.tempo !== undefined) {
-  song.tempo = Math.min(240, Math.max(40, Math.round(cli.flags.tempo)))
+if (tempoFlag !== undefined) {
+  song.tempo = Math.round(tempoFlag)
 }
 
 if (cli.flags.key !== undefined) {
@@ -203,7 +236,7 @@ switch (command) {
       rest[0] ?? `${song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}.wav`
     )
     const midi = file.toLowerCase().endsWith('.mid')
-    const passes = cli.flags.passes ?? (midi ? 1 : 2)
+    const passes = passesFlag ?? (midi ? 1 : 2)
     try {
       fs.writeFileSync(
         file,
@@ -308,7 +341,7 @@ const band = new Band(SAMPLE_RATE, song)
 const { output, problems } = await openOutput(band.engine, {
   prefer: cli.flags.output,
   streamCommand: cli.flags.stream,
-  latency: cli.flags.latency,
+  latency: latencyFlag,
 })
 band.output = output
 if (problems.length > 0 && output.kind !== 'stream') {
@@ -326,7 +359,7 @@ if (notices.length > 0) {
 const converter = new Converter(band, {
   recorder: findRecorder(cli.flags.mic),
   files: cli.flags.convert,
-  inputLatency: cli.flags.latency,
+  inputLatency: latencyFlag,
 })
 
 // Ink asks the terminal about key-release support as soon as it starts,
@@ -352,25 +385,52 @@ const app = render(
   }
 )
 
-await app.waitUntilExit()
-await converter.dispose()
-band.looper.stop()
-output.close()
-let saved: string | undefined
-if (hasNotes(band.song)) {
-  try {
-    saved = songFile(band.song.name)
-    saveSong(band.song, saved)
-  } catch (error) {
-    console.error(`Couldn't save the song: ${(error as Error).message}`)
-    saved = undefined
+/**
+Stop the band and save the song. Runs once, whether the app quit or the
+terminal was closed.
+*/
+let finished = false
+const saveAndStop = () => {
+  if (finished) {
+    return
+  }
+
+  finished = true
+  band.looper.stop()
+  output.close()
+  let saved: string | undefined
+  if (hasNotes(band.song)) {
+    try {
+      saved = songFile(band.song.name)
+      saveSong(band.song, saved)
+    } catch (error) {
+      console.error(`Couldn't save the song: ${(error as Error).message}`)
+      saved = undefined
+    }
+  }
+
+  if (saved !== undefined) {
+    console.log(
+      `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${band.song.name}"`
+    )
   }
 }
 
-if (saved !== undefined) {
-  console.log(
-    `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${band.song.name}"`
-  )
+// Closing the terminal window or a kill sends a signal: save first. Ink puts
+// the terminal back on the same signal.
+for (const [signal, code] of [
+  ['SIGHUP', 129],
+  ['SIGTERM', 143],
+] as const) {
+  process.once(signal, () => {
+    app.unmount()
+    void converter.dispose()
+    saveAndStop()
+    process.exit(code)
+  })
 }
 
+await app.waitUntilExit()
+await converter.dispose()
+saveAndStop()
 process.exit(0)

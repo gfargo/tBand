@@ -211,3 +211,32 @@ test('a wavering pitch stays one note until it settles somewhere new', (t) => {
   )
   t.true(Math.abs(notes[1]!.start - 42 * hop + hop / 2) < 0.001)
 })
+
+test('cancelling the microphone count-in stops its clicks and keeps no take', async (t) => {
+  const band = new Band(RATE)
+  band.song.metronome = false
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-mic-'))
+  const converter = new Converter(band, {
+    recorder: {
+      name: 'fake',
+      command: process.execPath,
+      args: [
+        '-e',
+        'setInterval(() => process.stdout.write(Buffer.alloc(4410)), 50)',
+      ],
+    },
+    directory,
+  })
+  const clicks = () =>
+    (
+      band.engine as unknown as { queue: Array<{ event: { type: string } }> }
+    ).queue.filter((entry) => entry.event.type === 'click').length
+  converter.run()
+  t.true(clicks() > 4)
+  await wait(200)
+  converter.run()
+  await wait(800)
+  t.is(clicks(), 0)
+  t.is(converter.getState().status, 'Cancelled before recording started.')
+  await converter.dispose()
+})

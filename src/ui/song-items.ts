@@ -2,7 +2,7 @@ import path from 'node:path'
 import process from 'node:process'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
-import { listSongs, QUANTIZE_STEPS, songFile } from '../song/song.js'
+import { hasNotes, listSongs, QUANTIZE_STEPS, songFile } from '../song/song.js'
 
 /**
 One line on the Song screen: a setting to change with ← → or an action to
@@ -93,14 +93,25 @@ export const SONG_ITEMS: readonly SongItem[] = [
         : `${songs.length} saved (Enter opens the next)`
     },
     action(band) {
-      const songs = listSongs().toSorted()
-      if (songs.length === 0) {
+      if (listSongs().length === 0) {
         band.say('No saved songs yet')
         return
       }
 
+      // Keep what's been played: opening another song replaces this one.
+      const saved = hasNotes(band.song) ? band.save() : undefined
+      const songs = listSongs().toSorted()
       const current = songs.indexOf(songFile(band.song.name))
-      band.load(songs[(current + 1) % songs.length]!)
+      const next = songs[(current + 1) % songs.length]!
+      if (next === saved) {
+        band.say(`Saved ${path.basename(saved)}; no other songs to open`)
+        return
+      }
+
+      band.load(next)
+      if (saved !== undefined) {
+        band.say(`Saved ${path.basename(saved)} and opened ${band.song.name}`)
+      }
     },
   },
   {
