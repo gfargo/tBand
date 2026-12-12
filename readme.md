@@ -41,6 +41,8 @@ Pick a track with `1`–`4` or `Tab`. The keys sit in three rows of seven, and e
 Z X C V B N M        bottom      /  triads
 ```
 
+On the chords track each key shows its Roman numeral and, where the window has room, the chord's name, such as `i7` and `Cm7`.
+
 On the drums track the same keys are twelve pads: kick, snare, hat and open hat on the bottom row, clap and three toms in the middle, and rim, cowbell, ride and crash on top. Hold `Shift` for an accent.
 
 | Lead                                                            | Chords                                                                       |

@@ -210,3 +210,17 @@ test('the play footer keeps its shape and fits at every width', (t) => {
     t.is(shapes.size, 1, `one shape at ${room}`)
   }
 })
+
+test.serial('chord keys show the chord name where it fits', async (t) => {
+  const wide = await show(100, 30, ['3'])
+  t.is(wide.band.track, 2)
+  t.regex(wide.text, / A Cm7 +S Dm7b5 /v)
+  t.regex(wide.text, / i7 +ii°7 /v)
+  t.regex(wide.text, / Q Csus4 /v)
+  const short = await show(100, 20, ['3'])
+  t.regex(short.text, /Z i Cm +X ii° Ddim/v)
+  t.notRegex(short.text, /Cm7/v)
+  const narrow = await show(56, 18, ['3'])
+  t.regex(narrow.text, /Z i +X ii°/v)
+  t.notRegex(narrow.text, /Cm/v)
+})

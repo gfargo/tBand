@@ -207,7 +207,8 @@ const QUALITY_NAMES: Record<string, string> = {
   '3,6,9': 'dim7',
   '3,7,11': 'mMaj7',
   '5,7': 'sus4',
-  '6,7': 'sus4#4',
+  '6,7': 'sus#4',
+  '5,6': 'sus4b5',
 }
 
 export type Chord = {
