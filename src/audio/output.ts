@@ -43,10 +43,17 @@ device and the next chunk it decodes, so it never runs dry.
 export const PLAY_HEADROOM = 0.12
 
 /**
-Seconds a player may leave its pipe full before it counts as stuck and is
-replaced.
+Seconds a player that has been playing may leave its pipe full, and report no
+progress, before it counts as stuck and is replaced.
 */
 export const STUCK_AFTER = 1.5
+
+/**
+Seconds a new player may take to start reading. Opening a sound device can
+take a second or more (on macOS especially), and a player ended for that
+starts slowly again, so it is given far longer than one that stalls later.
+*/
+export const STARTUP_SECONDS = 8
 
 export type Timers = {
   repeat: (callback: () => void, ms: number) => unknown
@@ -117,6 +124,10 @@ export type StreamOutputOptions = {
   clock?: Clock
   timers?: Timers
   sampleRate?: number
+  /**
+  Seconds a new player may take to start reading. For tests.
+  */
+  startupSeconds?: number
 }
 
 /**
@@ -129,8 +140,9 @@ export class StreamOutput implements AudioOutput {
   onProblem?: (message: string) => void
   onNotice?: (message: string) => void
   /**
-  Called once when the player has left its pipe full for `STUCK_AFTER`
-  seconds: it has stopped reading and should be replaced.
+  Called once when the player has stopped reading and should be replaced:
+  it has read nothing for `STARTUP_SECONDS` since it started, or, once it
+  has been reading, left its pipe full for `STUCK_AFTER` seconds.
   */
   onStuck?: () => void
   private playerName: string
@@ -154,6 +166,20 @@ export class StreamOutput implements AudioOutput {
   private blockedSince: number | undefined
   private stuckReported = false
   /**
+  Whether the current player has shown that it reads: it drained, or
+  reported progress.
+  */
+  private playerReading = false
+  /**
+  When the current player last reported progress.
+  */
+  private lastProgressAt: number | undefined
+  /**
+  When the current player was given the stream.
+  */
+  private playerStartedAt: number
+  private readonly startupSeconds: number
+  /**
   The player has quit: keep the engine running on the clock, with no sound.
   */
   private stopped = false
@@ -170,6 +196,8 @@ export class StreamOutput implements AudioOutput {
     this.clock = options.clock ?? realClock
     this.timers = options.timers ?? realTimers
     this.sampleRate = options.sampleRate ?? SAMPLE_RATE
+    this.startupSeconds = options.startupSeconds ?? STARTUP_SECONDS
+    this.playerStartedAt = this.clock()
     this.startedAt = this.clock() - this.renderer.frame / this.sampleRate
     this.firstFrame = this.renderer.frame
     this.listenForDrain(this.sink)
@@ -217,6 +245,9 @@ export class StreamOutput implements AudioOutput {
     this.blocked = false
     this.blockedSince = undefined
     this.stuckReported = false
+    this.playerReading = false
+    this.lastProgressAt = undefined
+    this.playerStartedAt = this.clock()
     this.listenForDrain(sink)
     this.pump()
   }
@@ -256,6 +287,8 @@ export class StreamOutput implements AudioOutput {
   every sound plays that much late.
   */
   syncToPlayer(progress: PlayerProgress): void {
+    this.playerReading = true
+    this.lastProgressAt = this.clock()
     const playerSeconds =
       'readSeconds' in progress
         ? progress.readSeconds +
@@ -328,6 +361,7 @@ export class StreamOutput implements AudioOutput {
 
       this.blocked = false
       this.blockedSince = undefined
+      this.playerReading = true
       // The player fell behind: line the clock back up with what it has.
       this.realign()
     })
@@ -338,11 +372,18 @@ export class StreamOutput implements AudioOutput {
   once, so it can be replaced.
   */
   private checkStuck(): void {
-    if (
-      this.stuckReported ||
-      this.blockedSince === undefined ||
-      this.clock() - this.blockedSince < STUCK_AFTER
-    ) {
+    if (this.stuckReported || this.blockedSince === undefined) {
+      return
+    }
+
+    // A player still opening its sound device reads nothing yet: give it
+    // time. One that has been playing is stuck once it takes nothing and
+    // reports nothing for a while.
+    const waiting = this.playerReading
+      ? this.clock() -
+        Math.max(this.blockedSince, this.lastProgressAt ?? -Infinity)
+      : this.clock() - this.playerStartedAt
+    if (waiting < (this.playerReading ? STUCK_AFTER : this.startupSeconds)) {
       return
     }
 
