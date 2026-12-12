@@ -6,7 +6,7 @@ import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
 import { Band } from './band/band.js'
-import { openOutput, SAMPLE_RATE } from './audio/output.js'
+import { openOutput, outputNameProblem, SAMPLE_RATE } from './audio/output.js'
 import { decodeWav, encodeWav } from './audio/wav.js'
 import { analyse } from './convert/analyse.js'
 import { Converter } from './convert/converter.js'
@@ -146,6 +146,11 @@ const passesFlag = numberFlag('passes', cli.flags.passes, {
   max: 64,
   integer: true,
 })
+
+const outputProblem = outputNameProblem(cli.flags.output)
+if (outputProblem !== undefined) {
+  fail(outputProblem)
+}
 
 const openSong = (name: string): Song => {
   const file = name.endsWith('.json') ? path.resolve(name) : songFile(name)

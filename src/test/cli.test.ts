@@ -19,6 +19,7 @@ for (const [flag, value] of [
   ['--passes', 'abc'],
   ['--passes', '0'],
   ['--passes', '1.5'],
+  ['--output', 'bogus'],
 ]) {
   test(`${flag} ${value} is refused with a clear message`, (t) => {
     const result = run('export', 'out.wav', flag!, value!)
