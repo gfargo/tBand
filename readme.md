@@ -125,6 +125,7 @@ tband --sync     # in another
 
 The first app to start leads, and the others follow its tempo. The header says which: `sync: leading (tdrums)` or `sync: following tdrums`.
 
+- `Space` and `Enter` start the loop on the others' next bar, so it lines up with what they're playing. With no loop yet, the first take starts on the bar your first note falls in.
 - A tempo change anywhere (`-` `=`, tapping `0`, opening a song) reaches every app, and a tempo set elsewhere is saved with your song.
 - When the leader quits, another app takes over at the same tempo, and the music carries on.
 

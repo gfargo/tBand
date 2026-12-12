@@ -137,9 +137,9 @@ test.serial(
 test.serial('help mentions playing in time only with --sync', async (t) => {
   const status = () => 'sync: leading'
   const synced = await show(100, 30, ['?'], { status })
-  t.regex(synced.text, /tempo changes reach every app/v)
+  t.regex(synced.text, /play starts on the next bar/v)
   const plain = await show(100, 30, ['?'])
-  t.notRegex(plain.text, /Synced/v)
+  t.notRegex(plain.text, /the next bar/v)
 })
 
 test.serial('a small window asks for more room', async (t) => {

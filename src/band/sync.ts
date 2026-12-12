@@ -1,5 +1,6 @@
 import {
   joinSync,
+  nextBarAt,
   type SyncChange,
   type SyncLink,
 } from '@gfargo/tsoundkit/sync'
@@ -27,8 +28,19 @@ export const joinOthers = async (tempo: number): Promise<SyncPort> =>
   joinSync({ app: SYNC_APP, tempo, beatsPerBar: BEATS_PER_BAR })
 
 /**
-Links the band to tPiano, tDrums or another tBand (`--sync`): a tempo change
-on either side reaches the other.
+Seconds of lead on top of the output latency when starting on the next bar:
+time to get the first notes rendered.
+*/
+const START_LEAD = 0.05
+
+/**
+Keeps the band in time with tPiano, tDrums or another tBand (`--sync`): its
+bars start on the shared grid's bars, and a tempo change on either side
+reaches the other.
+
+Grid times are seconds on the link's clock. The band counts engine frames,
+heard a little after they're rendered, so times go through the frame the
+player is hearing now: what's heard lines up, whatever the output latency.
 */
 export class BandSync {
   /**
@@ -53,9 +65,34 @@ export class BandSync {
       link.setTempo(tempo)
     }
 
+    band.looper.barClock = {
+      nextBar: () => this.nextBar(),
+    }
     this.stopListening = link.onChange((change) => {
       this.changed(change)
     })
+  }
+
+  /**
+  The engine frame heard at `time` on the link's clock.
+  */
+  frameAt(time: number): number {
+    return this.band.heard() + (time - this.link.now) * this.band.sampleRate
+  }
+
+  /**
+  When engine frame `frame` is heard, on the link's clock.
+  */
+  timeOf(frame: number): number {
+    return this.link.now + (frame - this.band.heard()) / this.band.sampleRate
+  }
+
+  /**
+  The first grid bar that can still be heard on time.
+  */
+  nextBar(): number {
+    const lead = (this.band.output?.latency ?? 0) + START_LEAD
+    return this.frameAt(nextBarAt(this.link.grid, this.link.now, lead))
   }
 
   /**
@@ -70,6 +107,7 @@ export class BandSync {
   close(): void {
     this.stopListening()
     this.band.onTempo = undefined
+    this.band.looper.barClock = undefined
     this.link.close()
   }
 

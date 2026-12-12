@@ -189,6 +189,13 @@ const kick = (tick: number): RecordedEvent => ({
   cycle: -1,
 })
 
+const hits = (setup: Setup): number[] =>
+  setup.played
+    .filter(({ event }) => event.type === 'hit')
+    .map(({ heard }) => heard)
+
+const FRAME = 1 / RATE
+
 test('following takes the grid tempo, without sending it back', (t) => {
   const { band, link } = setUp({ tempo: 117.3 })
   t.is(band.song.tempo, 117.3)
@@ -200,6 +207,50 @@ test('leading keeps the song tempo', (t) => {
   const { band, link } = setUp({ tempo: 96 }, 'leader')
   t.is(band.song.tempo, 96)
   t.deepEqual(link.sentTempos, [])
+})
+
+test('play starts on the next grid bar, as heard through the output', (t) => {
+  const setup = setUp()
+  const { band, output } = setup
+  band.looper.addLayer(0, [kick(0)], 384)
+  band.playStop()
+  t.true(band.looper.waiting(band.heard()))
+  setup.run(5.5)
+  const heard = hits(setup)
+  // Bars every 2 seconds from 3.3; the next reachable one after 10 s.
+  t.true(Math.abs(heard[0]! - 11.3) <= FRAME, `first hit at ${heard[0]}`)
+  t.true(Math.abs(heard[1]! - 13.3) <= FRAME, `second hit at ${heard[1]}`)
+  t.true(Math.abs(heard[2]! - 15.3) <= FRAME, `third hit at ${heard[2]}`)
+  t.is(heard.length, 3)
+  t.true(output.latency > 0.09)
+})
+
+test('a bar too close to make waits for the one after', (t) => {
+  const setup = setUp()
+  setup.band.looper.addLayer(0, [kick(0)], 384)
+  // The bar at 11.3 is closer than the output latency.
+  setup.run(1.25)
+  setup.band.playStop()
+  setup.run(3)
+  t.true(Math.abs(hits(setup)[0]! - 13.3) <= FRAME)
+})
+
+test('recording from nothing starts the loop on a grid bar', (t) => {
+  const setup = setUp()
+  const { band, clock } = setup
+  band.record()
+  setup.run(1.6)
+  // A note well into the bar from 11.3 (0.6 of a beat): the loop starts at
+  // 11.3, not on the note.
+  t.true(clock.time > 11.55 && clock.time < 11.65)
+  band.keyDown('z')
+  setup.run(0.1)
+  band.keyUp('z')
+  setup.run(2)
+  band.record()
+  t.is(band.song.loopTicks, 384)
+  const first = band.song.tracks[0]!.layers[0]!.events[0]!
+  t.true(first.tick >= 48 && first.tick <= 72, `tick ${first.tick}`)
 })
 
 test('a local tempo change goes to the other apps', (t) => {
@@ -231,6 +282,8 @@ test('opening a song with its own tempo passes it on', (t) => {
 test('a tempo from another app applies without going back', (t) => {
   const setup = setUp()
   const { band, link, clock } = setup
+  band.looper.addLayer(0, [kick(0), kick(96), kick(192), kick(288)], 384)
+  band.playStop()
   setup.run(2.7)
   // TDrums speeds up a little after the beat at 12.8.
   const grid = retempo(link.grid, 132, clock.time)
@@ -288,6 +341,7 @@ test('closing leaves the link and stops listening', (t) => {
   t.true(link.closed)
   band.setTempo(130)
   t.deepEqual(link.sentTempos, [])
+  t.is(band.looper.barClock, undefined)
 })
 
 test('the status says who leads, shorter when room is short', (t) => {

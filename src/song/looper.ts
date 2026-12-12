@@ -48,6 +48,17 @@ export type NoteUndo =
   | { result: 'layer' | 'used-up' | 'nothing' }
 
 /**
+Where bars should start, in engine frames, when the looper plays in time
+with something else (`--sync`).
+*/
+export type BarClock = {
+  /**
+  The first bar line that can still be reached in time to be heard on it.
+  */
+  nextBar(): number
+}
+
+/**
 The loop recorder and player. Time is counted in ticks from `anchor`, the
 engine frame where the loop's first pass begins; the loop repeats every
 `song.loopTicks`. Recording happens at the frame the player heard, so a
@@ -80,6 +91,11 @@ export class Looper {
   Last block's end tick, to notice a new pass.
   */
   private lastCycle = 0
+  /**
+  With `--sync`: where bars start, so the loop plays in time with the other
+  apps. Without it the looper keeps its own time.
+  */
+  barClock?: BarClock
   onChange?: () => void
 
   constructor(
@@ -177,6 +193,25 @@ export class Looper {
   }
 
   /**
+  Engine frame for tick 0 when starting: the next bar on the bar clock, or
+  right away.
+  */
+  private startFrame(): number {
+    return (
+      this.barClock?.nextBar() ??
+      this.engine.frame + Math.round(this.sampleRate * 0.01)
+    )
+  }
+
+  /**
+  Whether the loop is waiting for its first bar to come round (with
+  `--sync`, play starts on the next bar).
+  */
+  waiting(frame: number): boolean {
+    return this.running && this.tickAt(frame) < 0
+  }
+
+  /**
   Start the loop (or the metronome, with no loop yet) from the top.
   */
   play(): void {
@@ -185,7 +220,7 @@ export class Looper {
       return
     }
 
-    this.anchor = this.engine.frame + Math.round(this.sampleRate * 0.01)
+    this.anchor = this.startFrame()
     this.lastCycle = 0
     // Pass numbers start again, so everything recorded plays at once.
     for (const track of this.song.tracks) {
@@ -231,7 +266,7 @@ export class Looper {
   Wait for the first note, with the metronome counting.
   */
   arm(): void {
-    this.anchor = this.engine.frame + Math.round(this.sampleRate * 0.01)
+    this.anchor = this.startFrame()
     this.lastCycle = 0
     this.state = 'armed'
     this.engine.cancel()
@@ -352,11 +387,19 @@ export class Looper {
     if (this.state === 'armed') {
       // The first note starts the loop. Played close to a click, the loop
       // starts on that click so the count-in and the loop agree; played
-      // anywhere else, it starts right on the note.
+      // anywhere else, it starts right on the note. In time with other apps
+      // it starts on the bar the note falls in (or the next one, just before
+      // it), so its bars stay on theirs.
       const tick = this.tickAt(heard)
-      const beat = Math.round(tick / PPQ) * PPQ
-      this.anchor =
-        Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      if (this.barClock) {
+        const bar = Math.floor((tick + PPQ / 4) / BAR_TICKS) * BAR_TICKS
+        this.anchor = this.frameAt(bar)
+      } else {
+        const beat = Math.round(tick / PPQ) * PPQ
+        this.anchor =
+          Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      }
+
       this.state = 'first'
       this.changed()
     }

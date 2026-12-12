@@ -92,7 +92,8 @@ export default function Help({ width, modeText, synced }: HelpProps) {
       </Box>
       {synced ? (
         <Text dimColor wrap="truncate-end">
-          Synced: tempo changes reach every app.
+          Synced: play starts on the next bar, and tempo changes reach every
+          app.
         </Text>
       ) : undefined}
       <Text dimColor wrap="truncate-end">

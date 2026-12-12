@@ -321,6 +321,7 @@ export default function App({
             position={position}
             width={width - 2}
             frame={frame}
+            synced={sync !== undefined}
           />
           <Text> </Text>
           <Tracks
@@ -381,16 +382,19 @@ type LoopBarProps = {
   readonly position: number
   readonly width: number
   readonly frame: number
+  readonly synced?: boolean
 }
 
-function LoopBar({ band, position, width, frame }: LoopBarProps) {
+function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
   const { looper, song } = band
   if (!looper.hasLoop) {
     const text =
       looper.state === 'first'
         ? `Recording the first loop: bar ${looper.recordedBars(frame)}. Enter closes it.`
         : looper.state === 'armed'
-          ? "Waiting for your first note. The loop starts there, or on the beat if you're close."
+          ? synced
+            ? 'Waiting for your first note. The loop starts on the bar it falls in.'
+            : "Waiting for your first note. The loop starts there, or on the beat if you're close."
           : 'No loop yet. Press Enter to record, or just play.'
     return (
       <Text
@@ -405,13 +409,17 @@ function LoopBar({ band, position, width, frame }: LoopBarProps) {
 
   const bars = song.loopTicks / 384
   const { bar, beat } = looper.beatAt(frame)
-  const label = looper.running
-    ? ` bar ${bar}.${beat} of ${bars}`
-    : ` ${bars} bar${bars === 1 ? '' : 's'}`
+  const waiting = looper.waiting(frame)
+  const label = waiting
+    ? ' starts on the next bar'
+    : looper.running
+      ? ` bar ${bar}.${beat} of ${bars}`
+      : ` ${bars} bar${bars === 1 ? '' : 's'}`
   const barWidth = Math.max(8, width - label.length - 6)
-  const head = looper.running
-    ? Math.min(barWidth - 1, Math.floor(position * barWidth))
-    : -1
+  const head =
+    !waiting && looper.running
+      ? Math.min(barWidth - 1, Math.floor(position * barWidth))
+      : -1
   return (
     <Text wrap="truncate-end">
       <Text dimColor>Loop </Text>
