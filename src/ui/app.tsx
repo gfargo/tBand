@@ -77,7 +77,8 @@ export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
 
 const FOOTER: Record<View, string> = {
   play: 'Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ? help',
-  sound: '↑↓ choose  ←→ change (⇧ more)  , . kit  Tab track  Esc back',
+  sound:
+    '↑↓ choose  ←→ change (⇧ more)  { } section  l reset  , . kit  Tab track  Esc back',
   song: '↑↓ choose  ←→ change  Enter run  Esc back',
   convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
 }
@@ -101,6 +102,23 @@ export const playFooter = (
   return longest + short.length <= room
     ? `${hint}  ${short}`
     : `${hint}  ${short.replace('  Tab track', '')}`
+}
+
+/**
+The Sound screen's footer for a line `room` wide, dropping the keys that
+work everywhere first.
+*/
+export const soundFooter = (drums: boolean, room: number): string => {
+  const full = drums
+    ? FOOTER.sound.replace('Esc back', 'p hear pad  Esc back')
+    : FOOTER.sound
+  const choices = [
+    full,
+    full.replace('  , . kit  Tab track', ''),
+    full.replace('  , . kit  Tab track', '').replace(' (⇧ more)', ''),
+    '↑↓ choose  ←→ change  { } section  l reset  Esc back',
+  ]
+  return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
 
 /**
@@ -305,8 +323,8 @@ export default function App({
       <Text dimColor wrap="truncate-end">
         {state.showHelp
           ? '? or Esc closes help'
-          : state.view === 'sound' && band.trackState.sound.kind === 'drums'
-            ? FOOTER.sound.replace('Esc back', 'p hear pad  Esc back')
+          : state.view === 'sound'
+            ? soundFooter(band.trackState.sound.kind === 'drums', width - 2)
             : state.view === 'play'
               ? playFooter(looper, width - 2)
               : FOOTER[state.view]}

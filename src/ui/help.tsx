@@ -35,6 +35,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['k', 'Song: save, open, export'],
       ['i', 'Convert: audio to notes'],
       ['p', 'hear the pad (Sound)'],
+      ['{ }  l', 'section, reset (Sound)'],
       ['Esc', 'back, or silence'],
       ['?', 'this help'],
       ['Ctrl+Z', 'suspend (fg comes back)'],

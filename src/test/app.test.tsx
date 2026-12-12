@@ -3,7 +3,7 @@ import test from 'ava'
 import { render, type Key } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
-import App, { playFooter, recordHint } from '../ui/app.js'
+import App, { playFooter, recordHint, soundFooter } from '../ui/app.js'
 import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
@@ -238,4 +238,17 @@ test.serial('a clear question stays until the next key', async (t) => {
   t.is(controls.getState().confirm, undefined)
   t.is(band.message, undefined)
   controls.dispose()
+})
+
+test('the Sound footer always shows sections and reset, and fits', (t) => {
+  for (const drums of [false, true]) {
+    for (const room of [54, 58, 78, 98]) {
+      const text = soundFooter(drums, room)
+      t.true(text.length <= room, `${text} fits in ${room}`)
+      t.true(text.includes('{ } section  l reset'))
+      t.true(text.endsWith('Esc back'))
+    }
+  }
+
+  t.true(soundFooter(true, 98).includes('p hear pad'))
 })

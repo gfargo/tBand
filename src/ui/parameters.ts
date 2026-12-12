@@ -29,6 +29,10 @@ export type Parameter = {
   change: (sound: Sound, direction: 1 | -1, big: boolean) => void
   format: (sound: Sound) => string
   /**
+  Set `sound` to the value this setting has in `from`.
+  */
+  copy: (sound: Sound, from: Sound) => void
+  /**
   0-1 for drawing a bar, when it's a number.
   */
   amount?: (sound: Sound) => number
@@ -125,6 +129,9 @@ const numeric = (
     write(sound, stepNumber(read(sound), spec, direction, big))
   },
   format: (sound) => formatNumber(read(sound), spec),
+  copy(sound, from) {
+    write(sound, read(from))
+  },
   amount: (sound) => clamp(amountOf(read(sound), spec), 0, 1),
 })
 
@@ -148,6 +155,9 @@ const choice = <T extends string>(
     )
   },
   format: (sound) => read(sound),
+  copy(sound, from) {
+    write(sound, read(from))
+  },
 })
 
 const toggle = (
@@ -165,6 +175,9 @@ const toggle = (
     write(sound, !read(sound))
   },
   format: (sound) => (read(sound) ? 'on' : 'off'),
+  copy(sound, from) {
+    write(sound, read(from))
+  },
 })
 
 const synth = (sound: Sound): SynthPatch => sound.synth!
@@ -676,3 +689,49 @@ export const parametersFor = (
         ...effectParameters(),
       ]
     : [...synthParameters(), ...effectParameters()]
+
+/**
+Where `{` `}` (or Page Up, Page Down) go from setting `index`: the next
+section's first setting, or back to the start of this section and then the
+one before. Stays put at either end.
+*/
+export const sectionStep = (
+  parameters: readonly Parameter[],
+  index: number,
+  direction: 1 | -1
+): number => {
+  const groupAt = (at: number) => parameters[at]?.group
+  if (direction === 1) {
+    let next = index
+    while (next < parameters.length && groupAt(next) === groupAt(index)) {
+      next++
+    }
+
+    return next < parameters.length ? next : index
+  }
+
+  const startOf = (at: number) => {
+    let start = at
+    while (start > 0 && groupAt(start - 1) === groupAt(at)) {
+      start--
+    }
+
+    return start
+  }
+
+  const start = startOf(index)
+  return start === 0 || start < index ? start : startOf(start - 1)
+}
+
+/**
+A setting's name for a message: "Filter cutoff", "Kick tune".
+*/
+export const parameterName = (parameter: Parameter): string => {
+  const group = parameter.group.replace(/^Pad: /v, '')
+  const { label } = parameter
+  // Keep FM as it is; lower the rest ("Cutoff" → "cutoff").
+  const word = /^\p{Uppercase_Letter}{2}/v.test(label)
+    ? label
+    : `${label[0]!.toLowerCase()}${label.slice(1)}`
+  return `${group} ${word}`
+}

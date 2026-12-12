@@ -98,7 +98,7 @@ Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to
 
 ## Shaping the sound
 
-Press `o` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps.
+Press `o` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps. `{` `}` (or `PgUp` `PgDn`) jump to the previous or next section, such as Filter or Amp env, and `l` puts the selected setting back to how the sound was saved.
 
 - **Bass, chords and lead** each have two oscillators (with FM, detune, pulse width, noise and unison), a filter with its own envelope, an amp envelope, glide and two LFOs. Six modulation slots route the LFOs, the mod envelope, velocity, key position or the tone and space controls to pitch, filter, FM, drive, pan, the effects and more.
 - **Every track** has an effects chain: drive, a filter, chorus, a tempo-synced delay and reverb.

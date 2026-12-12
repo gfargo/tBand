@@ -376,6 +376,17 @@ export class Band {
     return soundsFor(this.trackState.sound.kind)
   }
 
+  /**
+  The sound this track's sound started as: the built-in or saved kit of the
+  same name, for putting a setting back. Undefined when there's none, as
+  for a kit made from --samples.
+  */
+  savedSound(): Sound | undefined {
+    const { name } = this.trackState.sound
+    // A saved kit of the same name is the newer one.
+    return this.sounds().findLast((sound) => sound.name === name)
+  }
+
   stepSound(direction: 1 | -1): void {
     const list = this.sounds()
     const current = list.findIndex(

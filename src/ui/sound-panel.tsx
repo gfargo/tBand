@@ -60,7 +60,7 @@ export default function SoundPanel({
         return (
           <Text key={parameter.id} wrap="truncate-end">
             <Text dimColor>
-              {(firstOfGroup ? parameter.group : '').padEnd(10)}
+              {(firstOfGroup ? parameter.group : '').padEnd(11)}
             </Text>
             <Text inverse={isSelected} bold={isSelected}>
               {isSelected ? '▶ ' : '  '}
