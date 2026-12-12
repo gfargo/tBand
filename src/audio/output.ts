@@ -1,18 +1,15 @@
-import type { spawn } from 'node:child_process'
 import process from 'node:process'
 import {
+  installHint,
   isOnPath,
   parseStreamPlayer,
   streamPlayers,
-  type StreamPlayer,
+  unavailablePlayer,
 } from '@gfargo/tsoundkit/players'
 import {
   AudioStream,
-  installHint,
-  launchStreamPlayer,
   openStream,
   type AudioStreamOptions,
-  type LaunchPlayer,
   type Renderer,
 } from '@gfargo/tsoundkit/stream'
 
@@ -134,10 +131,9 @@ export type OpenOutputOptions = {
   */
   prefer?: string
   /**
-  For tests: how players are started and found, and how long one must
-  keep running to count as started.
+  For tests: how players are found, and how long one must keep running to
+  count as started.
   */
-  spawnProcess?: typeof spawn
   isInstalled?: (command: string) => boolean
   settleMs?: number
   /**
@@ -197,38 +193,22 @@ export const openOutput = async (
   renderer: Renderer,
   options: OpenOutputOptions = {}
 ): Promise<OpenedOutput> => {
-  const problems: string[] = []
   const { prefer, platform } = options
   if (prefer === 'none' || prefer === 'off') {
-    return { output: silentOutput(renderer), problems }
+    return { output: silentOutput(renderer), problems: [] }
   }
 
   const custom =
     options.streamCommand === undefined
       ? undefined
       : parseStreamPlayer(options.streamCommand)
+  const known = streamPlayers(platform, 'tBand')
   // A player picked with --output or --stream is the only one tried.
-  const players = (
-    custom
-      ? [custom]
-      : streamPlayers(platform, 'tBand').filter(
-          (player) => prefer === undefined || player.name === prefer
-        )
-  ).map((player): StreamPlayer =>
-    options.latency === undefined
-      ? player
-      : { ...player, latency: options.latency }
-  )
+  const players = custom
+    ? [custom]
+    : known.filter((player) => prefer === undefined || player.name === prefer)
   const isInstalled = options.isInstalled ?? isOnPath
-  const available = (player: StreamPlayer) => isInstalled(player.command)
-  const launch: LaunchPlayer | undefined =
-    options.spawnProcess === undefined && options.settleMs === undefined
-      ? undefined
-      : async (player, callbacks) =>
-          launchStreamPlayer(player, callbacks, {
-            spawn: options.spawnProcess,
-            settleMs: options.settleMs,
-          })
+  const available = (player: { command: string }) => isInstalled(player.command)
   let output: StreamOutput | undefined
   const opened = await openStream({
     appName: 'tBand',
@@ -237,34 +217,34 @@ export const openOutput = async (
     channels: CHANNELS,
     players,
     available,
-    launch,
+    settleMs: options.settleMs,
+    playerLatency: options.latency,
     // The engine limits its own output: it bounces songs offline too.
     limiter: false,
     onChange(name, message) {
       output?.playerChanged(name, message)
     },
   })
-  problems.push(...opened.problems)
   if (opened.stream) {
     output = new StreamOutput(opened.stream)
-    return { output, problems }
+    return { output, problems: opened.problems }
   }
 
-  if (custom) {
-    if (!available(custom)) {
+  const problems = [...opened.problems]
+  // Nothing was tried: no player here, or none of them is installed.
+  if (opened.failures.length === 0) {
+    if (custom) {
       problems.push(`Couldn't find ${custom.command}`)
-    }
-  } else if (players.every((player) => !available(player))) {
-    if (prefer === undefined) {
+    } else if (prefer === undefined) {
       problems.push(installHint('tBand', platform))
     } else {
-      const installed = streamPlayers(platform, 'tBand')
-        .filter((player) => available(player))
-        .map((player) => player.name)
       problems.push(
-        installed.length > 0
-          ? `${prefer} isn't installed. Installed here: ${installed.join(', ')}`
-          : `${prefer} isn't installed. ${installHint('tBand', platform)}`
+        unavailablePlayer(prefer, {
+          appName: 'tBand',
+          players: known,
+          available,
+          platform,
+        }) ?? installHint('tBand', platform)
       )
     }
   }

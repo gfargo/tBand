@@ -201,7 +201,48 @@ test('a known player that is not installed names the ones that are', async (t) =
     isInstalled: (command) => command === 'ffplay',
   })
   t.is(output.kind, 'silent')
-  t.deepEqual(problems, ["pacat isn't installed. Installed here: ffplay"])
+  t.deepEqual(problems, ["pacat isn't installed. Installed here: ffplay."])
+  output.close()
+})
+
+test('a known player when none is installed says what to install', async (t) => {
+  const renderer = new FakeRenderer()
+  const { output, problems } = await openOutput(renderer, {
+    prefer: 'sox',
+    platform: 'darwin',
+    isInstalled: () => false,
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [
+    "sox isn't installed. Install SoX (brew install sox) or FFmpeg to hear tBand.",
+  ])
+  output.close()
+})
+
+test('with no player installed, tBand says what to install', async (t) => {
+  const renderer = new FakeRenderer()
+  const { output, problems } = await openOutput(renderer, {
+    platform: 'linux',
+    isInstalled: () => false,
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [
+    'Install pulseaudio-utils (pacat), alsa-utils (aplay), SoX or FFmpeg to hear tBand.',
+  ])
+  output.close()
+})
+
+test('a player tBand does not know here is named as such', async (t) => {
+  const renderer = new FakeRenderer()
+  const { output, problems } = await openOutput(renderer, {
+    prefer: 'pacat',
+    platform: 'darwin',
+    isInstalled: () => true,
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [
+    "pacat isn't a player tBand knows. Try sox, ffplay, none.",
+  ])
   output.close()
 })
 

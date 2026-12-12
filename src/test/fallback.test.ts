@@ -93,12 +93,14 @@ Open tBand's output on a fake player, collecting what it says.
 const open = async (
   t: ExecutionContext,
   streamCommand: string,
-  settleMs = 150
+  settleMs = 150,
+  latency?: number
 ) => {
   const engine = new Engine()
   const { output, problems } = await openOutput(engine, {
     streamCommand,
     settleMs,
+    latency,
   })
   // A failed check ends the test early: close the output so no player is
   // left running.
@@ -131,6 +133,23 @@ test('a player that stops is started again, and tBand says so', async (t) => {
   t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
   t.deepEqual(told, [])
   t.true(bytesRead(file) > 0)
+  output.close()
+})
+
+test('--latency holds for a player that is started again', async (t) => {
+  const file = path.join(directory, 'latency.count')
+  const { output, notices } = await open(
+    t,
+    command('reader', file, '0.5'),
+    150,
+    0.25
+  )
+  const { latency } = output
+  // The lead plus the override, not the 0.05 a --stream player gets.
+  t.true(latency > 0.25 && latency < 0.3, String(latency))
+  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
+  t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
+  t.is(output.latency, latency)
   output.close()
 })
 
