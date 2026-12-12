@@ -122,6 +122,7 @@ const start = (
     name: first.name,
     sink: processSink(child),
     renderer: engine,
+    startupSeconds: 1,
   })
   // A failed check ends the test early: close the output so no player is
   // left running.

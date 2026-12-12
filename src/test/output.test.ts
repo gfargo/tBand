@@ -9,7 +9,9 @@ import {
   outputNameProblem,
   PLAY_HEADROOM,
   READ_HEADROOM,
+  STARTUP_SECONDS,
   StreamOutput,
+  STUCK_AFTER,
   type Renderer,
   type Sink,
   type Timers,
@@ -263,26 +265,27 @@ test('the engine keeps time after the player quits with its pipe full', (t) => {
   t.is(writes, 1)
 })
 
-test('a player that leaves its pipe full is reported stuck once', (t) => {
+const stuckSetup = () => {
   let time = 0
+  let taking = false
+  let drain: (() => void) | undefined
   const timers: Timers = {
     repeat: (callback) => callback,
     clearRepeat() {
       // Nothing to clear.
     },
   }
-  const sink: Sink = {
-    write: () => false,
-    onDrain() {
-      // Never drains.
-    },
-    close() {
-      // Nothing to close.
-    },
-  }
   const output = new StreamOutput({
     name: 'test',
-    sink,
+    sink: {
+      write: () => taking,
+      onDrain(callback) {
+        drain = callback
+      },
+      close() {
+        // Nothing to close.
+      },
+    },
     renderer: new FakeRenderer(),
     clock: () => time,
     timers,
@@ -295,15 +298,65 @@ test('a player that leaves its pipe full is reported stuck once', (t) => {
     stuck++
   }
 
-  // The first write, at time 0, filled the pipe.
-  time = 1.4
-  output.pump()
-  t.is(stuck, 0)
-  time = 1.6
-  output.pump()
-  time = 3
-  output.pump()
-  t.is(stuck, 1)
+  return {
+    output,
+    run(seconds: number, each?: () => void) {
+      for (let step = 0; step < Math.round(seconds / 0.05); step++) {
+        each?.()
+        time += 0.05
+        output.pump()
+      }
+    },
+    startTaking() {
+      taking = true
+      drain?.()
+    },
+    stopTaking() {
+      taking = false
+    },
+    stuck: () => stuck,
+  }
+}
+
+test('a player that never starts reading is reported stuck once', (t) => {
+  const { run, stuck } = stuckSetup()
+  run(STARTUP_SECONDS - 0.5)
+  t.is(stuck(), 0)
+  run(2)
+  t.is(stuck(), 1)
+})
+
+test('a player slow to open its sound device is given time', (t) => {
+  // SoX on macOS can take a few seconds before it reads anything.
+  const { run, startTaking, stuck } = stuckSetup()
+  run(3)
+  startTaking()
+  run(5)
+  t.is(stuck(), 0)
+})
+
+test('a player that stops taking audio after playing is stuck soon', (t) => {
+  const { run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  run(STUCK_AFTER - 0.2)
+  t.is(stuck(), 0)
+  run(0.5)
+  t.is(stuck(), 1)
+})
+
+test('a player that still reports progress is not stuck', (t) => {
+  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  let read = 1
+  run(4, () => {
+    read += 0.05
+    output.syncToPlayer({ readSeconds: read })
+  })
+  t.is(stuck(), 0)
 })
 
 test('a new player takes over the stream and counts from where it starts', (t) => {
