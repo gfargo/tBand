@@ -108,6 +108,44 @@ function fail(message: string): never {
   process.exit(1)
 }
 
+/**
+A number flag, checked: meow turns "abc" into NaN, which would otherwise
+silence the band or write an empty file.
+*/
+const numberFlag = (
+  name: string,
+  value: number | undefined,
+  { min, max, integer = false }: { min: number; max: number; integer?: boolean }
+): number | undefined => {
+  if (value === undefined) {
+    return undefined
+  }
+
+  if (
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max ||
+    (integer && !Number.isSafeInteger(value))
+  ) {
+    fail(
+      `--${name} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}.`
+    )
+  }
+
+  return value
+}
+
+const tempoFlag = numberFlag('tempo', cli.flags.tempo, { min: 40, max: 240 })
+const latencyFlag = numberFlag('latency', cli.flags.latency, {
+  min: 0,
+  max: 2,
+})
+const passesFlag = numberFlag('passes', cli.flags.passes, {
+  min: 1,
+  max: 64,
+  integer: true,
+})
+
 const openSong = (name: string): Song => {
   const file = name.endsWith('.json') ? path.resolve(name) : songFile(name)
   try {
@@ -127,8 +165,8 @@ const song: Song =
   cli.flags.song === undefined || cli.flags.song === ''
     ? { ...newSong(), name: jamName() }
     : openSong(cli.flags.song)
-if (cli.flags.tempo !== undefined) {
-  song.tempo = Math.min(240, Math.max(40, Math.round(cli.flags.tempo)))
+if (tempoFlag !== undefined) {
+  song.tempo = Math.round(tempoFlag)
 }
 
 if (cli.flags.key !== undefined) {
@@ -203,7 +241,7 @@ switch (command) {
       rest[0] ?? `${song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}.wav`
     )
     const midi = file.toLowerCase().endsWith('.mid')
-    const passes = cli.flags.passes ?? (midi ? 1 : 2)
+    const passes = passesFlag ?? (midi ? 1 : 2)
     try {
       fs.writeFileSync(
         file,
@@ -308,7 +346,7 @@ const band = new Band(SAMPLE_RATE, song)
 const { output, problems } = await openOutput(band.engine, {
   prefer: cli.flags.output,
   streamCommand: cli.flags.stream,
-  latency: cli.flags.latency,
+  latency: latencyFlag,
 })
 band.output = output
 if (problems.length > 0 && output.kind !== 'stream') {
@@ -326,7 +364,7 @@ if (notices.length > 0) {
 const converter = new Converter(band, {
   recorder: findRecorder(cli.flags.mic),
   files: cli.flags.convert,
-  inputLatency: cli.flags.latency,
+  inputLatency: latencyFlag,
 })
 
 // Ink asks the terminal about key-release support as soon as it starts,
