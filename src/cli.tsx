@@ -11,7 +11,12 @@ import { decodeWav, encodeWav } from './audio/wav.js'
 import { analyse } from './convert/analyse.js'
 import { Converter } from './convert/converter.js'
 import { findRecorder } from './convert/recorder.js'
-import { hitsToEvents, notesToEvents } from './convert/to-song.js'
+import {
+  hitsToEvents,
+  leftOut,
+  notesToEvents,
+  plural,
+} from './convert/to-song.js'
 import { PADS } from './drums/pads.js'
 import { TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import {
@@ -332,9 +337,15 @@ switch (command) {
       )
     }
 
+    const word = kind === 'drums' ? 'hit' : 'note'
     console.log(
-      `${converted.events.length} ${kind === 'drums' ? 'hits' : 'notes'} in ${converted.loopTicks / BAR_TICKS} bars at ${song.tempo} BPM`
+      `${plural(converted.events.length, word)} in ${plural(converted.loopTicks / BAR_TICKS, 'bar')} at ${song.tempo} BPM`
     )
+    const dropped = leftOut(converted, word)
+    if (dropped !== '') {
+      console.log(dropped)
+    }
+
     if (cli.flags.out !== undefined && cli.flags.out !== '') {
       const tracks = TRACK_KINDS.map((each) => {
         const track = newTrack(LIBRARY[each][0]!)
