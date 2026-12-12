@@ -20,13 +20,16 @@ Fake players, run with node: they read raw audio on stdin like the real
 ones, then quit, stop reading or fail as told.
 */
 const scripts = {
-  // Reads, counting bytes into a file, and quits after argv[3] ms.
+  // Reads, counting bytes into a file, and quits after argv[3] ms. The count
+  // is written to a temporary file and renamed into place, so the test never
+  // reads the file while it is empty halfway through a write.
   reader: `
     import fs from 'node:fs'
     let bytes = 0
     process.stdin.on('data', (chunk) => {
       bytes += chunk.length
-      fs.writeFileSync(process.argv[2], String(bytes))
+      fs.writeFileSync(process.argv[2] + '.tmp', String(bytes))
+      fs.renameSync(process.argv[2] + '.tmp', process.argv[2])
     })
     const ms = Number(process.argv[3])
     if (ms > 0) setTimeout(() => process.exit(0), ms)
