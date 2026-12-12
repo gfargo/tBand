@@ -138,8 +138,9 @@ export const createBouncer = (
 
       return done >= total
     },
-    // Trim the 10 ms lead so the file starts on the beat.
-    result: () => out.subarray(lead * 2),
+    // Trim the 10 ms lead, and the limiter's look-ahead, so the file starts
+    // on the beat.
+    result: () => out.subarray((lead + engine.latency) * 2),
   }
 }
 

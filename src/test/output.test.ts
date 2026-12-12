@@ -115,7 +115,14 @@ const streamOutput = (startFrame = 0) => {
     return undefined
   }
 
-  return { output, renderer, frames, advance, firstNote }
+  /**
+  Let time pass between two pumps, as a key press does.
+  */
+  const pass = (seconds: number) => {
+    time += seconds
+  }
+
+  return { output, renderer, frames, advance, pass, firstNote }
 }
 
 test('a player that starts reading late does not leave every note late', (t) => {
@@ -449,4 +456,96 @@ test('a known player that is not installed names the ones that are', async (t) =
   t.is(output.kind, 'silent')
   t.deepEqual(problems, ["pacat isn't installed. Installed here: ffplay"])
   output.close()
+})
+
+test('a key played at any moment between renders sounds one lead later', (t) => {
+  const { output, renderer, advance, pass } = streamOutput()
+  advance(0.5)
+  let now = 0.5
+  const offsets: number[] = []
+  for (const wait of [0, 0.0007, 0.0021, 0.0034, 0.0049]) {
+    // A pump, then a key pressed some time before the next one.
+    advance(0.005)
+    pass(wait)
+    now += 0.005 + wait
+    const frame = output.playFrame()
+    t.true(frame >= renderer.frame, 'never in audio already sent')
+    offsets.push(frame - now * RATE)
+  }
+
+  t.true(
+    offsets.every((offset) => Math.abs(offset - LEAD * RATE) <= 1),
+    offsets.join(' ')
+  )
+})
+
+test('closing mid-song fades the sound to silence instead of cutting it', (t) => {
+  const rate = 44_100
+  let frame = 0
+  const tone: Renderer = {
+    get frame() {
+      return frame
+    },
+    render(frames) {
+      const out = new Float32Array(frames * 2)
+      for (let index = 0; index < frames; index++) {
+        const value = 0.5 * Math.sin((2 * Math.PI * 440 * frame++) / rate)
+        out[index * 2] = value
+        out[index * 2 + 1] = value
+      }
+
+      return out
+    },
+  }
+  const left: number[] = []
+  const ends = { closed: false, finished: false }
+  const sink: Sink = {
+    write(chunk) {
+      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.length)
+      for (let index = 0; index < chunk.length; index += 4) {
+        left.push(view.getInt16(index, true) / 32_768)
+      }
+
+      return true
+    },
+    onDrain() {
+      // Never full.
+    },
+    close() {
+      ends.closed = true
+    },
+    finish() {
+      ends.finished = true
+    },
+  }
+  let time = 0
+  const output = new StreamOutput({
+    name: 'test',
+    sink,
+    renderer: tone,
+    clock: () => time,
+    timers: {
+      repeat: () => 0,
+      clearRepeat() {
+        // Nothing repeats.
+      },
+    },
+    sampleRate: rate,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  time = 0.2
+  output.pump()
+  output.close()
+  t.true(ends.finished, 'the player is left to play the fade')
+  t.false(ends.closed)
+  let jump = 0
+  for (let index = left.length - 1300; index < left.length; index++) {
+    jump = Math.max(jump, Math.abs(left[index]! - left[index - 1]!))
+  }
+
+  // The tone moves at most about 0.03 a sample: nothing jumps further, and
+  // the stream ends in silence.
+  t.true(jump < 0.04, String(jump))
+  t.true(Math.abs(left.at(-1)!) < 0.002, String(left.at(-1)))
 })

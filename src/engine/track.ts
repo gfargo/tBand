@@ -32,6 +32,11 @@ export const DEFAULT_TWEAK: DrumPadTweak = {
   pan: 0,
 }
 
+/**
+Seconds over which a drum hit dropped for room fades out.
+*/
+const STEAL_FADE = 0.01
+
 const POLYPHONY: Record<Sound['kind'], number> = {
   drums: 24,
   bass: 4,
@@ -166,8 +171,11 @@ export class TrackChannel {
     this.sampleVoices.push(
       new SampleVoice(this.padSound(pad), gain, pan, info.chokeGroup, pad)
     )
-    if (this.sampleVoices.length > POLYPHONY.drums) {
-      this.sampleVoices.shift()
+    const ringing = this.sampleVoices.filter((voice) => !voice.isFading)
+    if (ringing.length > POLYPHONY.drums) {
+      // Too many hits at once: fade out the oldest instead of cutting it off
+      // mid-wave, which clicks.
+      ringing[0]!.choke(this.sampleRate, STEAL_FADE)
     }
   }
 

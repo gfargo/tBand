@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
 import {
@@ -8,7 +7,7 @@ import {
   type PlayerProgress,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
-import { toInt16 } from '@gfargo/tsoundkit/wav'
+import { Pcm16Encoder } from '@gfargo/tsoundkit/wav'
 
 export const SAMPLE_RATE = 44_100
 export const CHANNELS = 2
@@ -74,6 +73,11 @@ Makes the audio: the engine. `frame` is the next frame `render` returns.
 */
 export type Renderer = {
   readonly frame: number
+  /**
+  Frames between mixing a frame and it coming out of `render`, such as a
+  limiter's look-ahead.
+  */
+  readonly latency?: number
   render(frames: number): Float32Array
 }
 
@@ -83,8 +87,22 @@ Something that takes raw 16-bit audio: normally a player's standard input.
 export type Sink = {
   write(chunk: Uint8Array): boolean
   onDrain(callback: () => void): void
+  /**
+  Stop the player now, dropping what it still holds.
+  */
   close(): void
+  /**
+  End the stream but let the player play what it holds, so a fade written
+  last is heard. Sinks without it are closed instead.
+  */
+  finish?(): void
 }
+
+/**
+Seconds over which the sound fades out when the output closes, so quitting
+mid-song stops without a click.
+*/
+export const CLOSE_FADE_SECONDS = 0.012
 
 export type AudioOutput = {
   readonly kind: 'stream' | 'silent'
@@ -108,6 +126,11 @@ export type AudioOutput = {
   the player heard them.
   */
   heardFrame(): number
+  /**
+  The engine frame for a note played live now. Every key lands the same
+  time after it is pressed, wherever it falls between renders.
+  */
+  playFrame(): number
   close(): void
 }
 
@@ -147,6 +170,7 @@ export class StreamOutput implements AudioOutput {
   onStuck?: () => void
   private playerName: string
   private sink: Sink
+  private readonly encoder = new Pcm16Encoder()
   private readonly renderer: Renderer
   private readonly lead: number
   private sinkLatency: number
@@ -212,7 +236,14 @@ export class StreamOutput implements AudioOutput {
   }
 
   get latency(): number {
-    return this.lead + this.sinkLatency
+    return this.lead + this.renderDelay + this.sinkLatency
+  }
+
+  /**
+  Seconds the renderer holds audio back, as its limiter looks ahead.
+  */
+  private get renderDelay(): number {
+    return (this.renderer.latency ?? 0) / this.sampleRate
   }
 
   get isClosed(): boolean {
@@ -256,17 +287,46 @@ export class StreamOutput implements AudioOutput {
     return this.clock() - this.startedAt
   }
 
+  playFrame(): number {
+    return Math.max(
+      this.renderer.frame,
+      Math.round((this.now() + this.lead) * this.sampleRate)
+    )
+  }
+
   heardFrame(): number {
     return Math.max(
       0,
-      Math.round((this.now() - this.sinkLatency) * this.sampleRate)
+      Math.round(
+        (this.now() - this.renderDelay - this.sinkLatency) * this.sampleRate
+      )
     )
   }
 
   close(): void {
     this.closed = true
     this.timers.clearRepeat(this.interval)
-    this.sink.close()
+    if (this.blocked || this.stopped || this.kind === 'silent') {
+      this.sink.close()
+      return
+    }
+
+    // One last stretch that dies away to silence: cutting a player off
+    // mid-wave clicks.
+    const frames = Math.round(CLOSE_FADE_SECONDS * this.sampleRate)
+    const audio = this.renderer.render(frames)
+    for (let frame = 0; frame < frames; frame++) {
+      const gain = 0.5 + 0.5 * Math.cos((Math.PI * (frame + 1)) / frames)
+      audio[frame * CHANNELS] = audio[frame * CHANNELS]! * gain
+      audio[frame * CHANNELS + 1] = audio[frame * CHANNELS + 1]! * gain
+    }
+
+    this.sink.write(this.encoder.encode(audio))
+    if (this.sink.finish) {
+      this.sink.finish()
+    } else {
+      this.sink.close()
+    }
   }
 
   /**
@@ -338,13 +398,7 @@ export class StreamOutput implements AudioOutput {
     }
 
     const audio = this.renderer.render(frames)
-
-    const pcm = Buffer.alloc(audio.length * 2)
-    for (const [index, element] of audio.entries()) {
-      pcm.writeInt16LE(toInt16(element), index * 2)
-    }
-
-    if (this.sink.write(pcm)) {
+    if (this.sink.write(this.encoder.encode(audio))) {
       return
     }
 
@@ -416,6 +470,14 @@ export const processSink = (child: ChildProcess): Sink => {
     close() {
       stdin.end()
       child.kill()
+    },
+    finish() {
+      // Players stop on their own once they have played everything. One
+      // that does not is stopped a little later, unless tBand has quit.
+      stdin.end()
+      setTimeout(() => {
+        child.kill()
+      }, 2000).unref()
     },
   }
 }
