@@ -2,16 +2,19 @@ import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import test from 'ava'
 import { keyLabels, playForKey } from '../band/layout.js'
 import { songToMidi } from '../song/export.js'
 import {
   BAR_TICKS,
+  jamName,
   newSong,
   parseSong,
   saveSong,
   loadSong,
   serializeSong,
+  songFile,
   type Song,
 } from '../song/song.js'
 
@@ -85,4 +88,27 @@ test('MIDI export writes a track per part', (t) => {
   t.is(text.slice(0, 4), 'MThd')
   // A tempo track, then one for each part, empty or not.
   t.is(text.split('MTrk').length - 1, 5)
+})
+
+test('a new jam never takes the name of a saved song', (t) => {
+  const before = process.env['XDG_CONFIG_HOME']
+  process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'tband-')
+  )
+  try {
+    const now = new Date(2026, 11, 12, 4, 45, 7)
+    const first = jamName(now)
+    t.is(first, 'Jam 2026-12-12 044507')
+    saveSong(recorded(), songFile(first))
+    const second = jamName(now)
+    t.is(second, 'Jam 2026-12-12 044507 2')
+    saveSong(recorded(), songFile(second))
+    t.is(jamName(now), 'Jam 2026-12-12 044507 3')
+  } finally {
+    if (before === undefined) {
+      delete process.env['XDG_CONFIG_HOME']
+    } else {
+      process.env['XDG_CONFIG_HOME'] = before
+    }
+  }
 })

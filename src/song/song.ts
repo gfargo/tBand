@@ -312,6 +312,21 @@ export const songFile = (name: string): string => {
   return path.join(songsDirectory(), `${slug === '' ? 'untitled' : slug}.json`)
 }
 
+/**
+A name for a new jam that no saved song has yet, so quitting never writes
+over another session's jam.
+*/
+export const jamName = (now = new Date()): string => {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const base = `Jam ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+  let name = base
+  for (let count = 2; fs.existsSync(songFile(name)); count++) {
+    name = `${base} ${count}`
+  }
+
+  return name
+}
+
 export const listSongs = (): string[] => {
   try {
     return fs

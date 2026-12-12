@@ -27,6 +27,7 @@ import { bounceSong, songToMidi } from './song/export.js'
 import {
   BAR_TICKS,
   hasNotes,
+  jamName,
   loadSong,
   newSong,
   newTrack,
@@ -153,12 +154,6 @@ const openSong = (name: string): Song => {
   } catch (error) {
     return fail(`Couldn't open the song ${name}: ${(error as Error).message}`)
   }
-}
-
-const jamName = () => {
-  const now = new Date()
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `Jam ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}`
 }
 
 const song: Song =
