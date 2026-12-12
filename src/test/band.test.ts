@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
+import process from 'node:process'
 import path from 'node:path'
 import test from 'ava'
 import { Band } from '../band/band.js'
@@ -23,4 +25,50 @@ test('a song opened from a file saves back to that file', (t) => {
   t.is(band.save(), file)
   t.is(loadSong(file).tempo, 101)
   fs.rmSync(directory, { recursive: true })
+})
+
+const pause = async (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+test('a message clears itself, but not a newer one', async (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 60 })
+  let changes = 0
+  band.watch(() => {
+    changes++
+  })
+  band.say('Silenced')
+  t.is(band.message, 'Silenced')
+  await pause(40)
+  band.say('Tempo 120')
+  await pause(40)
+  // The first message's time is up, and the newer one is still there.
+  t.is(band.message, 'Tempo 120')
+  await pause(60)
+  t.is(band.message, undefined)
+  t.is(changes, 3)
+})
+
+test('a message that stays waits for the next one', async (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 30 })
+  band.say('No sound: nothing to play it', { stay: true })
+  await pause(80)
+  t.is(band.message, 'No sound: nothing to play it')
+  band.say('Tempo 120')
+  await pause(80)
+  t.is(band.message, undefined)
+})
+
+test('a message waiting to clear never keeps tBand running', (t) => {
+  const script = [
+    `import { Band } from ${JSON.stringify(
+      new URL('../band/band.js', import.meta.url).href
+    )}`,
+    `const band = new Band(44100)`,
+    `band.say('Silenced')`,
+  ].join('\n')
+  const started = Date.now()
+  execFileSync(process.execPath, ['--input-type=module', '-e', script])
+  t.true(Date.now() - started < 3000)
 })

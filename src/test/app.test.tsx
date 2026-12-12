@@ -224,3 +224,18 @@ test.serial('chord keys show the chord name where it fits', async (t) => {
   t.regex(narrow.text, /Z i +X ii°/v)
   t.notRegex(narrow.text, /Cm/v)
 })
+
+test.serial('a clear question stays until the next key', async (t) => {
+  const band = new Band(RATE, undefined, { messageTime: 20 })
+  const controls = new Controls({ band })
+  controls.handleInput('\\', {} as Key)
+  t.regex(band.message ?? '', /again to clear the drums track/v)
+  await wait(60)
+  t.regex(band.message ?? '', /again to clear the drums track/v)
+  t.is(controls.getState().confirm, 'track')
+  // Another key drops the clear, and its question with it.
+  controls.handleInput('', { rightArrow: true } as Key)
+  t.is(controls.getState().confirm, undefined)
+  t.is(band.message, undefined)
+  controls.dispose()
+})

@@ -73,7 +73,8 @@ export class Autosaver {
     try {
       saveSong(band.song, file)
     } catch (error) {
-      band.say(`Couldn't save: ${(error as Error).message}`)
+      // Saving stops here, so the word stays.
+      band.say(`Couldn't save: ${(error as Error).message}`, { stay: true })
       this.stop()
       return undefined
     }

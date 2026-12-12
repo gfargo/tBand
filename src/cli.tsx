@@ -418,8 +418,9 @@ if (problems.length > 0 && output.kind !== 'stream') {
   notices.push(`No sound: ${problems.join('; ')}`)
 }
 
+// Sound that stopped for good stays said; news about the player clears.
 output.onProblem = (message) => {
-  band.say(message)
+  band.say(message, { stay: true })
 }
 
 output.onNotice = (message) => {
@@ -427,7 +428,7 @@ output.onNotice = (message) => {
 }
 
 if (notices.length > 0) {
-  band.say(notices.join(' · '))
+  band.say(notices.join(' · '), { stay: true })
 }
 
 const converter = new Converter(band, {

@@ -84,6 +84,7 @@ export class Controls {
   private readonly convert: ControlsOptions['convert']
   private readonly onQuit: ControlsOptions['onQuit']
   private readonly onSuspend: ControlsOptions['onSuspend']
+  private confirmText: string | undefined
 
   constructor({
     band,
@@ -228,6 +229,10 @@ export class Controls {
     const { confirm } = this.state
     if (confirm !== undefined) {
       this.set({ confirm: undefined })
+      // The question goes with the clear it asked about.
+      if (band.message === this.confirmText) {
+        band.say(undefined)
+      }
     }
 
     if (press.ctrl) {
@@ -419,11 +424,12 @@ export class Controls {
           }
         } else {
           this.set({ confirm: which })
-          band.say(
+          this.confirmText =
             which === 'all'
               ? 'Press | again to clear every track and the loop length'
               : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
-          )
+          // It stays while the clear waits for its second press.
+          band.say(this.confirmText, { stay: true })
         }
 
         break

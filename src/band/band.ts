@@ -30,6 +30,10 @@ type HeldKey = {
 }
 
 export const DEFAULT_VELOCITY = 0.8
+/**
+How long an ordinary message stays on screen, in milliseconds.
+*/
+export const MESSAGE_TIME = 4000
 export const ACCENT_VELOCITY = 1
 
 /**
@@ -60,26 +64,37 @@ export class Band {
   */
   file: string | undefined
   message: string | undefined
+  /**
+  How long an ordinary message stays, in milliseconds (0: until the next).
+  */
+  messageTime: number
   output: AudioOutput | undefined
   onChange?: () => void
   private readonly held = new Map<string, HeldKey>()
   private readonly watchers = new Set<() => void>()
   private previousChord: number[] | undefined
   private taps: number[] = []
+  private messageTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     readonly sampleRate: number,
     song: Song = newSong(),
     {
       undoNotes,
+      messageTime = MESSAGE_TIME,
     }: {
       /**
       How many recorded notes Backspace can take back (`--undo`).
       */
       undoNotes?: number
+      /**
+      How long an ordinary message stays, in milliseconds.
+      */
+      messageTime?: number
     } = {}
   ) {
     this.song = song
+    this.messageTime = messageTime
     this.engine = new Engine(
       song.tracks.map((track) => track.sound),
       sampleRate,
@@ -142,8 +157,30 @@ export class Band {
     }
   }
 
-  say(message: string | undefined): void {
+  /**
+  Show a message under the panel. It clears itself after `messageTime`,
+  unless a newer one took its place; with `stay`, it stays until the next
+  one, for news that holds until something changes (no sound, a bounce
+  under way, a clear waiting for its second press).
+  */
+  say(message: string | undefined, { stay = false } = {}): void {
+    clearTimeout(this.messageTimer)
+    this.messageTimer = undefined
     this.message = message
+    if (message !== undefined && !stay && this.messageTime > 0) {
+      this.messageTimer = setTimeout(() => {
+        this.messageTimer = undefined
+        if (this.message !== message) {
+          return
+        }
+
+        this.message = undefined
+        this.changed()
+      }, this.messageTime)
+      // A message waiting to clear never keeps tBand from quitting.
+      this.messageTimer.unref()
+    }
+
     this.changed()
   }
 
@@ -603,7 +640,9 @@ export class Band {
           }
 
           shown = percent
-          this.say(`Bouncing ${path.basename(file)}… ${percent}%`)
+          this.say(`Bouncing ${path.basename(file)}… ${percent}%`, {
+            stay: true,
+          })
         },
       })
       fs.mkdirSync(path.dirname(file), { recursive: true })
