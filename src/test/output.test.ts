@@ -2,7 +2,9 @@ import test from 'ava'
 import {
   PLAY_HEADROOM,
   READ_HEADROOM,
+  STARTUP_SECONDS,
   StreamOutput,
+  STUCK_AFTER,
   type Renderer,
   type Sink,
   type Timers,
@@ -255,4 +257,164 @@ test('the engine keeps time after the player quits with its pipe full', (t) => {
   output.pump()
   t.true(renderer.frame > stuck)
   t.is(writes, 1)
+})
+
+const stuckSetup = () => {
+  let time = 0
+  let taking = false
+  let drain: (() => void) | undefined
+  const timers: Timers = {
+    repeat: (callback) => callback,
+    clearRepeat() {
+      // Nothing to clear.
+    },
+  }
+  const output = new StreamOutput({
+    name: 'test',
+    sink: {
+      write: () => taking,
+      onDrain(callback) {
+        drain = callback
+      },
+      close() {
+        // Nothing to close.
+      },
+    },
+    renderer: new FakeRenderer(),
+    clock: () => time,
+    timers,
+    sampleRate: RATE,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  let stuck = 0
+  output.onStuck = () => {
+    stuck++
+  }
+
+  return {
+    output,
+    run(seconds: number, each?: () => void) {
+      for (let step = 0; step < Math.round(seconds / 0.05); step++) {
+        each?.()
+        time += 0.05
+        output.pump()
+      }
+    },
+    startTaking() {
+      taking = true
+      drain?.()
+    },
+    stopTaking() {
+      taking = false
+    },
+    stuck: () => stuck,
+  }
+}
+
+test('a player that never starts reading is reported stuck once', (t) => {
+  const { run, stuck } = stuckSetup()
+  run(STARTUP_SECONDS - 0.5)
+  t.is(stuck(), 0)
+  run(2)
+  t.is(stuck(), 1)
+})
+
+test('a player slow to open its sound device is given time', (t) => {
+  // SoX on macOS can take a few seconds before it reads anything.
+  const { run, startTaking, stuck } = stuckSetup()
+  run(3)
+  startTaking()
+  run(5)
+  t.is(stuck(), 0)
+})
+
+test('a player that stops taking audio after playing is stuck soon', (t) => {
+  const { run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  run(STUCK_AFTER - 0.2)
+  t.is(stuck(), 0)
+  run(0.5)
+  t.is(stuck(), 1)
+})
+
+test('a player that still reports progress is not stuck', (t) => {
+  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  let read = 1
+  run(4, () => {
+    read += 0.05
+    output.syncToPlayer({ readSeconds: read })
+  })
+  t.is(stuck(), 0)
+})
+
+test('a new player takes over the stream and counts from where it starts', (t) => {
+  let time = 0
+  const timers: Timers = {
+    repeat: (callback) => callback,
+    clearRepeat() {
+      // Nothing to clear.
+    },
+  }
+  let oldDrain: (() => void) | undefined
+  const oldSink: Sink = {
+    write: () => false,
+    onDrain(callback) {
+      oldDrain = callback
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const written: Uint8Array[] = []
+  const newSink: Sink = {
+    write(chunk) {
+      written.push(chunk)
+      return true
+    },
+    onDrain() {
+      // Never full.
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const renderer = new FakeRenderer()
+  const output = new StreamOutput({
+    name: 'old',
+    sink: oldSink,
+    renderer,
+    clock: () => time,
+    timers,
+    sampleRate: RATE,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  time = 0.1
+  output.pump()
+  output.playerStopped()
+  time = 1
+  output.pump()
+  output.replacePlayer(newSink, 'new')
+  t.is(output.name, 'new')
+  t.false(output.usesSink(oldSink))
+  t.true(output.usesSink(newSink))
+  // The old player's drain no longer moves anything.
+  oldDrain?.()
+  const before = renderer.frame
+  // The new player has read nothing yet: it counts from the frame it
+  // started at, not from the start of the engine.
+  output.syncToPlayer({ readSeconds: 0 })
+  time = 1.1
+  output.pump()
+  const expected = Math.floor(
+    (before / RATE + READ_HEADROOM + 0.1 + LEAD) * RATE
+  )
+  t.true(Math.abs(renderer.frame - expected) <= 1)
+  t.true(written.length > 0)
 })

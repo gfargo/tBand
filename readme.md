@@ -179,6 +179,8 @@ tBand mixes its own audio and streams it to one long-running player, scheduling 
 - `pacat` (PulseAudio and PipeWire) or `aplay` (ALSA) on Linux
 - `play` from SoX, or `ffplay`, anywhere
 
+If the player quits or stops reading while you play, tBand starts it again, or moves to the next one on that list, without stopping the loop. A player picked with `--output` or `--stream` is only ever restarted. If players keep quitting, tBand stops trying and keeps the loop running without sound.
+
 To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
 
 ```bash
