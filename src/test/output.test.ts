@@ -478,3 +478,74 @@ test('a key played at any moment between renders sounds one lead later', (t) => 
     offsets.join(' ')
   )
 })
+
+test('closing mid-song fades the sound to silence instead of cutting it', (t) => {
+  const rate = 44_100
+  let frame = 0
+  const tone: Renderer = {
+    get frame() {
+      return frame
+    },
+    render(frames) {
+      const out = new Float32Array(frames * 2)
+      for (let index = 0; index < frames; index++) {
+        const value = 0.5 * Math.sin((2 * Math.PI * 440 * frame++) / rate)
+        out[index * 2] = value
+        out[index * 2 + 1] = value
+      }
+
+      return out
+    },
+  }
+  const left: number[] = []
+  const ends = { closed: false, finished: false }
+  const sink: Sink = {
+    write(chunk) {
+      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.length)
+      for (let index = 0; index < chunk.length; index += 4) {
+        left.push(view.getInt16(index, true) / 32_768)
+      }
+
+      return true
+    },
+    onDrain() {
+      // Never full.
+    },
+    close() {
+      ends.closed = true
+    },
+    finish() {
+      ends.finished = true
+    },
+  }
+  let time = 0
+  const output = new StreamOutput({
+    name: 'test',
+    sink,
+    renderer: tone,
+    clock: () => time,
+    timers: {
+      repeat: () => 0,
+      clearRepeat() {
+        // Nothing repeats.
+      },
+    },
+    sampleRate: rate,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  time = 0.2
+  output.pump()
+  output.close()
+  t.true(ends.finished, 'the player is left to play the fade')
+  t.false(ends.closed)
+  let jump = 0
+  for (let index = left.length - 1300; index < left.length; index++) {
+    jump = Math.max(jump, Math.abs(left[index]! - left[index - 1]!))
+  }
+
+  // The tone moves at most about 0.03 a sample: nothing jumps further, and
+  // the stream ends in silence.
+  t.true(jump < 0.04, String(jump))
+  t.true(Math.abs(left.at(-1)!) < 0.002, String(left.at(-1)))
+})
