@@ -552,13 +552,20 @@ export class Looper {
       )
       const strumFrames = Math.round(strum * this.sampleRate)
       for (const [index, note] of (event.notes ?? []).entries()) {
-        this.engine.schedule(frame + index * strumFrames, {
+        const onFrame = frame + index * strumFrames
+        this.engine.schedule(onFrame, {
           type: 'noteOn',
           track,
           note,
           velocity: event.velocity,
         })
-        this.engine.schedule(offFrame - 1, { type: 'noteOff', track, note })
+        // Never before the note's own start: a short strummed chord would
+        // otherwise leave its later notes ringing on every pass.
+        this.engine.schedule(Math.max(offFrame - 1, onFrame), {
+          type: 'noteOff',
+          track,
+          note,
+        })
       }
     }
   }

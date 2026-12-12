@@ -25,6 +25,8 @@ type HeldKey = {
   track: number
   played: Played
   recording: HeldRecording | undefined
+  // The frame each note starts on; a strum spreads them out.
+  onFrames: number[]
 }
 
 export const DEFAULT_VELOCITY = 0.8
@@ -172,8 +174,11 @@ export class Band {
       }
 
       const strum = Math.round((state.sound.strum ?? 0) * this.sampleRate)
+      const onFrames: number[] = []
       for (const [index, note] of played.notes.entries()) {
-        this.engine.schedule(this.engine.frame + index * strum, {
+        const frame = this.engine.frame + index * strum
+        onFrames.push(frame)
+        this.engine.schedule(frame, {
           type: 'noteOn',
           track,
           note,
@@ -188,7 +193,7 @@ export class Band {
         velocity,
         heard
       )
-      this.held.set(lower, { track, played, recording })
+      this.held.set(lower, { track, played, recording, onFrames })
     }
 
     this.lastPlayed[track] = played.label
@@ -205,8 +210,14 @@ export class Band {
 
     this.held.delete(lower)
     if (held.played.kind === 'notes') {
-      for (const note of held.played.notes) {
-        this.engine.now({ type: 'noteOff', track: held.track, note })
+      // A note still waiting for its strum is let go right after it starts,
+      // not before, or it would ring until something stops every note.
+      for (const [index, note] of held.played.notes.entries()) {
+        this.engine.schedule(held.onFrames[index] ?? this.engine.frame, {
+          type: 'noteOff',
+          track: held.track,
+          note,
+        })
       }
     }
 
