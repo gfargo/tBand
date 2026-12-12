@@ -65,7 +65,14 @@ const stepNumber = (
   }
 
   const digits = spec.digits ?? 3
-  return clamp(Number(next.toFixed(digits)), spec.min, spec.max)
+  let rounded = Number(next.toFixed(digits))
+  if (rounded === value) {
+    // A small value times a ratio can round back to itself (1 ms stays
+    // 1 ms): move by one unit of the last digit instead.
+    rounded = Number((value + direction * 10 ** -digits).toFixed(digits))
+  }
+
+  return clamp(rounded, spec.min, spec.max)
 }
 
 const formatNumber = (value: number, spec: NumberSpec): string => {
