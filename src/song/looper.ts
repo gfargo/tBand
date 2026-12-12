@@ -1,3 +1,4 @@
+import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
   BAR_TICKS,
@@ -27,6 +28,26 @@ export type HeldRecording = {
 }
 
 /**
+A recorded note, remembered so Backspace can take it back.
+*/
+type RememberedNote = {
+  track: number
+  event: RecordedEvent
+}
+
+/**
+What taking back a note did:
+- `note`: took back that note (or drum hit).
+- `layer`: the newest layer wasn't recorded here (converted, or from an
+  earlier session), so it went in one go.
+- `used-up`: the notes left were recorded too long ago to take back.
+- `nothing`: the track has nothing recorded.
+*/
+export type NoteUndo =
+  | { result: 'note'; event: RecordedEvent }
+  | { result: 'layer' | 'used-up' | 'nothing' }
+
+/**
 The loop recorder and player. Time is counted in ticks from `anchor`, the
 engine frame where the loop's first pass begins; the loop repeats every
 `song.loopTicks`. Recording happens at the frame the player heard, so a
@@ -48,6 +69,14 @@ export class Looper {
   private readonly recording = new Map<number, Layer>()
   private readonly held = new Set<HeldRecording>()
   /**
+  Notes recorded this session, newest last, for taking back one at a time.
+  */
+  private readonly notes: UndoHistory<RememberedNote>
+  /**
+  Layers recorded this session (not converted or loaded).
+  */
+  private readonly recordedLayers = new WeakSet<Layer>()
+  /**
   Last block's end tick, to notice a new pass.
   */
   private lastCycle = 0
@@ -56,8 +85,10 @@ export class Looper {
   constructor(
     readonly song: Song,
     private readonly engine: Engine,
-    private readonly sampleRate: number
+    private readonly sampleRate: number,
+    undoNotes = DEFAULT_UNDO_STEPS
   ) {
+    this.notes = new UndoHistory(undoNotes)
     engine.onBlock = (from, to) => {
       this.block(from, to)
     }
@@ -287,6 +318,7 @@ export class Looper {
     let layer = this.recording.get(track)
     if (!layer) {
       layer = { events: [] }
+      this.recordedLayers.add(layer)
       this.recording.set(track, layer)
     }
 
@@ -354,6 +386,7 @@ export class Looper {
     }
 
     this.layerFor(track).events.push(event)
+    this.notes.add({ track, event })
     if (pad !== undefined) {
       this.changed()
       return undefined
@@ -388,11 +421,67 @@ export class Looper {
   }
 
   /**
+  How many recorded notes Backspace can take back.
+  */
+  get undoNotes(): number {
+    return this.notes.budget
+  }
+
+  /**
+  Take back the newest note on a track. A layer that wasn't recorded here
+  goes in one go, and with a budget of 0 every undo takes a whole layer.
+  */
+  undoNote(track: number): NoteUndo {
+    const current = this.recording.get(track)
+    const newest =
+      current && current.events.length > 0
+        ? current
+        : this.song.tracks[track]?.layers.at(-1)
+    if (!newest) {
+      return { result: 'nothing' }
+    }
+
+    if (this.notes.budget === 0 || !this.recordedLayers.has(newest)) {
+      return this.undoLayer(track) ? { result: 'layer' } : { result: 'nothing' }
+    }
+
+    const taken = this.notes.takeBack({
+      matches: (note) => note.track === track,
+      isGone: (note) => this.layerHolding(note) === undefined,
+    })
+    if (!taken) {
+      return { result: 'used-up' }
+    }
+
+    const layer = this.layerHolding(taken)!
+    layer.events = layer.events.filter((event) => event !== taken.event)
+    const layers = this.song.tracks[track]?.layers
+    if (layers && layer !== current && layer.events.length === 0) {
+      layers.splice(layers.indexOf(layer), 1)
+    }
+
+    for (const handle of this.held) {
+      if (handle.event === taken.event) {
+        this.held.delete(handle)
+      }
+    }
+
+    for (const note of taken.event.notes ?? []) {
+      this.engine.now({ type: 'noteOff', track, note })
+    }
+
+    this.reschedule()
+    this.changed()
+    return { result: 'note', event: taken.event }
+  }
+
+  /**
   Remove the newest layer on a track (the one being recorded first).
   */
-  undo(track: number): boolean {
+  undoLayer(track: number): boolean {
     const current = this.recording.get(track)
     if (current && current.events.length > 0) {
+      this.forgetLayer(track, current)
       current.events = []
       this.engine.now({ type: 'allOff', track })
       this.changed()
@@ -401,7 +490,7 @@ export class Looper {
 
     const layers = this.song.tracks[track]?.layers
     if (layers && layers.length > 0) {
-      layers.pop()
+      this.forgetLayer(track, layers.pop()!)
       this.reschedule()
       this.engine.now({ type: 'allOff', track })
       this.changed()
@@ -411,7 +500,27 @@ export class Looper {
     return false
   }
 
+  /**
+  The layer a remembered note is still in, if any.
+  */
+  private layerHolding(note: RememberedNote): Layer | undefined {
+    const current = this.recording.get(note.track)
+    if (current?.events.includes(note.event)) {
+      return current
+    }
+
+    return this.song.tracks[note.track]?.layers.find((layer) =>
+      layer.events.includes(note.event)
+    )
+  }
+
+  private forgetLayer(track: number, layer: Layer): void {
+    const gone = new Set(layer.events)
+    this.notes.forget((note) => note.track === track && gone.has(note.event))
+  }
+
   clearTrack(track: number): void {
+    this.notes.forget((note) => note.track === track)
     this.recording.delete(track)
     const state = this.song.tracks[track]
     if (state) {
@@ -429,6 +538,7 @@ export class Looper {
   clearAll(): void {
     this.stop()
     this.recording.clear()
+    this.notes.clear()
     for (const track of this.song.tracks) {
       track.layers = []
     }

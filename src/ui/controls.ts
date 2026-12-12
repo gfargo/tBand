@@ -154,7 +154,8 @@ export class Controls {
       return
     }
 
-    this.handle(normalizeKey(input, key))
+    // Delete (not Backspace) takes back a whole layer, like Shift+Backspace.
+    this.handle(normalizeKey(input, key.delete ? { ...key, shift: true } : key))
   }
 
   handle(press: KeyPress): void {
@@ -261,7 +262,12 @@ export class Controls {
       }
 
       case 'backspace': {
-        band.undo()
+        if (press.shift || press.meta) {
+          band.undoLayer()
+        } else {
+          band.undo()
+        }
+
         return
       }
 

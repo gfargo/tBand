@@ -4,6 +4,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import {
+  DEFAULT_UNDO_STEPS,
+  MAX_UNDO_STEPS,
+  undoBudgetProblem,
+} from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
@@ -78,6 +83,8 @@ const cli = meow(
     --track          With convert: drums, bass, chords or lead (default lead)
     --out            With convert: write the result to a .mid file
     --passes         With export: how many times to play the loop
+    --undo           Recorded notes Backspace can take back, 0-${MAX_UNDO_STEPS}
+                     (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
@@ -110,6 +117,7 @@ const cli = meow(
       track: { type: 'string', default: 'lead' },
       out: { type: 'string' },
       passes: { type: 'number' },
+      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
     },
   }
 )
@@ -156,6 +164,11 @@ const micLatencyFlag = numberFlag('mic-latency', cli.flags.micLatency, {
   min: 0,
   max: 2,
 })
+const undoProblem = undoBudgetProblem(cli.flags.undo)
+if (undoProblem !== undefined) {
+  fail(undoProblem)
+}
+
 const passesFlag = numberFlag('passes', cli.flags.passes, {
   min: 1,
   max: 64,
@@ -392,7 +405,7 @@ switch (command) {
 }
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
-const band = new Band(SAMPLE_RATE, song)
+const band = new Band(SAMPLE_RATE, song, { undoNotes: cli.flags.undo })
 band.file = opened?.file
 const autosaver = new Autosaver(band)
 const { output, problems } = await openOutput(band.engine, {
