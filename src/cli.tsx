@@ -385,25 +385,52 @@ const app = render(
   }
 )
 
-await app.waitUntilExit()
-await converter.dispose()
-band.looper.stop()
-output.close()
-let saved: string | undefined
-if (hasNotes(band.song)) {
-  try {
-    saved = songFile(band.song.name)
-    saveSong(band.song, saved)
-  } catch (error) {
-    console.error(`Couldn't save the song: ${(error as Error).message}`)
-    saved = undefined
+/**
+Stop the band and save the song. Runs once, whether the app quit or the
+terminal was closed.
+*/
+let finished = false
+const saveAndStop = () => {
+  if (finished) {
+    return
+  }
+
+  finished = true
+  band.looper.stop()
+  output.close()
+  let saved: string | undefined
+  if (hasNotes(band.song)) {
+    try {
+      saved = songFile(band.song.name)
+      saveSong(band.song, saved)
+    } catch (error) {
+      console.error(`Couldn't save the song: ${(error as Error).message}`)
+      saved = undefined
+    }
+  }
+
+  if (saved !== undefined) {
+    console.log(
+      `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${band.song.name}"`
+    )
   }
 }
 
-if (saved !== undefined) {
-  console.log(
-    `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${band.song.name}"`
-  )
+// Closing the terminal window or a kill sends a signal: save first. Ink puts
+// the terminal back on the same signal.
+for (const [signal, code] of [
+  ['SIGHUP', 129],
+  ['SIGTERM', 143],
+] as const) {
+  process.once(signal, () => {
+    app.unmount()
+    void converter.dispose()
+    saveAndStop()
+    process.exit(code)
+  })
 }
 
+await app.waitUntilExit()
+await converter.dispose()
+saveAndStop()
 process.exit(0)
