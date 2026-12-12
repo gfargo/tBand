@@ -108,7 +108,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. The song you're working on is saved when you quit.
+Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. The song you're working on is saved when you quit: back to the .json file you opened, or to the songs folder.
 
 ## Turning audio into music
 
@@ -136,7 +136,7 @@ tband export <file.wav|.mid>    Write a saved song (--song) to a file
 tband convert <file.wav>        Show the notes or hits in a recording; --out writes MIDI
 tband kits                      List the sounds for every track
 
---song, -s     A saved song to open: a name or a .json file
+--song, -s     A song to open: a name or a .json file (a new one starts a new song)
 --tempo, -t    Tempo in BPM (40-240)
 --key, -k      Key, such as "C minor", "F#" or "Bb major"
 --scale        pentatonic, diatonic or chromatic

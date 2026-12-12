@@ -27,3 +27,9 @@ for (const [flag, value] of [
     t.regex(result.stderr, new RegExp(`^${flag} must be`, 'v'))
   })
 }
+
+test('export names a song that was never saved', (t) => {
+  const result = run('export', 'out.wav', '--song', 'never-saved')
+  t.is(result.status, 1)
+  t.regex(result.stderr, /^There's no saved song called never-saved/v)
+})

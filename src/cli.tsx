@@ -51,7 +51,8 @@ const cli = meow(
     $ tband kits                      List the sounds for every track
 
   Options
-    --song, -s       A saved song to open: a name or a .json file
+    --song, -s       A song to open: a name or a .json file. A new name
+                     starts a new song, saved under that name
     --tempo, -t      Tempo in BPM (40-240)
     --key, -k        Key, such as "C minor", "F#", "Bb major"
     --scale          pentatonic, diatonic or chromatic
@@ -152,19 +153,39 @@ if (outputProblem !== undefined) {
   fail(outputProblem)
 }
 
-const openSong = (name: string): Song => {
-  const file = name.endsWith('.json') ? path.resolve(name) : songFile(name)
+/**
+Open --song: a name in the songs folder or a .json file. One that doesn't exist
+yet starts a new song that saves there, except for export, which needs a song.
+*/
+const openSong = (name: string): { song: Song; file: string } => {
+  const json = name.toLowerCase().endsWith('.json')
+  const file = json ? path.resolve(name) : songFile(name)
+  if (!fs.existsSync(file)) {
+    if (cli.input[0] === 'export') {
+      return fail(`There's no saved song called ${name} (looked for ${file})`)
+    }
+
+    return {
+      song: {
+        ...newSong(),
+        name: json ? path.basename(name).slice(0, -5) : name,
+      },
+      file,
+    }
+  }
+
   try {
-    return loadSong(file)
+    return { song: loadSong(file), file }
   } catch (error) {
     return fail(`Couldn't open the song ${name}: ${(error as Error).message}`)
   }
 }
 
-const song: Song =
+const opened =
   cli.flags.song === undefined || cli.flags.song === ''
-    ? { ...newSong(), name: jamName() }
+    ? undefined
     : openSong(cli.flags.song)
+const song: Song = opened?.song ?? { ...newSong(), name: jamName() }
 if (tempoFlag !== undefined) {
   song.tempo = Math.round(tempoFlag)
 }
@@ -343,6 +364,7 @@ switch (command) {
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song)
+band.file = opened?.file
 const { output, problems } = await openOutput(band.engine, {
   prefer: cli.flags.output,
   streamCommand: cli.flags.stream,
@@ -410,7 +432,7 @@ const saveAndStop = () => {
   let saved: string | undefined
   if (hasNotes(band.song)) {
     try {
-      saved = songFile(band.song.name)
+      saved = band.songPath()
       saveSong(band.song, saved)
     } catch (error) {
       console.error(`Couldn't save the song: ${(error as Error).message}`)
@@ -418,11 +440,17 @@ const saveAndStop = () => {
     }
   }
 
-  if (saved !== undefined) {
-    console.log(
-      `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${band.song.name}"`
-    )
+  if (saved === undefined) {
+    return
   }
+
+  const again =
+    saved === songFile(band.song.name)
+      ? band.song.name
+      : path.relative(process.cwd(), saved)
+  console.log(
+    `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${again}"`
+  )
 }
 
 // Closing the terminal window or a kill sends a signal: save first. Ink puts

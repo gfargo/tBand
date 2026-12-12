@@ -54,6 +54,11 @@ export class Band {
     undefined,
   ]
 
+  /**
+  The file the song was opened from, if it wasn't a new jam. Saving goes back
+  there, so a song opened from ./x.json stays in ./x.json.
+  */
+  file: string | undefined
   message: string | undefined
   output: AudioOutput | undefined
   onChange?: () => void
@@ -451,7 +456,14 @@ export class Band {
 
   // Files
 
-  save(file = songFile(this.song.name)): string {
+  /**
+  Where saving writes: the file the song came from, or the songs folder.
+  */
+  songPath(): string {
+    return this.file ?? songFile(this.song.name)
+  }
+
+  save(file = this.songPath()): string {
     saveSong(this.song, file)
     this.say(`Saved ${path.basename(file)}`)
     return file
@@ -463,6 +475,7 @@ export class Band {
   */
   load(file: string): void {
     const song = loadSong(file)
+    this.file = file
     this.looper.stop()
     this.releaseAll()
     Object.assign(this.song, song)
