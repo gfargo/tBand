@@ -468,6 +468,7 @@ export class Band {
     Object.assign(this.song, song)
     this.engine.tempo = song.tempo
     this.track = 0
+    this.looper.recordTrack = 0
     this.previousChord = undefined
     for (let index = 0; index < this.song.tracks.length; index++) {
       this.syncTrack(index)

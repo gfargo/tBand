@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
+import { Band } from '../band/band.js'
 import { keyLabels, playForKey } from '../band/layout.js'
 import { songToMidi } from '../song/export.js'
 import {
@@ -17,6 +18,7 @@ import {
   songFile,
   type Song,
 } from '../song/song.js'
+import { SONG_ITEMS } from '../ui/song-items.js'
 
 const cMinor = {
   key: { root: 0, mode: 'minor' as const },
@@ -104,6 +106,29 @@ test('a new jam never takes the name of a saved song', (t) => {
     t.is(second, 'Jam 2026-12-12 044507 2')
     saveSong(recorded(), songFile(second))
     t.is(jamName(now), 'Jam 2026-12-12 044507 3')
+  } finally {
+    if (before === undefined) {
+      delete process.env['XDG_CONFIG_HOME']
+    } else {
+      process.env['XDG_CONFIG_HOME'] = before
+    }
+  }
+})
+
+test('opening another song saves the one being played first', (t) => {
+  const before = process.env['XDG_CONFIG_HOME']
+  process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'tband-')
+  )
+  try {
+    saveSong({ ...recorded(), name: 'Other' }, songFile('Other'))
+    const band = new Band(44_100, { ...recorded(), name: 'Jam A' })
+    band.selectTrack(2)
+    const open = SONG_ITEMS.find((item) => item.label === 'Open song')!
+    open.action!(band)
+    t.is(band.song.name, 'Other')
+    t.is(band.looper.recordTrack, 0)
+    t.is(loadSong(songFile('Jam A')).name, 'Jam A')
   } finally {
     if (before === undefined) {
       delete process.env['XDG_CONFIG_HOME']
