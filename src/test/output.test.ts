@@ -1,0 +1,214 @@
+import test from 'ava'
+import {
+  PLAY_HEADROOM,
+  READ_HEADROOM,
+  StreamOutput,
+  type Renderer,
+  type Sink,
+  type Timers,
+} from '../audio/output.js'
+import { ffplayProgress, soxProgress, streamPlayers } from '../audio/players.js'
+
+const RATE = 1000
+const LEAD = 0.04
+
+/**
+An engine that plays a full-scale frame wherever a note was started.
+*/
+class FakeRenderer implements Renderer {
+  frame = 0
+  private readonly starts: number[] = []
+
+  noteNow(): void {
+    this.starts.push(this.frame)
+  }
+
+  render(frames: number): Float32Array {
+    const out = new Float32Array(frames * 2)
+    for (const start of this.starts) {
+      const index = start - this.frame
+      if (index < 0 || index >= frames) {
+        continue
+      }
+
+      out[index * 2] = 1
+      out[index * 2 + 1] = 1
+    }
+
+    this.frame += frames
+    return out
+  }
+}
+
+const streamOutput = (startFrame = 0) => {
+  let time = 0
+  const repeating = new Set<() => void>()
+  const timers: Timers = {
+    repeat(callback) {
+      repeating.add(callback)
+      return callback
+    },
+    clearRepeat(handle) {
+      repeating.delete(handle as () => void)
+    },
+  }
+  const chunks: Uint8Array[] = []
+  const sink: Sink = {
+    write(chunk) {
+      chunks.push(chunk)
+      return true
+    },
+    onDrain() {
+      // Never full.
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const renderer = new FakeRenderer()
+  renderer.frame = startFrame
+  const output = new StreamOutput({
+    name: 'test',
+    sink,
+    renderer,
+    clock: () => time,
+    timers,
+    sampleRate: RATE,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  const frames = () => chunks.reduce((sum, chunk) => sum + chunk.length, 0) / 4
+  const advance = (seconds: number) => {
+    const end = time + seconds
+    while (time < end - 1e-9) {
+      time = Math.min(end, time + 0.005)
+      for (const callback of repeating) {
+        callback()
+      }
+    }
+  }
+
+  /**
+  The stream frame (counted from the player's start) of the first note.
+  */
+  const firstNote = () => {
+    let offset = 0
+    for (const chunk of chunks) {
+      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.length)
+      for (let index = 0; index < chunk.length; index += 4) {
+        if (view.getInt16(index, true) !== 0) {
+          return offset + index / 4
+        }
+      }
+
+      offset += chunk.length / 4
+    }
+
+    return undefined
+  }
+
+  return { output, renderer, frames, advance, firstNote }
+}
+
+test('a player that starts reading late does not leave every note late', (t) => {
+  const { output, renderer, frames, advance, firstNote } = streamOutput()
+  // A second of audio goes out, but the player has only read a fifth of it.
+  advance(1)
+  output.syncToPlayer({ readSeconds: 0.2 })
+  // Nothing more goes out until the player has caught up.
+  const written = frames()
+  advance(0.5)
+  t.is(frames(), written)
+  advance(0.5)
+  // A note played now is at most the lead and the headroom past what the
+  // player has read, not the whole backlog.
+  output.syncToPlayer({ readSeconds: 1.2 })
+  renderer.noteNow()
+  advance(0.2)
+  const ahead = firstNote()! / RATE - 1.2
+  t.true(ahead >= 0, `${ahead}`)
+  t.true(ahead <= READ_HEADROOM + LEAD + 0.006, `${ahead}`)
+})
+
+test('the player counts from where the engine was when it started', (t) => {
+  // An earlier player failed after the engine had already run two seconds.
+  const { output, frames, advance } = streamOutput(2 * RATE)
+  advance(1)
+  const written = frames()
+  output.syncToPlayer({ readSeconds: 0.2 })
+  advance(0.5)
+  t.is(frames(), written)
+  output.syncToPlayer({ readSeconds: 0.9 })
+  advance(0.1)
+  t.true(frames() > written)
+  t.true(frames() / RATE <= 0.9 + READ_HEADROOM + LEAD + 0.15)
+})
+
+test('small differences from the player leave the clock alone', (t) => {
+  const { output, frames, advance } = streamOutput()
+  advance(1)
+  // In step: the stream is the lead and the headroom past the player.
+  const inStep = frames() / RATE - LEAD - READ_HEADROOM
+  output.syncToPlayer({ readSeconds: inStep - 0.04 })
+  output.syncToPlayer({ readSeconds: inStep + 0.01 })
+  const before = output.heardFrame()
+  // A player short of audio is caught up at once, a real pile-up drained.
+  output.syncToPlayer({ readSeconds: inStep + 0.05 })
+  t.true(Math.abs(output.heardFrame() - before - 0.05 * RATE) <= 1)
+  output.syncToPlayer({ readSeconds: inStep - 0.2 })
+  t.true(Math.abs(output.heardFrame() - before + 0.2 * RATE) <= 1)
+})
+
+test('a player that reports what it is playing gets headroom past it', (t) => {
+  const { output, frames, advance } = streamOutput()
+  advance(1)
+  // The player is 0.5 s in, with half a second queued up behind it.
+  output.syncToPlayer({ playingSeconds: 0.5 })
+  t.true(Math.abs(output.heardFrame() - (0.5 + PLAY_HEADROOM) * RATE) <= 1)
+  const written = frames()
+  advance(0.3)
+  t.is(frames(), written)
+  advance(0.2)
+  t.true(frames() > written)
+})
+
+test('a player with an empty queue gets the next lead of audio at once', (t) => {
+  const { output, renderer, advance } = streamOutput()
+  advance(1)
+  output.syncToPlayer({ queuedBytes: 0 })
+  t.true(Math.abs(output.heardFrame() - renderer.frame) <= 1)
+  output.syncToPlayer({ queuedBytes: RATE * 4 * 0.5 })
+  t.true(Math.abs(output.heardFrame() - (renderer.frame - 0.5 * RATE)) <= 1)
+})
+
+test('reads the progress SoX and ffplay print', (t) => {
+  t.deepEqual(
+    soxProgress(
+      'In:0.00% 00:00:01.23 [00:00:00.00] Out:27.1k [      |      ]        Clip:0    '
+    ),
+    { readSeconds: 1.23 }
+  )
+  t.deepEqual(soxProgress('In:0.00% 01:02:03.50 [00:00:00.00] Out:0'), {
+    readSeconds: 3723.5,
+  })
+  t.is(soxProgress('  Encoding: Signed PCM'), undefined)
+  t.is(soxProgress('play FAIL sox: no default audio device'), undefined)
+  t.deepEqual(
+    ffplayProgress(
+      '   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0   '
+    ),
+    { playingSeconds: 1.23 }
+  )
+  t.deepEqual(
+    ffplayProgress(
+      '    nan M-A:    nan fd=   0 aq=    0KB vq=    0KB sq=    0B f=0/0'
+    ),
+    { queuedBytes: 0 }
+  )
+  t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
+  // Both players are asked to report progress, or there'd be none to read.
+  const [sox, ffplay] = streamPlayers('darwin')
+  t.true(sox?.args(44_100, 2).includes('-S'))
+  t.false(sox?.args(44_100, 2).includes('-q'))
+  t.true(ffplay?.args(44_100, 2).includes('-stats'))
+})
