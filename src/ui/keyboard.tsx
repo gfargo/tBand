@@ -2,7 +2,7 @@ import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
-import { keyLabels, PLAY_ROWS } from '../band/layout.js'
+import { chordNames, keyLabels, PLAY_ROWS } from '../band/layout.js'
 import { PADS } from '../drums/pads.js'
 import { keyName } from '../music/theory.js'
 import { bar, TRACK_COLOR } from './theme.js'
@@ -61,6 +61,7 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
   }
   const labels = keyLabels(kind, musical)
   const cell = Math.max(6, Math.min(12, Math.floor((width - 2) / 7)))
+  const names = kind === 'chords' ? chordNames(band.song.key) : undefined
   const rows = [2, 1, 0]
   const octave =
     kind === 'drums'
@@ -95,12 +96,26 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
       </Text>
       {rows.map((row) => {
         const letters = [...PLAY_ROWS[row]!]
+        const rowNames = names?.[row] ?? []
+        // Chord names, where every one in the row fits: beside the letter on
+        // tall keys, after the numeral on short ones.
+        const named =
+          rowNames.length > 0 &&
+          rowNames.every((name, column) =>
+            tall
+              ? name.length <= cell - 4
+              : `${labels[row]?.[column] ?? ''} ${name}`.length <= cell - 3
+          )
         const keys = letters.map((letter, column) => {
+          const numeral = labels[row]?.[column] ?? ''
+          const name = named ? (rowNames[column] ?? '') : ''
           const label =
             kind === 'drums'
               ? padLabel(letter, cell - (tall ? 2 : 3))
-              : (labels[row]?.[column] ?? '')
-          return { letter, label, lit: held.has(letter) }
+              : name === '' || tall
+                ? numeral
+                : `${numeral} ${name}`
+          return { letter, label, name, lit: held.has(letter) }
         })
         const indent = row === 2 ? 0 : row === 1 ? 1 : 2
         if (tall) {
@@ -113,7 +128,7 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
             >
               {[0, 1].map((line) => (
                 <Box key={line}>
-                  {keys.map(({ letter, label, lit }) => {
+                  {keys.map(({ letter, label, name, lit }) => {
                     const empty = label === ''
                     const text =
                       line === 0
@@ -125,17 +140,28 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
                       : empty
                         ? undefined
                         : 'white'
+                    const style = {
+                      backgroundColor: background,
+                      color: foreground,
+                      inverse: lit && noColor,
+                    }
+                    // The chord's name sits beside the letter, undimmed.
+                    const after =
+                      line === 0 && name !== '' ? ` ${name}` : undefined
                     return (
                       <Text key={letter}>
                         <Text
-                          backgroundColor={background}
-                          color={foreground}
-                          inverse={lit && noColor}
+                          {...style}
                           bold={lit || line === 1}
                           dimColor={empty || (line === 0 && !lit)}
                         >
-                          {fit(text, cell - 1)}
+                          {after === undefined ? fit(text, cell - 1) : text}
                         </Text>
+                        {after === undefined ? null : (
+                          <Text {...style} bold={lit}>
+                            {after.padEnd(cell - 1 - text.length)}
+                          </Text>
+                        )}
                         <Text> </Text>
                       </Text>
                     )

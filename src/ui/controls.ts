@@ -4,7 +4,7 @@ import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
 import { PADS, type PadId } from '../drums/pads.js'
-import { parametersFor } from './parameters.js'
+import { parameterName, parametersFor, sectionStep } from './parameters.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type View = 'play' | 'sound' | 'song' | 'convert'
@@ -84,6 +84,7 @@ export class Controls {
   private readonly convert: ControlsOptions['convert']
   private readonly onQuit: ControlsOptions['onQuit']
   private readonly onSuspend: ControlsOptions['onSuspend']
+  private confirmText: string | undefined
 
   constructor({
     band,
@@ -149,6 +150,16 @@ export class Controls {
       for (const char of input) {
         const shift = char !== char.toLowerCase()
         this.handle(normalizeKey(char, { ...key, shift }))
+      }
+
+      return
+    }
+
+    // Page Up and Page Down move between sections on the Sound screen.
+    if (key.pageUp || key.pageDown) {
+      if (key.eventType !== 'release' && !key.ctrl && !key.meta) {
+        this.clearConfirm()
+        this.section(key.pageUp ? -1 : 1)
       }
 
       return
@@ -223,12 +234,24 @@ export class Controls {
     })
   }
 
+  /**
+  Any key but the second press drops a clear, and its question with it.
+  */
+  private clearConfirm(): void {
+    if (this.state.confirm === undefined) {
+      return
+    }
+
+    this.set({ confirm: undefined })
+    if (this.band.message === this.confirmText) {
+      this.band.say(undefined)
+    }
+  }
+
   private command(press: KeyPress): void {
     const { band } = this
     const { confirm } = this.state
-    if (confirm !== undefined) {
-      this.set({ confirm: undefined })
-    }
+    this.clearConfirm()
 
     if (press.ctrl) {
       if (press.char === 'c') {
@@ -371,7 +394,21 @@ export class Controls {
 
       case '[':
       case ']': {
-        band.shiftOctave(press.char === '[' ? -1 : 1)
+        // On the Sound screen { } (Shift) jump between sections.
+        if (press.shift && this.state.view === 'sound') {
+          this.section(press.char === '[' ? -1 : 1)
+        } else {
+          band.shiftOctave(press.char === '[' ? -1 : 1)
+        }
+
+        break
+      }
+
+      case 'l': {
+        if (this.state.view === 'sound') {
+          this.resetParameter()
+        }
+
         break
       }
 
@@ -419,11 +456,12 @@ export class Controls {
           }
         } else {
           this.set({ confirm: which })
-          band.say(
+          this.confirmText =
             which === 'all'
               ? 'Press | again to clear every track and the loop length'
               : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
-          )
+          // It stays while the clear waits for its second press.
+          band.say(this.confirmText, { stay: true })
         }
 
         break
@@ -475,6 +513,57 @@ export class Controls {
     // Play screen: ↑ ↓ is the space macro.
     const state = this.band.trackState
     this.band.setMacro('space', state.space - direction * (big ? 0.2 : 0.05))
+  }
+
+  /**
+  The Sound screen's `{` `}`: to the next section, or back to the start of
+  this one and then the one before.
+  */
+  private section(direction: 1 | -1): void {
+    if (this.state.view !== 'sound') {
+      return
+    }
+
+    const parameters = parametersFor(this.band.trackState.sound, this.state.pad)
+    this.set({
+      soundParameter: sectionStep(
+        parameters,
+        this.state.soundParameter,
+        direction
+      ),
+    })
+  }
+
+  /**
+  The Sound screen's `l`: put the selected setting back to the value the
+  sound was saved with.
+  */
+  private resetParameter(): void {
+    const { band } = this
+    const { sound } = band.trackState
+    const parameter = parametersFor(sound, this.state.pad)[
+      this.state.soundParameter
+    ]
+    if (!parameter) {
+      return
+    }
+
+    const name = parameterName(parameter)
+    const saved = band.savedSound()
+    if (!saved) {
+      band.say(`${sound.name} isn't a saved sound, so ${name} has no default`)
+      return
+    }
+
+    const before = parameter.format(sound)
+    parameter.copy(sound, saved)
+    band.soundEdited()
+    const after = parameter.format(sound)
+    band.say(
+      before === after
+        ? `${name} is already ${after}, as ${sound.name} has it`
+        : `${name} back to ${after} (was ${before})`
+    )
   }
 
   private horizontal(direction: 1 | -1, big: boolean): void {

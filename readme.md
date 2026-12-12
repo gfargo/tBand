@@ -41,33 +41,35 @@ Pick a track with `1`–`4` or `Tab`. The keys sit in three rows of seven, and e
 Z X C V B N M        bottom      /  triads
 ```
 
+On the chords track each key shows its Roman numeral and, where the window has room, the chord's name, such as `i7` and `Cm7`.
+
 On the drums track the same keys are twelve pads: kick, snare, hat and open hat on the bottom row, clap and three toms in the middle, and rim, cowbell, ride and crash on top. Hold `Shift` for an accent.
 
 | Lead                                                            | Chords                                                                       |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | ![Playing the lead track in C minor](media/tband-play-lead.png) | ![The chords track, one chord per scale degree](media/tband-play-chords.png) |
 
-| Keys                        | What they do                                     |
-| --------------------------- | ------------------------------------------------ |
-| `1`–`4` / `Tab`             | Pick a track (`Shift+Tab` goes back)             |
-| `,` `.`                     | Previous / next sound                            |
-| `[` `]`                     | Octave down / up                                 |
-| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)  |
-| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)   |
-| `6` / `7`                   | Mute / solo the track                            |
-| `Enter`                     | Record, close the loop, then overdub             |
-| `Space`                     | Play / stop                                      |
-| `Backspace`                 | Take back the last note recorded on this track   |
-| `Delete`, `Shift+Backspace` | Take back the last layer                         |
-| `\` / `\|`                  | Clear the track / clear everything (press twice) |
-| `-` `=`                     | Tempo down / up (`Shift`: ±5)                    |
-| `0`                         | Tap the tempo                                    |
-| `5` `8` `9`                 | Metronome click, quantize, scale                 |
-| `o` `k` `i`                 | The Sound, Song and Convert screens              |
-| `?`                         | Show every key                                   |
-| `Esc`                       | Back, or silence everything                      |
-| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)       |
-| `Ctrl+C`                    | Quit (your song is already saved)                |
+| Keys                        | What they do                                      |
+| --------------------------- | ------------------------------------------------- |
+| `1`–`4` / `Tab`             | Pick a track (`Shift+Tab` goes back)              |
+| `,` `.`                     | Previous / next sound                             |
+| `[` `]`                     | Octave down / up                                  |
+| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)   |
+| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)    |
+| `6` / `7`                   | Mute / solo the track                             |
+| `Enter`                     | Record, close the loop, stop or start overdubbing |
+| `Space`                     | Play / stop                                       |
+| `Backspace`                 | Take back the last note recorded on this track    |
+| `Delete`, `Shift+Backspace` | Take back the last layer                          |
+| `\` / `\|`                  | Clear the track / clear everything (press twice)  |
+| `-` `=`                     | Tempo down / up (`Shift`: ±5)                     |
+| `0`                         | Tap the tempo                                     |
+| `5` `8` `9`                 | Metronome click, quantize, scale                  |
+| `o` `k` `i`                 | The Sound, Song and Convert screens               |
+| `?`                         | Show every key                                    |
+| `Esc`                       | Back, or silence everything                       |
+| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)        |
+| `Ctrl+C`                    | Quit (your song is already saved)                 |
 
 Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR` to draw without colors; the playhead, lit keys and the chosen item then show in reverse video instead.
 
@@ -84,10 +86,11 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 
 ## Looping
 
-1. Press `Enter` to arm the looper. It waits for you.
+1. Press `Enter` to arm the looper. It waits for you, and `Enter` again cancels.
 2. Play. The loop starts on your first note, or on the beat if that note was within a sixteenth of it.
-3. Press `Enter` again to close the loop. Its length rounds to whole bars, and it plays straight away.
-4. Pick another track and press `Enter` to record on top. Each pass is a layer. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer.
+3. Press `Enter` again to close the loop. Its length rounds to whole bars, it plays straight away, and tBand keeps recording on top. Each pass is a layer.
+4. Pick another track with `1`–`4` or `Tab` and play: recording follows the track you pick. Press `Enter` to stop recording while the loop plays on, and `Enter` again to record more. The footer always says what `Enter` does next.
+5. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer. `Space` stops the loop, and starts it again without recording.
 
 Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to Off for your own timing. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
@@ -95,7 +98,7 @@ Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to
 
 ## Shaping the sound
 
-Press `o` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps.
+Press `o` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps. `{` `}` (or `PgUp` `PgDn`) jump to the previous or next section, such as Filter or Amp env, and `l` puts the selected setting back to how the sound was saved.
 
 - **Bass, chords and lead** each have two oscillators (with FM, detune, pulse width, noise and unison), a filter with its own envelope, an amp envelope, glide and two LFOs. Six modulation slots route the LFOs, the mod envelope, velocity, key position or the tone and space controls to pitch, filter, FM, drive, pan, the effects and more.
 - **Every track** has an effects chain: drive, a filter, chorus, a tempo-synced delay and reverb.

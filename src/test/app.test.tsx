@@ -3,7 +3,8 @@ import test from 'ava'
 import { render, type Key } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
-import App from '../ui/app.js'
+import App, { playFooter, recordHint, soundFooter } from '../ui/app.js'
+import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { PADS } from '../drums/pads.js'
@@ -158,4 +159,96 @@ test.serial('Backspace takes back a note and Delete a layer', (t) => {
   controls.handleInput('', { delete: true } as Key)
   controls.handleInput('\u{7F}', { backspace: true, meta: true } as Key)
   t.deepEqual(taken, ['note', 'layer', 'layer'])
+})
+
+test('the footer says what Enter does next', (t) => {
+  const looper: Pick<Looper, 'state' | 'hasLoop'> = {
+    state: 'stopped',
+    hasLoop: false,
+  }
+  t.is(recordHint(looper), 'Enter rec')
+  t.is(recordHint({ ...looper, state: 'armed' }), 'Enter cancel')
+  t.is(recordHint({ ...looper, state: 'first' }), 'Enter close loop')
+  t.is(recordHint({ state: 'overdub', hasLoop: true }), 'Enter stop rec')
+  t.is(recordHint({ state: 'playing', hasLoop: true }), 'Enter overdub')
+  t.is(recordHint({ state: 'stopped', hasLoop: true }), 'Enter overdub')
+})
+
+for (const [columns, rows] of [
+  [100, 30],
+  [80, 24],
+  [56, 18],
+] as const) {
+  test.serial(
+    `at ${columns} by ${rows} the footer shows Enter's next step in full`,
+    async (t) => {
+      const armed = await show(columns, rows, ['\r'])
+      t.is(armed.band.looper.state, 'armed')
+      const footer = lines(armed.text.trimEnd()).at(-1)!
+      t.true(footer.includes('Enter cancel'), `footer: ${footer}`)
+      t.true(footer.trimEnd().endsWith('? help'), `footer: ${footer}`)
+    }
+  )
+}
+
+test('the play footer keeps its shape and fits at every width', (t) => {
+  for (const room of [54, 58, 78, 82, 98]) {
+    const shapes = new Set<string>()
+    for (const state of [
+      'stopped',
+      'armed',
+      'first',
+      'playing',
+      'overdub',
+    ] as const) {
+      const text = playFooter({ state, hasLoop: state !== 'first' }, room)
+      t.true(text.length <= room, `${text} fits in ${room}`)
+      t.true(text.endsWith('? help'))
+      shapes.add(text.replace(/^Enter [ a-z]+? {2}(?=Space)/v, ''))
+    }
+
+    t.is(shapes.size, 1, `one shape at ${room}`)
+  }
+})
+
+test.serial('chord keys show the chord name where it fits', async (t) => {
+  const wide = await show(100, 30, ['3'])
+  t.is(wide.band.track, 2)
+  t.regex(wide.text, / A Cm7 +S Dm7b5 /v)
+  t.regex(wide.text, / i7 +ii°7 /v)
+  t.regex(wide.text, / Q Csus4 /v)
+  const short = await show(100, 20, ['3'])
+  t.regex(short.text, /Z i Cm +X ii° Ddim/v)
+  t.notRegex(short.text, /Cm7/v)
+  const narrow = await show(56, 18, ['3'])
+  t.regex(narrow.text, /Z i +X ii°/v)
+  t.notRegex(narrow.text, /Cm/v)
+})
+
+test.serial('a clear question stays until the next key', async (t) => {
+  const band = new Band(RATE, undefined, { messageTime: 20 })
+  const controls = new Controls({ band })
+  controls.handleInput('\\', {} as Key)
+  t.regex(band.message ?? '', /again to clear the drums track/v)
+  await wait(60)
+  t.regex(band.message ?? '', /again to clear the drums track/v)
+  t.is(controls.getState().confirm, 'track')
+  // Another key drops the clear, and its question with it.
+  controls.handleInput('', { rightArrow: true } as Key)
+  t.is(controls.getState().confirm, undefined)
+  t.is(band.message, undefined)
+  controls.dispose()
+})
+
+test('the Sound footer always shows sections and reset, and fits', (t) => {
+  for (const drums of [false, true]) {
+    for (const room of [54, 58, 78, 98]) {
+      const text = soundFooter(drums, room)
+      t.true(text.length <= room, `${text} fits in ${room}`)
+      t.true(text.includes('{ } section  l reset'))
+      t.true(text.endsWith('Esc back'))
+    }
+  }
+
+  t.true(soundFooter(true, 98).includes('p hear pad'))
 })

@@ -126,3 +126,12 @@ export const keyLabels = (kind: TrackKind, musical: Musical): string[][] => {
     )
   )
 }
+
+/**
+The chord each key plays on the chords track, by name ("Cm7"), row by row,
+bottom row first, to show beside the Roman numerals.
+*/
+export const chordNames = (key: Key): string[][] =>
+  PLAY_ROWS.map((letters, row) =>
+    [...letters].map((_, column) => chordOn(key, column, CHORD_ROWS[row]!).name)
+  )
