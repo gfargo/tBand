@@ -36,3 +36,35 @@ test('export names a song that was never saved', (t) => {
   t.is(result.status, 1)
   t.regex(result.stderr, /^There's no saved song called never-saved/v)
 })
+
+const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin.js')
+
+const runBin = (...flags: string[]) =>
+  spawnSync(process.execPath, [bin, ...flags], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: '/nonexistent-tband-test' },
+  })
+
+for (const flags of [[], ['--song', 'x'], ['--song', 'export'], ['-t=120']]) {
+  test(`tband ${flags.join(' ')} without a terminal says it needs one`, (t) => {
+    const result = runBin(...flags)
+    t.is(result.status, 1)
+    t.is(result.stderr, 'tband needs an interactive terminal\n')
+  })
+}
+
+test('help, version and kits work without a terminal', (t) => {
+  t.regex(runBin('--help').stdout, /Usage/v)
+  t.is(runBin('--version').status, 0)
+  const kits = runBin('kits')
+  t.is(kits.status, 0)
+  t.regex(kits.stdout, /drums:/v)
+})
+
+test('export and convert run without a terminal', (t) => {
+  t.regex(
+    runBin('export', 'out.wav', '--song', 'never-saved').stderr,
+    /^There's no saved song/v
+  )
+  t.regex(runBin('convert').stderr, /^Name a WAV file/v)
+})

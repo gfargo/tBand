@@ -153,6 +153,8 @@ tband kits                      List the sounds for every track
 --passes       With export: how many times to play the loop
 ```
 
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.
+
 Songs, your own sounds and mic recordings are kept in your config folder: `~/.config/tband`, or under `XDG_CONFIG_HOME` if you set it.
 
 ## Key releases and your terminal
