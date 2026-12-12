@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/gfargo/tBand/compare/v0.3.1...v0.4.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* take back recorded notes one at a time ([e5357c2](https://github.com/gfargo/tBand/commit/e5357c26d87a8ade00e12bf47460543c0610c77d))
+* take back recorded notes one at a time with Backspace ([49b1cc8](https://github.com/gfargo/tBand/commit/49b1cc8b166696fc004de801e7b0516ef235ac61))
+
 ## [0.3.1](https://github.com/gfargo/tBand/compare/v0.3.0...v0.3.1) (2026-12-12)
 
 
