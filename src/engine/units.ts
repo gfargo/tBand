@@ -507,8 +507,8 @@ export class Reverb {
 }
 
 /**
-A gentle bus compressor followed by a soft limiter, so four tracks playing
-at once stay loud without clipping.
+A gentle bus compressor, so four tracks playing at once sit together. The
+engine's look-ahead limiter comes after it and keeps peaks under full scale.
 */
 export class MasterBus {
   private envelope = 0
@@ -540,19 +540,7 @@ export class MasterBus {
     }
 
     this.reduction = gain
-    input[0] = softLimit(input[0] * gain)
-    input[1] = softLimit(input[1] * gain)
+    input[0] *= gain
+    input[1] *= gain
   }
-}
-
-const KNEE = 0.8
-
-export const softLimit = (value: number): number => {
-  const magnitude = Math.abs(value)
-  if (magnitude <= KNEE) {
-    return value
-  }
-
-  const over = (magnitude - KNEE) / (1 - KNEE)
-  return Math.sign(value) * (KNEE + (1 - KNEE) * Math.tanh(over))
 }

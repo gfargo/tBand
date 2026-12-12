@@ -390,13 +390,17 @@ export class SampleVoice {
     )
   }
 
-  choke(sampleRate: number): void {
+  get isFading(): boolean {
+    return this.fading
+  }
+
+  choke(sampleRate: number, seconds = 0.004): void {
     if (this.fading) {
       return
     }
 
     this.fading = true
-    this.fadeOut = Math.round(sampleRate * 0.004)
+    this.fadeOut = Math.max(1, Math.round(sampleRate * seconds))
     this.fadeLength = this.fadeOut
   }
 

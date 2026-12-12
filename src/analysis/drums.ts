@@ -151,7 +151,9 @@ const decayTime = (
 
 /**
 Sort a hit by its sound: lots of low end is a kick, mostly hiss is a hat
-(open if it rings), anything in between a snare.
+(open if it rings), anything in between a snare. A hat played over a kick
+that is still ringing shares the window with that low end, so the hiss is
+measured against what is above the kick's range.
 */
 export const classifyHit = (
   centroid: number,
@@ -163,7 +165,8 @@ export const classifyHit = (
     return 'kick'
   }
 
-  if (high > 0.72 && centroid > 5500) {
+  const bright = high / Math.max(1 - low, 1e-9)
+  if (bright > 0.72 && centroid > 5500) {
     return decay > 0.2 ? 'openHat' : 'closedHat'
   }
 

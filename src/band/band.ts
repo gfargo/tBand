@@ -95,6 +95,15 @@ export class Band {
     return this.output?.heardFrame() ?? this.engine.frame
   }
 
+  /**
+  The engine frame a key played now starts on: a fixed time after the press,
+  so fast playing keeps its rhythm. The next frame to render would land it
+  anywhere in a 5 ms window.
+  */
+  private liveFrame(): number {
+    return this.output?.playFrame() ?? this.engine.frame
+  }
+
   changed(): void {
     this.onChange?.()
     for (const watcher of this.watchers) {
@@ -172,9 +181,15 @@ export class Band {
 
     const { track } = this
     const heard = this.heard()
+    const start = this.liveFrame()
     let recording: HeldRecording | undefined
     if (played.kind === 'pad') {
-      this.engine.now({ type: 'hit', track, pad: played.pad, velocity })
+      this.engine.schedule(start, {
+        type: 'hit',
+        track,
+        pad: played.pad,
+        velocity,
+      })
       recording = this.looper.noteStart(
         track,
         undefined,
@@ -196,7 +211,7 @@ export class Band {
       const strum = Math.round((state.sound.strum ?? 0) * this.sampleRate)
       const onFrames: number[] = []
       for (const [index, note] of played.notes.entries()) {
-        const frame = this.engine.frame + index * strum
+        const frame = start + index * strum
         onFrames.push(frame)
         this.engine.schedule(frame, {
           type: 'noteOn',
@@ -232,8 +247,9 @@ export class Band {
     if (held.played.kind === 'notes') {
       // A note still waiting for its strum is let go right after it starts,
       // not before, or it would ring until something stops every note.
+      const end = this.liveFrame()
       for (const [index, note] of held.played.notes.entries()) {
-        this.engine.schedule(held.onFrames[index] ?? this.engine.frame, {
+        this.engine.schedule(Math.max(held.onFrames[index] ?? end, end), {
           type: 'noteOff',
           track: held.track,
           note,

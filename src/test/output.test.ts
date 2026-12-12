@@ -115,7 +115,14 @@ const streamOutput = (startFrame = 0) => {
     return undefined
   }
 
-  return { output, renderer, frames, advance, firstNote }
+  /**
+  Let time pass between two pumps, as a key press does.
+  */
+  const pass = (seconds: number) => {
+    time += seconds
+  }
+
+  return { output, renderer, frames, advance, pass, firstNote }
 }
 
 test('a player that starts reading late does not leave every note late', (t) => {
@@ -449,4 +456,25 @@ test('a known player that is not installed names the ones that are', async (t) =
   t.is(output.kind, 'silent')
   t.deepEqual(problems, ["pacat isn't installed. Installed here: ffplay"])
   output.close()
+})
+
+test('a key played at any moment between renders sounds one lead later', (t) => {
+  const { output, renderer, advance, pass } = streamOutput()
+  advance(0.5)
+  let now = 0.5
+  const offsets: number[] = []
+  for (const wait of [0, 0.0007, 0.0021, 0.0034, 0.0049]) {
+    // A pump, then a key pressed some time before the next one.
+    advance(0.005)
+    pass(wait)
+    now += 0.005 + wait
+    const frame = output.playFrame()
+    t.true(frame >= renderer.frame, 'never in audio already sent')
+    offsets.push(frame - now * RATE)
+  }
+
+  t.true(
+    offsets.every((offset) => Math.abs(offset - LEAD * RATE) <= 1),
+    offsets.join(' ')
+  )
 })

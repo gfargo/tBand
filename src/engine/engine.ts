@@ -1,3 +1,4 @@
+import { Limiter } from '@gfargo/tsoundkit/dsp'
 import { metronomeSounds } from '../drums/sounds.js'
 import type { PadId } from '../drums/pads.js'
 import type { Sound } from './patch.js'
@@ -38,6 +39,11 @@ export class Engine {
   private order = 0
   private readonly reverb: Reverb
   private readonly master: MasterBus
+  private readonly limiter: Limiter
+  /**
+  The limiter's deepest gain over the last render, 1 = none.
+  */
+  private limiting = 1
   private readonly clicks = metronomeSounds()
   private clickVoices: SampleVoice[] = []
   private out: [Float32Array, Float32Array]
@@ -55,15 +61,24 @@ export class Engine {
     )
     this.reverb = new Reverb(sampleRate)
     this.master = new MasterBus(sampleRate)
+    this.limiter = new Limiter({ sampleRate })
     this.out = [new Float32Array(2048), new Float32Array(2048)]
     this.send = [new Float32Array(2048), new Float32Array(2048)]
   }
 
   /**
-  How hard the master bus is working, 1 = not at all.
+  How hard the master bus and limiter are working, 1 = not at all.
   */
   get gainReduction(): number {
-    return this.master.reduction
+    return this.master.reduction * this.limiting
+  }
+
+  /**
+  How many frames the limiter holds audio back to see peaks coming: a frame
+  `render` mixes comes out this much later.
+  */
+  get latency(): number {
+    return this.limiter.latency
   }
 
   schedule(frame: number, event: EngineEvent): void {
@@ -202,6 +217,8 @@ export class Engine {
       output[index * 2 + 1] = buffer[1]
     }
 
+    this.limiter.process(output)
+    this.limiting = this.limiter.takeReduction()
     this.frame = to
     return output
   }
