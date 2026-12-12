@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/gfargo/tBand/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* jump between sections and reset a setting on the Sound screen ([7ef2595](https://github.com/gfargo/tBand/commit/7ef25956a77f539a8865098e18ef945705e2645b))
+* let ordinary messages clear after four seconds ([f2f144c](https://github.com/gfargo/tBand/commit/f2f144cdb665fd39972682e1978a0a9f20a8fedd))
+* show chord names next to the Roman numerals ([dcb2724](https://github.com/gfargo/tBand/commit/dcb272411b4a6bff930f30694277770e18c43e7c))
+
+
+### 🐞 Bug Fixes
+
+* **deps:** use tSoundKit 0.3.2, and judge a hat over a kick by its upper band ([98b02a5](https://github.com/gfargo/tBand/commit/98b02a5373101ab2e95dcec11208239a16c486b5))
+* **deps:** use tSoundKit 0.3.2, and judge a hat over a kick by its upper band ([c092c1d](https://github.com/gfargo/tBand/commit/c092c1dc61e87e181e61eb8ce5a8748067b3b794))
+* show what Enter does next in the play footer ([ad27aba](https://github.com/gfargo/tBand/commit/ad27aba8c5c6efd9dcc6a99a5e32d495c620bd28))
+* UI polish from the design review ([3f56b23](https://github.com/gfargo/tBand/commit/3f56b23531e20d7b5d67d2f1bfeeaa06277435c9))
+
 ## [0.4.0](https://github.com/gfargo/tBand/compare/v0.3.1...v0.4.0) (2026-12-12)
 
 
