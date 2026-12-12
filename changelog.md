@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.3.0](https://github.com/gfargo/tBand/compare/v0.2.0...v0.3.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* add --mic-latency for the microphone and keep --latency for the output ([d39a2e0](https://github.com/gfargo/tBand/commit/d39a2e048d9496fbfb48ba502e396f300b611efb))
+* save the song a second after each change once something is recorded ([0d36314](https://github.com/gfargo/tBand/commit/0d36314bfd132902bfdc7302d117d1c950546bd0))
+* save the song as you go ([507d67a](https://github.com/gfargo/tBand/commit/507d67a86af812cd36bfec86455ca4fc08da58f5))
+
+
+### 🐞 Bug Fixes
+
+* clean peaks, steady live timing and click-free drum stealing ([7866631](https://github.com/gfargo/tBand/commit/78666317d5f8033040b094def0a08d68439936fd))
+* eleven bugs in strums, the looper, saving and flags ([f12fa38](https://github.com/gfargo/tBand/commit/f12fa38e806f53a32eacba1e0992574a49b11383))
+* fade out instead of cutting the player off on quit ([44f9e7a](https://github.com/gfargo/tBand/commit/44f9e7aa98a21c255866ffdc2ca31d1b84b80cd2))
+* give a new sound player time to open its device before calling it stuck ([8c0f345](https://github.com/gfargo/tBand/commit/8c0f3458342c509fc297959629de9b3e9567c0bf))
+* give each new jam its own file instead of writing over one from the same minute ([2cdea98](https://github.com/gfargo/tBand/commit/2cdea984f5ba7cf9b1e923ab03f2ea68289231cc))
+* give the terminal back instead of hanging when Ctrl+Z can't suspend ([9e9783c](https://github.com/gfargo/tBand/commit/9e9783c1bbdafa53fd18e39b11e5f3f3cf327fdf))
+* keep playing during Bounce WAV and polish flags, help and convert ([0649507](https://github.com/gfargo/tBand/commit/06495076dc51a89aeadfc1201693c205a8edd0d4))
+* keep the band playing while Bounce WAV renders the loop ([664dbdd](https://github.com/gfargo/tBand/commit/664dbddfb1b8195b9360965d7ca2796523f52fb0))
+* keep the first take as the loop when Space stops it ([92d6134](https://github.com/gfargo/tBand/commit/92d61343cb8920fa190ed5cc65aeed76a58cb521))
+* keep the loop and playhead moving when the sound player quits ([3d4905c](https://github.com/gfargo/tBand/commit/3d4905cd758697e72dc371714fa6ebc849ab54d8))
+* keep the stream only a little ahead of SoX and ffplay ([8ee64da](https://github.com/gfargo/tBand/commit/8ee64da1d743629dcab69c8aa6eb4670d47f2a55))
+* keep the stream only a little ahead of SoX and ffplay ([e113c53](https://github.com/gfargo/tBand/commit/e113c536ed3f3563b6a367551ecf69bf94d7e212))
+* leave muted tracks out of MIDI export, refuse a bad --view, and remove dead code ([dbb25fd](https://github.com/gfargo/tBand/commit/dbb25fd7420dceb5fa1eea15b8dead50f83a96a5))
+* let every note of a strummed chord go after a quick tap ([a39c43d](https://github.com/gfargo/tBand/commit/a39c43d7b817d6a226027c8c40ae6b83b6ecd98f))
+* let the arrow keys move a sound time that sits at 1 ms ([a4dcb83](https://github.com/gfargo/tBand/commit/a4dcb835f4cd560bb26c3eb48a8642905145a9e6))
+* let the player fallback tests wait for the players and always close them ([739a726](https://github.com/gfargo/tBand/commit/739a726db9a5aa6c6e51b8484b58896d4d917f32))
+* limit peaks, fade stolen drum hits and steady key timing ([695c99d](https://github.com/gfargo/tBand/commit/695c99db0c1de50aadac0a2cb34e9d55439447ca))
+* list the drum pads, Shift+Tab and Shift+arrows in help, and say truly where the loop starts ([270c821](https://github.com/gfargo/tBand/commit/270c821f4e0f0d4f316e1205e1c75a19bce1a258))
+* make the player fallback tests hold up on a busy machine ([a770b16](https://github.com/gfargo/tBand/commit/a770b16e624cecf7b2d451d2432f66b36a083552))
+* name tBand, not tDrums, as the PulseAudio client ([611e2cc](https://github.com/gfargo/tBand/commit/611e2cc8dff34eb8b90f03e3c922112ef0c3c7c6))
+* play a key again when its release was lost ([207f695](https://github.com/gfargo/tBand/commit/207f6952d1d947bcb3f82af9240e1a25fc6838aa))
+* refuse --tempo, --latency and --passes values that aren't numbers in range ([e25462f](https://github.com/gfargo/tBand/commit/e25462f7f26cf6b4156bc89dafbdf9382afdcebf))
+* refuse a misspelt --output and name the players that are installed ([19cd81d](https://github.com/gfargo/tBand/commit/19cd81dc978914c97671e794eafb846de37e21e7))
+* save the current song before Open song replaces it ([82e7394](https://github.com/gfargo/tBand/commit/82e73941653f47615ed0fd33d94f75756a64d1a2))
+* save the song when the terminal window is closed or tBand is killed ([ed10c9a](https://github.com/gfargo/tBand/commit/ed10c9a9019f914f7b26dd52a56665939c937719))
+* say how many notes convert left out past eight bars, with the right plurals ([7649fe8](https://github.com/gfargo/tBand/commit/7649fe8f8415350ef54d617ace7f2a51fb16d39d))
+* start a new song for an unknown --song name and save opened files back in place ([a3cb75f](https://github.com/gfargo/tBand/commit/a3cb75f81d112bc3efabe982596fc93e00b8ecac))
+* start from a small bin that runs React in production and says when there's no terminal ([057e841](https://github.com/gfargo/tBand/commit/057e841c507101352168d48d38771f12fe72fe4d))
+* stop the count-in clicks when a microphone take is cancelled ([d979fd1](https://github.com/gfargo/tBand/commit/d979fd1bf90a421e20db1b9be1653780c9f915a4))
+* stop the fallback test reading the byte count halfway through a write ([0be6c74](https://github.com/gfargo/tBand/commit/0be6c746ffbc0db2b22cbf6d911e8c9bfb15278a))
+* switch to another sound player when the current one quits or stops reading ([e10ea35](https://github.com/gfargo/tBand/commit/e10ea359e8b2db1ff956a361fd295881a76ff348))
+* switch to another sound player when the current one quits or stops reading ([89e5cc8](https://github.com/gfargo/tBand/commit/89e5cc8bf50bc2f96a57829bb4202f8a4b1ba70e))
+* tell a hat played over a ringing kick from a snare ([c989030](https://github.com/gfargo/tBand/commit/c989030eaac285b81476f74637bb2a05a49686e9))
+
+
+### 📦 Code Refactoring
+
+* use @gfargo/tsoundkit for sound players, WAV, DSP, key tracking and terminal handling ([93cb867](https://github.com/gfargo/tBand/commit/93cb8679db147ec03957f5c9fcd2a7f5b60a8df1))
+* use the shared @gfargo/tsoundkit package ([22c6e30](https://github.com/gfargo/tBand/commit/22c6e306c1bad52a1a621b5adb29d944d56a2d1f))
+
 ## [0.2.0](https://github.com/gfargo/tBand/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 
