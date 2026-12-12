@@ -3,7 +3,15 @@ import test from 'ava'
 import { render, type Key } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
-import App, { playFooter, recordHint, soundFooter } from '../ui/app.js'
+import App, {
+  MIN_COLUMNS,
+  MIN_ROWS,
+  playFooter,
+  recordHint,
+  soundFooter,
+  type AppProps,
+} from '../ui/app.js'
+import { syncStatus } from '../band/sync.js'
 import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
@@ -54,11 +62,16 @@ const wait = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
-const show = async (columns: number, rows: number, keys: string[] = []) => {
+const show = async (
+  columns: number,
+  rows: number,
+  keys: string[] = [],
+  sync?: AppProps['sync']
+) => {
   const screen = new Screen(columns, rows)
   const input = new Keys()
   const band = new Band(RATE)
-  const app = render(<App band={band} />, {
+  const app = render(<App band={band} sync={sync} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
     stdin: input as unknown as NodeJS.ReadStream,
     stderr: screen as unknown as NodeJS.WriteStream,
@@ -88,6 +101,45 @@ test.serial('the main screen fits 80 by 24', async (t) => {
   for (const label of ['Drums', 'Bass', 'Chords', 'Lead', '? help']) {
     t.true(text.includes(label), `shows ${label}`)
   }
+})
+
+test.serial(
+  'with --sync the header says who leads, at every width',
+  async (t) => {
+    const following = {
+      status: (room: number) =>
+        syncStatus({ role: 'follower', apps: ['tdrums', 'tband'] }).find(
+          (text) => text.length <= room
+        ) ?? 'sync: follow',
+    }
+    const wide = await show(100, 30, [], following)
+    t.regex(
+      lines(wide.text)[0]!,
+      /96 BPM {2}sync: following tdrums {2}C minor/v
+    )
+    for (const [columns, rows] of [
+      [80, 24],
+      [60, 20],
+      [MIN_COLUMNS, MIN_ROWS],
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      const { text } = await show(columns, rows, [], following)
+      const header = lines(text)[0]!
+      t.regex(header, /sync: follow/v, `at ${columns}`)
+      t.true([...header].length <= columns)
+    }
+
+    const plain = await show(100, 30)
+    t.notRegex(plain.text, /sync/v)
+  }
+)
+
+test.serial('help mentions playing in time only with --sync', async (t) => {
+  const status = () => 'sync: leading'
+  const synced = await show(100, 30, ['?'], { status })
+  t.regex(synced.text, /tempo changes reach every app/v)
+  const plain = await show(100, 30, ['?'])
+  t.notRegex(plain.text, /Synced/v)
 })
 
 test.serial('a small window asks for more room', async (t) => {

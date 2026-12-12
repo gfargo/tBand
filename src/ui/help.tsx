@@ -56,12 +56,16 @@ export const HELP_SECTIONS: ReadonlyArray<
 export type HelpProps = {
   readonly width: number
   readonly modeText: string
+  /**
+  Playing in time with other apps (`--sync`).
+  */
+  readonly synced?: boolean
 }
 
 /**
 Every key, in four groups.
 */
-export default function Help({ width, modeText }: HelpProps) {
+export default function Help({ width, modeText, synced }: HelpProps) {
   const column =
     width >= 114
       ? Math.floor(width / 3)
@@ -86,6 +90,11 @@ export default function Help({ width, modeText }: HelpProps) {
           </Box>
         ))}
       </Box>
+      {synced ? (
+        <Text dimColor wrap="truncate-end">
+          Synced: tempo changes reach every app.
+        </Text>
+      ) : undefined}
       <Text dimColor wrap="truncate-end">
         Key releases: {modeText}
       </Text>

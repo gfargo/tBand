@@ -1,0 +1,333 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'ava'
+import { retempo, type SyncChange, type SyncGrid } from '@gfargo/tsoundkit/sync'
+import type { AudioOutput } from '../audio/output.js'
+import { Autosaver } from '../band/autosave.js'
+import { Band } from '../band/band.js'
+import { appsNews, BandSync, syncStatus, type SyncPort } from '../band/sync.js'
+import type { EngineEvent } from '../engine/engine.js'
+import {
+  loadSong,
+  newSong,
+  saveSong,
+  type RecordedEvent,
+} from '../song/song.js'
+import { RATE } from './helpers.js'
+
+/**
+A clock the test moves by hand, shared by the link and the output.
+*/
+class Clock {
+  time = 10
+}
+
+class FakeLink implements SyncPort {
+  sentTempos: number[] = []
+  closed = false
+  private readonly listeners = new Set<(change: SyncChange) => void>()
+
+  constructor(
+    private readonly clock: Clock,
+    public grid: SyncGrid,
+    public role: 'leader' | 'follower' = 'follower',
+    public apps: string[] = ['tdrums', 'tband']
+  ) {}
+
+  get now(): number {
+    return this.clock.time
+  }
+
+  setTempo(tempo: number): void {
+    this.sentTempos.push(tempo)
+    if (this.role !== 'leader') {
+      return
+    }
+
+    // A leader changes the grid itself, and hears its own change back.
+    this.grid = retempo(this.grid, tempo, this.now)
+    this.emit({ grid: this.grid, reason: 'tempo', app: 'tband' })
+  }
+
+  onChange(listener: (change: SyncChange) => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  close(): void {
+    this.closed = true
+  }
+
+  /**
+  Another app changes something.
+  */
+  emit(change: SyncChange): void {
+    this.grid = change.grid
+    for (const listener of this.listeners) {
+      listener(change)
+    }
+  }
+}
+
+/**
+An output like tSoundKit's stream: frame 0 is due at `startedAt`, rendered
+`lead` ahead, and heard `renderDelay` frames and `sinkLatency` seconds after
+it's due.
+*/
+class FakeOutput implements AudioOutput {
+  readonly kind = 'stream'
+  readonly name = 'fake'
+  startedAt = 9.5
+  readonly lead = 0.04
+  readonly sinkLatency = 0.05
+  readonly renderDelay = 64
+
+  constructor(private readonly clock: Clock) {}
+
+  get latency(): number {
+    return this.lead + this.renderDelay / RATE + this.sinkLatency
+  }
+
+  heardFrame(): number {
+    return Math.max(
+      0,
+      Math.round(
+        (this.clock.time - this.startedAt - this.sinkLatency) * RATE -
+          this.renderDelay
+      )
+    )
+  }
+
+  playFrame(): number {
+    return Math.round((this.clock.time - this.startedAt + this.lead) * RATE)
+  }
+
+  /**
+  When engine frame `frame` is heard, on the clock.
+  */
+  heardAt(frame: number): number {
+    return this.startedAt + (frame + this.renderDelay) / RATE + this.sinkLatency
+  }
+
+  close(): void {}
+}
+
+type Setup = {
+  band: Band
+  link: FakeLink
+  output: FakeOutput
+  clock: Clock
+  sync: BandSync
+  /**
+  Every event the engine was asked to play, with when it's heard.
+  */
+  played: Array<{ heard: number; event: EngineEvent }>
+  /**
+  Move the clock on, rendering as the stream would.
+  */
+  run: (seconds: number) => void
+}
+
+const setUp = (
+  grid: Partial<SyncGrid> = {},
+  role: 'leader' | 'follower' = 'follower',
+  tempo = 96
+): Setup => {
+  const clock = new Clock()
+  const link = new FakeLink(
+    clock,
+    { tempo: 120, beatsPerBar: 4, anchor: 3.3, ...grid },
+    role,
+    role === 'leader' ? ['tband'] : ['tdrums', 'tband']
+  )
+  const band = new Band(RATE, { ...newSong(), tempo })
+  const output = new FakeOutput(clock)
+  band.output = output
+  const played: Setup['played'] = []
+  const schedule = band.engine.schedule.bind(band.engine)
+  band.engine.schedule = (frame, event) => {
+    played.push({ heard: output.heardAt(frame), event })
+    schedule(frame, event)
+  }
+
+  const render = () => {
+    const wanted = Math.floor(
+      (clock.time - output.startedAt + output.lead) * RATE
+    )
+    if (wanted > band.engine.frame) {
+      band.engine.render(wanted - band.engine.frame)
+    }
+  }
+
+  render()
+  const sync = new BandSync(band, link)
+  return {
+    band,
+    link,
+    output,
+    clock,
+    sync,
+    played,
+    run(seconds) {
+      const steps = Math.round(seconds / 0.005)
+      for (let step = 0; step < steps; step++) {
+        clock.time += 0.005
+        render()
+      }
+    },
+  }
+}
+
+const kick = (tick: number): RecordedEvent => ({
+  tick,
+  length: 0,
+  velocity: 1,
+  pad: 'kick',
+  cycle: -1,
+})
+
+test('following takes the grid tempo, without sending it back', (t) => {
+  const { band, link } = setUp({ tempo: 117.3 })
+  t.is(band.song.tempo, 117.3)
+  t.is(band.engine.tempo, 117.3)
+  t.deepEqual(link.sentTempos, [])
+})
+
+test('leading keeps the song tempo', (t) => {
+  const { band, link } = setUp({ tempo: 96 }, 'leader')
+  t.is(band.song.tempo, 96)
+  t.deepEqual(link.sentTempos, [])
+})
+
+test('a local tempo change goes to the other apps', (t) => {
+  const { band, link } = setUp()
+  band.setTempo(110)
+  t.deepEqual(link.sentTempos, [110])
+  band.setTempo(band.song.tempo + 5)
+  t.deepEqual(link.sentTempos, [110, 115])
+})
+
+test('a leader hears its own change back without passing it on again', (t) => {
+  const { band, link } = setUp({ tempo: 96 }, 'leader')
+  band.setTempo(100)
+  t.deepEqual(link.sentTempos, [100])
+  t.is(band.song.tempo, 100)
+  t.is(link.grid.tempo, 100)
+})
+
+test('opening a song with its own tempo passes it on', (t) => {
+  const { band, link } = setUp()
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const file = path.join(directory, 'x.json')
+  saveSong({ ...newSong(), tempo: 88 }, file)
+  band.load(file)
+  t.deepEqual(link.sentTempos, [88])
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('a tempo from another app applies without going back', (t) => {
+  const setup = setUp()
+  const { band, link, clock } = setup
+  setup.run(2.7)
+  // TDrums speeds up a little after the beat at 12.8.
+  const grid = retempo(link.grid, 132, clock.time)
+  link.emit({ grid, reason: 'tempo', app: 'tdrums' })
+  t.is(band.song.tempo, 132)
+  t.is(band.engine.tempo, 132)
+  t.deepEqual(link.sentTempos, [])
+  t.regex(band.message ?? '', /tdrums set the tempo to 132/v)
+})
+
+test('a tempo from another app is saved like any other', async (t) => {
+  const { band, link, clock } = setUp()
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  band.file = path.join(directory, 'jam.json')
+  const autosaver = new Autosaver(band, { delay: 10 })
+  band.looper.addLayer(0, [kick(0)], 384)
+  link.emit({
+    grid: retempo(link.grid, 125, clock.time),
+    reason: 'tempo',
+    app: 'tpiano',
+  })
+  await new Promise((resolve) => {
+    setTimeout(resolve, 50)
+  })
+  t.is(loadSong(band.file).tempo, 125)
+  autosaver.stop()
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('a tempo past what tBand plays leaves its bars alone and says so', (t) => {
+  const { band, link, clock, sync } = setUp()
+  link.emit({
+    grid: retempo(link.grid, 280, clock.time),
+    reason: 'tempo',
+    app: 'tdrums',
+  })
+  t.is(band.song.tempo, 240)
+  t.false(sync.inTime)
+  t.deepEqual(link.sentTempos, [])
+  t.regex(band.message ?? '', /can't keep in time/v)
+  t.is(sync.status(40), 'sync: out of time')
+
+  link.emit({
+    grid: retempo(link.grid, 120, clock.time),
+    reason: 'tempo',
+    app: 'tdrums',
+  })
+  t.true(sync.inTime)
+  t.is(band.song.tempo, 120)
+})
+
+test('closing leaves the link and stops listening', (t) => {
+  const { band, link, sync } = setUp()
+  sync.close()
+  t.true(link.closed)
+  band.setTempo(130)
+  t.deepEqual(link.sentTempos, [])
+})
+
+test('the status says who leads, shorter when room is short', (t) => {
+  t.deepEqual(syncStatus({ role: 'leader', apps: ['tband'] }), [
+    'sync: leading',
+    'sync: lead',
+  ])
+  t.is(
+    syncStatus({ role: 'leader', apps: ['tband', 'tdrums', 'tpiano'] })[0],
+    'sync: leading (tdrums, tpiano)'
+  )
+  t.is(
+    syncStatus({ role: 'follower', apps: ['tdrums', 'tband'] })[0],
+    'sync: following tdrums'
+  )
+  // Two tBands: the other one shows.
+  t.is(
+    syncStatus({ role: 'leader', apps: ['tband', 'tband'] })[0],
+    'sync: leading (tband)'
+  )
+  const { sync } = setUp()
+  t.is(sync.status(40), 'sync: following tdrums')
+  t.is(sync.status(16), 'sync: following')
+  t.is(sync.status(12), 'sync: follow')
+  t.is(sync.status(4), 'sync: follow')
+})
+
+test('news of apps joining and leaving', (t) => {
+  t.is(appsNews(['tband'], ['tband', 'tdrums']), 'tdrums joined in time')
+  t.is(appsNews(['tband', 'tdrums'], ['tband']), 'tdrums left')
+  t.is(appsNews(['tband'], ['tband']), undefined)
+  t.is(appsNews(['tband'], ['tband', 'tband']), 'tband joined in time')
+})
+
+test('another app joining or taking over shows in a message', (t) => {
+  const { band, link } = setUp({}, 'leader')
+  link.apps = ['tband', 'tpiano']
+  link.emit({ grid: link.grid, reason: 'apps' })
+  t.is(band.message, 'tpiano joined in time')
+  link.role = 'leader'
+  link.emit({ grid: link.grid, reason: 'leader' })
+  t.regex(band.message ?? '', /leads now/v)
+})

@@ -158,10 +158,18 @@ export class Looper {
     return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
   }
 
-  setTempo(tempo: number): void {
+  /**
+  Change the tempo, keeping the position steady. A tempo set here is a whole
+  number; one from another app (`exact`) is kept as it is, so both play at
+  the same speed.
+  */
+  setTempo(tempo: number, { exact = false } = {}): void {
     const { frame } = this.engine
     const tick = this.tickAt(frame)
-    this.song.tempo = Math.min(240, Math.max(40, Math.round(tempo)))
+    this.song.tempo = Math.min(
+      240,
+      Math.max(40, exact ? Math.round(tempo * 1000) / 1000 : Math.round(tempo))
+    )
     this.engine.tempo = this.song.tempo
     // Keep the position steady across the change.
     this.anchor = frame - tick * this.framesPerTick

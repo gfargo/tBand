@@ -114,6 +114,22 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. Both leave out muted tracks, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
+## Playing with tPiano and tDrums
+
+Start tBand with `--sync` to play in time with [tPiano](https://github.com/gfargo/tPiano), [tDrums](https://github.com/gfargo/tDrums) or another tBand running with `--sync` in another terminal:
+
+```bash
+tdrums --sync    # in one terminal
+tband --sync     # in another
+```
+
+The first app to start leads, and the others follow its tempo. The header says which: `sync: leading (tdrums)` or `sync: following tdrums`.
+
+- A tempo change anywhere (`-` `=`, tapping `0`, opening a song) reaches every app, and a tempo set elsewhere is saved with your song.
+- When the leader quits, another app takes over at the same tempo, and the music carries on.
+
+tBand plays from 40 to 240 BPM. If another app goes faster or slower than that, tBand says so until the tempo is back in range. If tBand can't reach the others, it says so and plays on its own.
+
 ## Turning audio into music
 
 Press `i` for the Convert screen and pick a source: the microphone, or a WAV file from the current folder or from `--convert`.
@@ -156,6 +172,7 @@ tband kits                      List the sounds for every track
 --out          With convert: write the result to a .mid file
 --passes       With export: how many times to play the loop
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
+--sync         Play in time with tPiano, tDrums or tBand running with --sync in another terminal
 ```
 
 Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.
