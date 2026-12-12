@@ -15,6 +15,60 @@ export type StreamPlayer = {
   Rough seconds between writing audio and hearing it.
   */
   latency: number
+  /**
+  Read one line of the player's progress output, if it prints any. Players
+  that report how far they've got let tBand write only a little ahead of
+  them, so audio can't pile up in the pipe and play late.
+  */
+  progress?: (line: string) => PlayerProgress | undefined
+}
+
+/**
+How far a player has got: the seconds of audio it has read from its input,
+how much it is holding in its own queue, or the second of audio it is
+playing right now.
+*/
+export type PlayerProgress =
+  { readSeconds: number } | { queuedBytes: number } | { playingSeconds: number }
+
+/**
+SoX's `-S` progress line, for instance
+`In:0.00% 00:00:01.23 [00:00:00.00] Out:27.1k ...`: the time is how much
+input it has read.
+*/
+export const soxProgress = (line: string): PlayerProgress | undefined => {
+  const match =
+    /In:\S*\s+(?:(?<hours>\d+):)?(?<minutes>\d+):(?<seconds>\d+(?:\.\d+)?)/v.exec(
+      line
+    )
+  if (!match?.groups) {
+    return undefined
+  }
+
+  const { hours = '0', minutes = '0', seconds = '0' } = match.groups
+  return {
+    readSeconds: Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds),
+  }
+}
+
+/**
+The `-stats` line of ffplay, for instance
+`   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0`. The
+first number is the second of audio it is playing. Its queue of decoded
+audio isn't in `aq`, so that clock is the only true measure of how far
+behind it is. Until playback starts the clock reads `nan`, and `aq` (audio
+read but not yet decoded) is all there is to go on.
+*/
+export const ffplayProgress = (line: string): PlayerProgress | undefined => {
+  const { clock } = /^\s*(?<clock>-?\d+\.\d+)\s/v.exec(line)?.groups ?? {}
+  if (clock !== undefined) {
+    return { playingSeconds: Number(clock) }
+  }
+
+  const { kilobytes } = /\baq=\s*(?<kilobytes>\d+)KB/v.exec(line)?.groups ?? {}
+  return kilobytes === undefined
+    ? undefined
+    : { queuedBytes: Number(kilobytes) * 1024 }
 }
 
 /**
@@ -34,9 +88,14 @@ export const streamPlayers = (
     name: 'sox',
     command: 'play',
     args: (rate, channels) => [
+      // A small read buffer: SoX's default holds tens of milliseconds of
+      // audio before it reaches the speakers.
       '--buffer',
-      '2048',
-      '-q',
+      '512',
+      // Report progress (and only failures besides), so the clock can follow
+      // how far the player has really got.
+      '-V1',
+      '-S',
       '-t',
       'raw',
       '-r',
@@ -52,6 +111,7 @@ export const streamPlayers = (
       '-',
     ],
     latency: 0.05,
+    progress: soxProgress,
   }
   const ffplay: StreamPlayer = {
     name: 'ffplay',
@@ -61,6 +121,7 @@ export const streamPlayers = (
       '-autoexit',
       '-loglevel',
       'error',
+      '-stats',
       '-fflags',
       'nobuffer',
       '-flags',
@@ -79,6 +140,7 @@ export const streamPlayers = (
       '-',
     ],
     latency: 0.1,
+    progress: ffplayProgress,
   }
 
   if (
