@@ -128,6 +128,10 @@ export class StreamOutput implements AudioOutput {
   */
   private readonly firstFrame: number
   private blocked = false
+  /**
+  The player has quit: keep the engine running on the clock, with no sound.
+  */
+  private stopped = false
   private readonly interval: unknown
 
   constructor(options: StreamOutputOptions) {
@@ -168,6 +172,15 @@ export class StreamOutput implements AudioOutput {
   close(): void {
     this.timers.clearRepeat(this.interval)
     this.sink.close()
+  }
+
+  /**
+  The player quit. Its pipe will never drain, so stop writing to it and keep
+  the engine on the clock, or the loop, metronome and playhead would freeze.
+  */
+  playerStopped(): void {
+    this.stopped = true
+    this.blocked = false
   }
 
   /**
@@ -218,7 +231,7 @@ export class StreamOutput implements AudioOutput {
       frames = Math.round(this.lead * this.sampleRate)
     }
 
-    if (this.kind === 'silent') {
+    if (this.kind === 'silent' || this.stopped) {
       // Nothing to play, but the engine still keeps time.
       this.renderer.render(frames)
       return
@@ -468,6 +481,7 @@ const startStreamPlayer = async (
     const timer = setTimeout(() => {
       settled = true
       child.once('exit', () => {
+        output.playerStopped()
         output.onProblem?.(`${player.name} stopped, so there's no sound`)
       })
       process.once('exit', () => {
