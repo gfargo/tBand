@@ -1,24 +1,17 @@
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test, { type ExecutionContext } from 'ava'
-import type { StreamPlayer } from '@gfargo/tsoundkit/players'
-import {
-  failureReason,
-  processSink,
-  StreamOutput,
-  superviseStreamPlayers,
-  type Renderer,
-} from '../audio/output.js'
+import type { Renderer } from '@gfargo/tsoundkit/stream'
+import { openOutput } from '../audio/output.js'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-players-'))
 
 /**
 Fake players, small sh scripts: they read raw audio on stdin like the real
-ones, then quit, stop reading or fail as told. sh starts in milliseconds even
-on a busy machine, so a player meant to fail quits well inside the settle
-time and one meant to run is still running when it ends.
+ones, then quit or fail as told. sh starts in milliseconds even on a busy
+machine, so a player meant to fail quits well inside the settle time and
+one meant to run is still running when it ends.
 */
 const scripts = {
   // Reads into the file $1 (or nowhere), and quits after $2 seconds if given.
@@ -35,13 +28,6 @@ const scripts = {
     (sleep "$2"; kill $$) &
     exec cat > /dev/null
   `,
-  // The first time, never reads, so its pipe fills up; after that it fails
-  // to start (marker file $1).
-  stuck: `
-    [ -e "$1" ] && exit 1
-    : > "$1"
-    exec sleep 30
-  `,
   // Prints setup noise and a real failure, then quits.
   fails: `
     echo 'ALSA lib conf.c:5180: Unknown error 524' >&2
@@ -55,16 +41,18 @@ for (const [name, source] of Object.entries(scripts)) {
 
 const marker = (name: string) => path.join(directory, `${name}.started`)
 
-const fakePlayer = (
-  name: string,
-  script: keyof typeof scripts,
-  ...arguments_: string[]
-): StreamPlayer => ({
-  name,
-  command: 'sh',
-  args: () => [path.join(directory, `${script}.sh`), ...arguments_],
-  latency: 0.05,
-})
+/**
+A `--stream` command that runs one of the fake players with sh.
+*/
+const command = (script: keyof typeof scripts, ...arguments_: string[]) =>
+  ['sh', path.join(directory, `${script}.sh`), ...arguments_]
+    .map((word) => JSON.stringify(word))
+    .join(' ')
+
+/**
+The name tBand gives a `--stream` player: its command's.
+*/
+const name = 'sh'
 
 class Engine implements Renderer {
   frame = 0
@@ -100,148 +88,100 @@ const bytesRead = (file: string) => {
 }
 
 /**
-Start `first` streaming from a fresh engine, supervised with `candidates`.
+Open tBand's output on a fake player, collecting what it says.
 */
-const start = (
+const open = async (
   t: ExecutionContext,
-  first: StreamPlayer,
-  candidates: StreamPlayer[]
+  streamCommand: string,
+  settleMs = 150,
+  latency?: number
 ) => {
   const engine = new Engine()
-  const child = spawn(first.command, first.args(44_100, 2), {
-    stdio: ['pipe', 'ignore', 'pipe'],
-  })
-  const output = new StreamOutput({
-    name: first.name,
-    sink: processSink(child),
-    renderer: engine,
-    startupSeconds: 1,
+  const { output, problems } = await openOutput(engine, {
+    streamCommand,
+    settleMs,
+    latency,
   })
   // A failed check ends the test early: close the output so no player is
   // left running.
   t.teardown(() => {
     output.close()
   })
-  const problems: string[] = []
+  const told: string[] = []
   const notices: string[] = []
   output.onProblem = (message) => {
-    problems.push(message)
+    told.push(message)
   }
 
   output.onNotice = (message) => {
     notices.push(message)
   }
 
-  superviseStreamPlayers(output, first, child, {
-    spawnProcess: spawn,
-    settleMs: 150,
-    candidates,
-  })
-  return { engine, output, problems, notices }
+  return { engine, output, problems, told, notices }
 }
 
-test('a player that quits hands the sound to the next one', async (t) => {
-  const file = path.join(directory, 'next.count')
-  const quitter = fakePlayer('first', 'once', marker('next'), '0.8')
-  const { engine, output, problems, notices } = start(t, quitter, [
-    quitter,
-    fakePlayer('second', 'reader', file),
-  ])
-  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
-  t.is(output.name, 'second')
-  t.deepEqual(notices, ['first stopped, so sound moved to second'])
-  t.deepEqual(problems, [])
-  t.true(bytesRead(file) > 0)
-  const { frame } = engine
-  await sleep(100)
-  t.true(engine.frame > frame)
-  output.close()
-})
-
-test('the same player is started again first', async (t) => {
+test('a player that stops is started again, and tBand says so', async (t) => {
   const file = path.join(directory, 'again.count')
-  const sox = fakePlayer('sox', 'reader', file, '0.5')
-  const { output, notices } = start(t, sox, [
-    sox,
-    fakePlayer('ffplay', 'reader'),
-  ])
-  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
-  t.is(output.name, 'sox')
-  t.deepEqual(notices, ['sox stopped, so it was started again'])
-  t.true(bytesRead(file) > 0)
-  output.close()
-})
-
-test('a player that stops reading is replaced', async (t) => {
-  const file = path.join(directory, 'stuck.count')
-  const stuck = fakePlayer('stuck', 'stuck', marker('stuck'))
-  const { output, notices } = start(t, stuck, [
-    stuck,
-    fakePlayer('reader', 'reader', file),
-  ])
-  await until(() => notices.length > 0 && bytesRead(file) > 0, 8000)
-  t.is(output.name, 'reader')
-  t.deepEqual(notices, ['stuck stopped, so sound moved to reader'])
-  t.true(bytesRead(file) > 0)
-  output.close()
-})
-
-test('when no player starts, the engine keeps time with no sound', async (t) => {
-  const ffplay = fakePlayer('ffplay', 'once', marker('none'), '0.8')
-  const { engine, output, problems, notices } = start(t, ffplay, [
-    ffplay,
-    fakePlayer('sox', 'fails'),
-  ])
-  await until(() => problems.length > 0, 5000)
-  t.deepEqual(notices, [])
-  t.deepEqual(problems, [
-    "ffplay stopped and no other player started, so there's no sound",
-  ])
-  t.is(output.name, 'ffplay')
-  const { frame } = engine
-  await sleep(100)
-  t.true(engine.frame > frame)
-  output.close()
-})
-
-test('a player that keeps quitting is given up on', async (t) => {
-  const keepsQuitting = fakePlayer('pacat', 'reader', '/dev/null', '0.8')
-  const { engine, output, problems, notices } = start(t, keepsQuitting, [
-    keepsQuitting,
-  ])
-  await until(() => problems.length > 0, 8000)
-  t.is(notices.length, 3)
-  t.deepEqual(problems, [
-    "pacat keeps stopping, so there's no sound. Restart tBand to try again.",
-  ])
-  const { frame } = engine
-  await sleep(100)
-  t.true(engine.frame > frame)
-  output.close()
-})
-
-test('closing the output starts no other player', async (t) => {
-  const file = path.join(directory, 'closed.count')
-  const { output, notices, problems } = start(
+  const { output, problems, told, notices } = await open(
     t,
-    fakePlayer('first', 'reader', '/dev/null'),
-    [fakePlayer('second', 'reader', file)]
+    command('reader', file, '0.5')
   )
-  await sleep(200)
-  output.close()
-  await sleep(500)
-  t.deepEqual(notices, [])
+  t.is(output.kind, 'stream')
+  t.is(output.name, name)
   t.deepEqual(problems, [])
-  t.is(bytesRead(file), 0)
+  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
+  t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
+  t.deepEqual(told, [])
+  t.true(bytesRead(file) > 0)
+  output.close()
 })
 
-test('the reason a player failed is its last error line', (t) => {
-  t.is(
-    failureReason(
-      'ALSA lib conf.c:5180: Unknown error 524\nFailed to open the audio device\n',
-      1
-    ),
-    'Failed to open the audio device'
+test('--latency holds for a player that is started again', async (t) => {
+  const file = path.join(directory, 'latency.count')
+  const { output, notices } = await open(
+    t,
+    command('reader', file, '0.5'),
+    150,
+    0.25
   )
-  t.is(failureReason('', 1), 'quit with code 1')
+  const { latency } = output
+  // The lead plus the override, not the 0.05 a --stream player gets.
+  t.true(latency > 0.25 && latency < 0.3, String(latency))
+  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
+  t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
+  t.is(output.latency, latency)
+  output.close()
+})
+
+test('when no player will start again, tBand says so and keeps time', async (t) => {
+  const { engine, output, told, notices } = await open(
+    t,
+    command('once', marker('none'), '0.8')
+  )
+  await until(() => told.length > 0, 5000)
+  t.deepEqual(notices, [])
+  t.deepEqual(told, [
+    `${name} stopped (SIGTERM) and no other player started, so there's no sound`,
+  ])
+  t.is(output.name, 'off')
+  const { frame } = engine
+  await sleep(100)
+  t.true(engine.frame > frame)
+  output.close()
+})
+
+test('a player that fails to start gives its reason, and tBand stays silent', async (t) => {
+  // Far longer than sh takes to fail, however busy the machine.
+  const { engine, output, problems } = await open(t, command('fails'), 3000)
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [`${name}: Failed to open the audio device`])
+  const { frame } = engine
+  await sleep(100)
+  t.true(engine.frame > frame)
+})
+
+test('a stream command that is not there is reported', async (t) => {
+  const { output, problems } = await open(t, '/no/such/player -')
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["Couldn't find /no/such/player"])
 })
