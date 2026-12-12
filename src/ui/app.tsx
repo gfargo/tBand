@@ -295,7 +295,7 @@ function LoopBar({ band, position, width, frame }: LoopBarProps) {
       looper.state === 'first'
         ? `Recording the first loop: bar ${looper.recordedBars(frame)}. Enter closes it.`
         : looper.state === 'armed'
-          ? 'Waiting for your first note. The loop starts on the nearest beat.'
+          ? "Waiting for your first note. The loop starts there, or on the beat if you're close."
           : 'No loop yet. Press Enter to record, or just play.'
     return (
       <Text

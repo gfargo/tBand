@@ -49,11 +49,11 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 
 | Keys            | What they do                                     |
 | --------------- | ------------------------------------------------ |
-| `1`–`4` / `Tab` | Pick a track                                     |
+| `1`–`4` / `Tab` | Pick a track (`Shift+Tab` goes back)             |
 | `,` `.`         | Previous / next sound                            |
 | `[` `]`         | Octave down / up                                 |
-| `←` `→`         | Tone: darker / brighter                          |
-| `↑` `↓`         | Space: less / more echo and reverb               |
+| `←` `→`         | Tone: darker / brighter (`Shift`: bigger steps)  |
+| `↑` `↓`         | Space: echo and reverb (`Shift`: bigger steps)   |
 | `6` / `7`       | Mute / solo the track                            |
 | `Enter`         | Record, close the loop, then overdub             |
 | `Space`         | Play / stop                                      |
@@ -84,7 +84,7 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 ## Looping
 
 1. Press `Enter` to arm the looper. It waits for you.
-2. Play. The loop starts on your first note, or on the click if you play along with it.
+2. Play. The loop starts on your first note, or on the beat if that note was within a sixteenth of it.
 3. Press `Enter` again to close the loop. Its length rounds to whole bars, and it plays straight away.
 4. Pick another track and press `Enter` to record on top. Each pass is a layer, and `Backspace` takes the newest one away.
 
