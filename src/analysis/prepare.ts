@@ -1,4 +1,4 @@
-import { resample } from '../audio/wav.js'
+import { resample } from '@gfargo/tsoundkit/wav'
 
 /**
 Analysis runs at this rate: plenty for pitch and drum hits, and four times

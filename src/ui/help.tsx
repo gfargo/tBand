@@ -1,5 +1,5 @@
 import React from 'react'
-import { Box, Text } from './ink.js'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 
 export const HELP_SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]

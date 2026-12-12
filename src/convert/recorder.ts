@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
-import { isOnPath } from '../audio/players.js'
+import { isOnPath } from '@gfargo/tsoundkit/players'
 
 export const RECORD_RATE = 44_100
 

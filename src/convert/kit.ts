@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { DrumHit } from '../analysis/drums.js'
-import { encodeWav } from '../audio/wav.js'
 import { PADS, type PadId } from '../drums/pads.js'
 
 export type MadeKit = {

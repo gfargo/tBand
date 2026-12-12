@@ -1,9 +1,9 @@
 import type { Key } from 'ink'
+import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
 import { PADS, type PadId } from '../drums/pads.js'
-import { KeyTracker, type InputMode } from '../input/key-tracker.js'
-import { normalizeKey, type KeyPress } from '../input/keys.js'
 import { parametersFor } from './parameters.js'
 import { SONG_ITEMS } from './song-items.js'
 

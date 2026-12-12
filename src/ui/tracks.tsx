@@ -1,7 +1,7 @@
 import React from 'react'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import { trackEvents } from '../song/song.js'
-import { Box, Text } from './ink.js'
 import { block, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
 
 export type TracksProps = {

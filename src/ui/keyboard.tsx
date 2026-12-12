@@ -1,10 +1,10 @@
 import React from 'react'
+import { noColor } from '@gfargo/tsoundkit/terminal'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import { keyLabels, PLAY_ROWS } from '../band/layout.js'
 import { PADS } from '../drums/pads.js'
 import { keyName } from '../music/theory.js'
-import { noColor } from '../terminal.js'
-import { Box, Text } from './ink.js'
 import { bar, TRACK_COLOR } from './theme.js'
 
 const padByKey = new Map(PADS.map((pad) => [pad.key, pad]))

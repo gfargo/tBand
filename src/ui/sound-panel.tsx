@@ -1,7 +1,7 @@
 import React from 'react'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import { type PadId, PADS } from '../drums/pads.js'
-import { Box, Text } from './ink.js'
 import { parametersFor } from './parameters.js'
 import { bar, TRACK_COLOR } from './theme.js'
 
