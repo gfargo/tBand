@@ -135,7 +135,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
         return
       }
 
-      band.bounceWav(`${exportBase(band)}.wav`)
+      void band.bounceWav(`${exportBase(band)}.wav`)
     },
   },
   {
