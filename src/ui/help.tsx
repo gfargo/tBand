@@ -38,7 +38,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['Esc', 'back, or silence'],
       ['?', 'this help'],
       ['Ctrl+Z', 'suspend (fg comes back)'],
-      ['Ctrl+C', 'quit and save'],
+      ['Ctrl+C', 'quit (it saves as you go)'],
     ],
   ],
   [

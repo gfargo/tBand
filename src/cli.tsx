@@ -5,6 +5,7 @@ import process from 'node:process'
 import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
+import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { openOutput, outputNameProblem, SAMPLE_RATE } from './audio/output.js'
 import { decodeWav, encodeWav } from './audio/wav.js'
@@ -79,8 +80,8 @@ const cli = meow(
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
-    Tab changes track, ? shows every key, Ctrl+Z suspends to the shell. Your
-    song is saved when you quit.
+    Tab changes track, ? shows every key, Ctrl+Z suspends to the shell. Once
+    you record something, your song saves as you go and when you quit.
 
   Colors
     Set NO_COLOR to draw without colors. The playhead, lit keys and the
@@ -390,6 +391,7 @@ switch (command) {
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song)
 band.file = opened?.file
+const autosaver = new Autosaver(band)
 const { output, problems } = await openOutput(band.engine, {
   prefer: cli.flags.output,
   streamCommand: cli.flags.stream,
@@ -452,6 +454,7 @@ const saveAndStop = () => {
   }
 
   finished = true
+  autosaver.stop()
   band.looper.stop()
   output.close()
   let saved: string | undefined

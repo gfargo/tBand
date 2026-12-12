@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import process from 'node:process'
 import test, { type ExecutionContext } from 'ava'
 import {
   failureReason,
@@ -16,48 +15,42 @@ import type { StreamPlayer } from '../audio/players.js'
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-players-'))
 
 /**
-Fake players, run with node: they read raw audio on stdin like the real
-ones, then quit, stop reading or fail as told.
+Fake players, small sh scripts: they read raw audio on stdin like the real
+ones, then quit, stop reading or fail as told. sh starts in milliseconds even
+on a busy machine, so a player meant to fail quits well inside the settle
+time and one meant to run is still running when it ends.
 */
 const scripts = {
-  // Reads, counting bytes into a file, and quits after argv[3] ms.
+  // Reads into the file $1 (or nowhere), and quits after $2 seconds if given.
   reader: `
-    import fs from 'node:fs'
-    let bytes = 0
-    process.stdin.on('data', (chunk) => {
-      bytes += chunk.length
-      fs.writeFileSync(process.argv[2], String(bytes))
-    })
-    const ms = Number(process.argv[3])
-    if (ms > 0) setTimeout(() => process.exit(0), ms)
+    out=\${1:-/dev/null}
+    if [ -n "$2" ]; then (sleep "$2"; kill $$) & fi
+    exec cat > "$out"
   `,
-  // The first time, reads and quits after argv[3] ms; after that it fails
-  // to start (marker file argv[2]).
+  // The first time, reads and quits after $2 seconds; after that it fails to
+  // start (marker file $1).
   once: `
-    import fs from 'node:fs'
-    if (fs.existsSync(process.argv[2])) process.exit(1)
-    fs.writeFileSync(process.argv[2], '')
-    process.stdin.resume()
-    setTimeout(() => process.exit(0), Number(process.argv[3]))
+    [ -e "$1" ] && exit 1
+    : > "$1"
+    (sleep "$2"; kill $$) &
+    exec cat > /dev/null
   `,
   // The first time, never reads, so its pipe fills up; after that it fails
-  // to start (marker file argv[2]).
+  // to start (marker file $1).
   stuck: `
-    import fs from 'node:fs'
-    if (fs.existsSync(process.argv[2])) process.exit(1)
-    fs.writeFileSync(process.argv[2], '')
-    process.stdin.pause()
-    setInterval(() => {}, 1000)
+    [ -e "$1" ] && exit 1
+    : > "$1"
+    exec sleep 30
   `,
   // Prints setup noise and a real failure, then quits.
   fails: `
-    console.error('ALSA lib conf.c:5180: Unknown error 524')
-    console.error('Failed to open the audio device')
-    process.exit(1)
+    echo 'ALSA lib conf.c:5180: Unknown error 524' >&2
+    echo 'Failed to open the audio device' >&2
+    exit 1
   `,
 }
 for (const [name, source] of Object.entries(scripts)) {
-  fs.writeFileSync(path.join(directory, `${name}.mjs`), source)
+  fs.writeFileSync(path.join(directory, `${name}.sh`), source)
 }
 
 const marker = (name: string) => path.join(directory, `${name}.started`)
@@ -68,8 +61,8 @@ const fakePlayer = (
   ...arguments_: string[]
 ): StreamPlayer => ({
   name,
-  command: process.execPath,
-  args: () => [path.join(directory, `${script}.mjs`), ...arguments_],
+  command: 'sh',
+  args: () => [path.join(directory, `${script}.sh`), ...arguments_],
   latency: 0.05,
 })
 
@@ -87,8 +80,8 @@ const sleep = async (ms: number) =>
   })
 
 /**
-Wait until `done` is true or `ms` pass. The fake players are Node scripts,
-and on a busy machine they take a while to start.
+Wait until `done` is true or `ms` pass: on a busy machine the players take a
+while to start.
 */
 const until = async (done: () => boolean, ms: number) => {
   const deadline = Date.now() + ms
@@ -100,7 +93,7 @@ const until = async (done: () => boolean, ms: number) => {
 
 const bytesRead = (file: string) => {
   try {
-    return Number(fs.readFileSync(file, 'utf8'))
+    return fs.statSync(file).size
   } catch {
     return 0
   }
@@ -149,7 +142,7 @@ const start = (
 
 test('a player that quits hands the sound to the next one', async (t) => {
   const file = path.join(directory, 'next.count')
-  const quitter = fakePlayer('first', 'once', marker('next'), '300')
+  const quitter = fakePlayer('first', 'once', marker('next'), '0.8')
   const { engine, output, problems, notices } = start(t, quitter, [
     quitter,
     fakePlayer('second', 'reader', file),
@@ -167,7 +160,7 @@ test('a player that quits hands the sound to the next one', async (t) => {
 
 test('the same player is started again first', async (t) => {
   const file = path.join(directory, 'again.count')
-  const sox = fakePlayer('sox', 'reader', file, '500')
+  const sox = fakePlayer('sox', 'reader', file, '0.5')
   const { output, notices } = start(t, sox, [
     sox,
     fakePlayer('ffplay', 'reader'),
@@ -194,7 +187,7 @@ test('a player that stops reading is replaced', async (t) => {
 })
 
 test('when no player starts, the engine keeps time with no sound', async (t) => {
-  const ffplay = fakePlayer('ffplay', 'once', marker('none'), '300')
+  const ffplay = fakePlayer('ffplay', 'once', marker('none'), '0.8')
   const { engine, output, problems, notices } = start(t, ffplay, [
     ffplay,
     fakePlayer('sox', 'fails'),
@@ -212,7 +205,7 @@ test('when no player starts, the engine keeps time with no sound', async (t) => 
 })
 
 test('a player that keeps quitting is given up on', async (t) => {
-  const keepsQuitting = fakePlayer('pacat', 'reader', '/dev/null', '250')
+  const keepsQuitting = fakePlayer('pacat', 'reader', '/dev/null', '0.8')
   const { engine, output, problems, notices } = start(t, keepsQuitting, [
     keepsQuitting,
   ])
