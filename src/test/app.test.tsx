@@ -3,7 +3,8 @@ import test from 'ava'
 import { render, type Key } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
-import App from '../ui/app.js'
+import App, { playFooter, recordHint } from '../ui/app.js'
+import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { PADS } from '../drums/pads.js'
@@ -158,4 +159,54 @@ test.serial('Backspace takes back a note and Delete a layer', (t) => {
   controls.handleInput('', { delete: true } as Key)
   controls.handleInput('\u{7F}', { backspace: true, meta: true } as Key)
   t.deepEqual(taken, ['note', 'layer', 'layer'])
+})
+
+test('the footer says what Enter does next', (t) => {
+  const looper: Pick<Looper, 'state' | 'hasLoop'> = {
+    state: 'stopped',
+    hasLoop: false,
+  }
+  t.is(recordHint(looper), 'Enter rec')
+  t.is(recordHint({ ...looper, state: 'armed' }), 'Enter cancel')
+  t.is(recordHint({ ...looper, state: 'first' }), 'Enter close loop')
+  t.is(recordHint({ state: 'overdub', hasLoop: true }), 'Enter stop rec')
+  t.is(recordHint({ state: 'playing', hasLoop: true }), 'Enter overdub')
+  t.is(recordHint({ state: 'stopped', hasLoop: true }), 'Enter overdub')
+})
+
+for (const [columns, rows] of [
+  [100, 30],
+  [80, 24],
+  [56, 18],
+] as const) {
+  test.serial(
+    `at ${columns} by ${rows} the footer shows Enter's next step in full`,
+    async (t) => {
+      const armed = await show(columns, rows, ['\r'])
+      t.is(armed.band.looper.state, 'armed')
+      const footer = lines(armed.text.trimEnd()).at(-1)!
+      t.true(footer.includes('Enter cancel'), `footer: ${footer}`)
+      t.true(footer.trimEnd().endsWith('? help'), `footer: ${footer}`)
+    }
+  )
+}
+
+test('the play footer keeps its shape and fits at every width', (t) => {
+  for (const room of [54, 58, 78, 82, 98]) {
+    const shapes = new Set<string>()
+    for (const state of [
+      'stopped',
+      'armed',
+      'first',
+      'playing',
+      'overdub',
+    ] as const) {
+      const text = playFooter({ state, hasLoop: state !== 'first' }, room)
+      t.true(text.length <= room, `${text} fits in ${room}`)
+      t.true(text.endsWith('? help'))
+      shapes.add(text.replace(/^Enter [ a-z]+? {2}(?=Space)/v, ''))
+    }
+
+    t.is(shapes.size, 1, `one shape at ${room}`)
+  }
 })

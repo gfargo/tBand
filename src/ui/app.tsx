@@ -11,7 +11,7 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import type { Converter } from '../convert/converter.js'
 import { keyName } from '../music/theory.js'
-import type { LooperState } from '../song/looper.js'
+import type { Looper, LooperState } from '../song/looper.js'
 import ConvertPanel from './convert-panel.js'
 import { Controls, type View } from './controls.js'
 import Help from './help.js'
@@ -46,11 +46,61 @@ const STATE_TEXT: Record<LooperState, { text: string; color?: string }> = {
   overdub: { text: '● OVERDUB', color: 'red' },
 }
 
+/**
+What Enter does next on the play screen, as the looper stands now. After
+the first loop closes the looper keeps recording on top, so Enter then
+stops recording rather than starting it.
+*/
+export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
+  switch (looper.state) {
+    case 'armed': {
+      return 'Enter cancel'
+    }
+
+    case 'first': {
+      return 'Enter close loop'
+    }
+
+    case 'overdub': {
+      return 'Enter stop rec'
+    }
+
+    case 'playing': {
+      return 'Enter overdub'
+    }
+
+    case 'stopped': {
+      return looper.hasLoop ? 'Enter overdub' : 'Enter rec'
+    }
+  }
+}
+
 const FOOTER: Record<View, string> = {
-  play: 'Enter rec  Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ? help',
+  play: 'Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ? help',
   sound: '↑↓ choose  ←→ change (⇧ more)  , . kit  Tab track  Esc back',
   song: '↑↓ choose  ←→ change  Enter run  Esc back',
   convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
+}
+
+/**
+The play screen's footer for a line `room` wide: every key when it fits,
+else the main ones. What fits is judged by the longest Enter hint, so the
+footer doesn't change shape as the looper moves on.
+*/
+export const playFooter = (
+  looper: Pick<Looper, 'state' | 'hasLoop'>,
+  room: number
+): string => {
+  const hint = recordHint(looper)
+  const longest = 'Enter close loop'.length + 2
+  if (longest + FOOTER.play.length <= room) {
+    return `${hint}  ${FOOTER.play}`
+  }
+
+  const short = 'Space play  ⌫ undo  Tab track  ? help'
+  return longest + short.length <= room
+    ? `${hint}  ${short}`
+    : `${hint}  ${short.replace('  Tab track', '')}`
 }
 
 /**
@@ -257,8 +307,8 @@ export default function App({
           ? '? or Esc closes help'
           : state.view === 'sound' && band.trackState.sound.kind === 'drums'
             ? FOOTER.sound.replace('Esc back', 'p hear pad  Esc back')
-            : width < 84 && state.view === 'play'
-              ? 'Enter rec  Space play  ⌫ undo  Tab track  ? help'
+            : state.view === 'play'
+              ? playFooter(looper, width - 2)
               : FOOTER[state.view]}
       </Text>
     </Box>
