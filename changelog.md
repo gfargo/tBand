@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/gfargo/tBand/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* play in time with the other apps (--sync) ([7ae9e3b](https://github.com/gfargo/tBand/commit/7ae9e3bbf7cc4c5e7abe0b34767803a5c14cfa03))
+
+
+### 🐞 Bug Fixes
+
+* **deps:** use tSoundKit 0.4.0 for the sync link ([f62658f](https://github.com/gfargo/tBand/commit/f62658f76a4294a52e74e2344a9188076a30ba24))
+
 ## [0.5.0](https://github.com/gfargo/tBand/compare/v0.4.0...v0.5.0) (2026-12-12)
 
 
