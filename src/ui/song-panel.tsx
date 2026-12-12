@@ -1,6 +1,6 @@
 import React from 'react'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
-import { Box, Text } from './ink.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type SongPanelProps = {

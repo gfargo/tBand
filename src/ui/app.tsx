@@ -5,13 +5,13 @@ import React, {
   useReducer,
   useSyncExternalStore,
 } from 'react'
-import { CannotSuspendError, suspendToShell } from '../terminal.js'
+import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import type { Converter } from '../convert/converter.js'
-import type { InputMode } from '../input/key-tracker.js'
 import { keyName } from '../music/theory.js'
 import type { LooperState } from '../song/looper.js'
-import { Box, Text } from './ink.js'
 import ConvertPanel from './convert-panel.js'
 import { Controls, type View } from './controls.js'
 import Help from './help.js'

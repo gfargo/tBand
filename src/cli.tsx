@@ -3,12 +3,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
+import { commandProblem } from '@gfargo/tsoundkit/players'
 import meow from 'meow'
 import React from 'react'
+import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { openOutput, outputNameProblem, SAMPLE_RATE } from './audio/output.js'
-import { decodeWav, encodeWav } from './audio/wav.js'
 import { analyse } from './convert/analyse.js'
 import { Converter } from './convert/converter.js'
 import { findRecorder } from './convert/recorder.js'
@@ -168,7 +169,9 @@ if (
   fail(`--view must be one of: ${VIEWS.join(', ')}`)
 }
 
-const outputProblem = outputNameProblem(cli.flags.output)
+const outputProblem =
+  outputNameProblem(cli.flags.output) ??
+  commandProblem('--stream', cli.flags.stream)
 if (outputProblem !== undefined) {
   fail(outputProblem)
 }

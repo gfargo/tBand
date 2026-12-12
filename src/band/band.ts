@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { AudioOutput } from '../audio/output.js'
-import { encodeWav } from '../audio/wav.js'
 import type { PadId } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'

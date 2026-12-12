@@ -11,7 +11,7 @@ import {
   noise,
   normalize,
   trimSilence,
-} from '../audio/dsp.js'
+} from '@gfargo/tsoundkit/dsp'
 
 export const SYNTH_RATE = 44_100
 

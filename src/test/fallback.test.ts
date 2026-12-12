@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test, { type ExecutionContext } from 'ava'
+import type { StreamPlayer } from '@gfargo/tsoundkit/players'
 import {
   failureReason,
   processSink,
@@ -10,7 +11,6 @@ import {
   superviseStreamPlayers,
   type Renderer,
 } from '../audio/output.js'
-import type { StreamPlayer } from '../audio/players.js'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-players-'))
 

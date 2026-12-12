@@ -7,8 +7,8 @@ import {
   streamPlayers,
   type PlayerProgress,
   type StreamPlayer,
-} from './players.js'
-import { toInt16 } from './wav.js'
+} from '@gfargo/tsoundkit/players'
+import { toInt16 } from '@gfargo/tsoundkit/wav'
 
 export const SAMPLE_RATE = 44_100
 export const CHANNELS = 2
@@ -501,7 +501,10 @@ The names `--output` accepts here: each stream player, plus "none".
 */
 export const outputNames = (
   platform: NodeJS.Platform = process.platform
-): string[] => [...streamPlayers(platform).map((player) => player.name), 'none']
+): string[] => [
+  ...streamPlayers(platform, 'tBand').map((player) => player.name),
+  'none',
+]
 
 /**
 Why `--output` can't be used, or nothing when it is a known name.
@@ -544,7 +547,7 @@ export const openOutput = async (
     candidates.push(custom)
   } else {
     candidates.push(
-      ...streamPlayers(platform).filter(
+      ...streamPlayers(platform, 'tBand').filter(
         (player) => prefer === undefined || player.name === prefer
       )
     )
@@ -588,7 +591,7 @@ export const openOutput = async (
     if (prefer === undefined) {
       problems.push(installHint(platform))
     } else {
-      const installed = streamPlayers(platform)
+      const installed = streamPlayers(platform, 'tBand')
         .filter((player) => isInstalled(player.command))
         .map((player) => player.name)
       problems.push(

@@ -1,5 +1,10 @@
 import test from 'ava'
 import {
+  ffplayProgress,
+  soxProgress,
+  streamPlayers,
+} from '@gfargo/tsoundkit/players'
+import {
   openOutput,
   outputNameProblem,
   PLAY_HEADROOM,
@@ -11,7 +16,6 @@ import {
   type Sink,
   type Timers,
 } from '../audio/output.js'
-import { ffplayProgress, soxProgress, streamPlayers } from '../audio/players.js'
 
 const RATE = 1000
 const LEAD = 0.04
