@@ -516,6 +516,8 @@ export class Controls {
 
     const { band } = this
     band.releaseAll()
+    // Releases that happen while suspended never arrive.
+    this.tracker.releaseAll()
     if (band.looper.running) {
       band.looper.stop()
     }
