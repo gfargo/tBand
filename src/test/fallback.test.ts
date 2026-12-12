@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import test from 'ava'
+import test, { type ExecutionContext } from 'ava'
 import {
   failureReason,
   processSink,
@@ -86,6 +86,18 @@ const sleep = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
+/**
+Wait until `done` is true or `ms` pass. The fake players are Node scripts,
+and on a busy machine they take a while to start.
+*/
+const until = async (done: () => boolean, ms: number) => {
+  const deadline = Date.now() + ms
+  while (!done() && Date.now() < deadline) {
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(25)
+  }
+}
+
 const bytesRead = (file: string) => {
   try {
     return Number(fs.readFileSync(file, 'utf8'))
@@ -97,7 +109,11 @@ const bytesRead = (file: string) => {
 /**
 Start `first` streaming from a fresh engine, supervised with `candidates`.
 */
-const start = (first: StreamPlayer, candidates: StreamPlayer[]) => {
+const start = (
+  t: ExecutionContext,
+  first: StreamPlayer,
+  candidates: StreamPlayer[]
+) => {
   const engine = new Engine()
   const child = spawn(first.command, first.args(44_100, 2), {
     stdio: ['pipe', 'ignore', 'pipe'],
@@ -106,6 +122,11 @@ const start = (first: StreamPlayer, candidates: StreamPlayer[]) => {
     name: first.name,
     sink: processSink(child),
     renderer: engine,
+  })
+  // A failed check ends the test early: close the output so no player is
+  // left running.
+  t.teardown(() => {
+    output.close()
   })
   const problems: string[] = []
   const notices: string[] = []
@@ -128,11 +149,11 @@ const start = (first: StreamPlayer, candidates: StreamPlayer[]) => {
 test('a player that quits hands the sound to the next one', async (t) => {
   const file = path.join(directory, 'next.count')
   const quitter = fakePlayer('first', 'once', marker('next'), '300')
-  const { engine, output, problems, notices } = start(quitter, [
+  const { engine, output, problems, notices } = start(t, quitter, [
     quitter,
     fakePlayer('second', 'reader', file),
   ])
-  await sleep(900)
+  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
   t.is(output.name, 'second')
   t.deepEqual(notices, ['first stopped, so sound moved to second'])
   t.deepEqual(problems, [])
@@ -146,8 +167,11 @@ test('a player that quits hands the sound to the next one', async (t) => {
 test('the same player is started again first', async (t) => {
   const file = path.join(directory, 'again.count')
   const sox = fakePlayer('sox', 'reader', file, '500')
-  const { output, notices } = start(sox, [sox, fakePlayer('ffplay', 'reader')])
-  await sleep(800)
+  const { output, notices } = start(t, sox, [
+    sox,
+    fakePlayer('ffplay', 'reader'),
+  ])
+  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
   t.is(output.name, 'sox')
   t.deepEqual(notices, ['sox stopped, so it was started again'])
   t.true(bytesRead(file) > 0)
@@ -157,11 +181,11 @@ test('the same player is started again first', async (t) => {
 test('a player that stops reading is replaced', async (t) => {
   const file = path.join(directory, 'stuck.count')
   const stuck = fakePlayer('stuck', 'stuck', marker('stuck'))
-  const { output, notices } = start(stuck, [
+  const { output, notices } = start(t, stuck, [
     stuck,
     fakePlayer('reader', 'reader', file),
   ])
-  await sleep(3500)
+  await until(() => notices.length > 0 && bytesRead(file) > 0, 8000)
   t.is(output.name, 'reader')
   t.deepEqual(notices, ['stuck stopped, so sound moved to reader'])
   t.true(bytesRead(file) > 0)
@@ -170,11 +194,11 @@ test('a player that stops reading is replaced', async (t) => {
 
 test('when no player starts, the engine keeps time with no sound', async (t) => {
   const ffplay = fakePlayer('ffplay', 'once', marker('none'), '300')
-  const { engine, output, problems, notices } = start(ffplay, [
+  const { engine, output, problems, notices } = start(t, ffplay, [
     ffplay,
     fakePlayer('sox', 'fails'),
   ])
-  await sleep(1000)
+  await until(() => problems.length > 0, 5000)
   t.deepEqual(notices, [])
   t.deepEqual(problems, [
     "ffplay stopped and no other player started, so there's no sound",
@@ -188,10 +212,10 @@ test('when no player starts, the engine keeps time with no sound', async (t) => 
 
 test('a player that keeps quitting is given up on', async (t) => {
   const keepsQuitting = fakePlayer('pacat', 'reader', '/dev/null', '250')
-  const { engine, output, problems, notices } = start(keepsQuitting, [
+  const { engine, output, problems, notices } = start(t, keepsQuitting, [
     keepsQuitting,
   ])
-  await sleep(2000)
+  await until(() => problems.length > 0, 8000)
   t.is(notices.length, 3)
   t.deepEqual(problems, [
     "pacat keeps stopping, so there's no sound. Restart tBand to try again.",
@@ -205,6 +229,7 @@ test('a player that keeps quitting is given up on', async (t) => {
 test('closing the output starts no other player', async (t) => {
   const file = path.join(directory, 'closed.count')
   const { output, notices, problems } = start(
+    t,
     fakePlayer('first', 'reader', '/dev/null'),
     [fakePlayer('second', 'reader', file)]
   )
