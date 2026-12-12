@@ -5,7 +5,7 @@ import React, {
   useReducer,
   useSyncExternalStore,
 } from 'react'
-import { suspendToShell } from '../terminal.js'
+import { CannotSuspendError, suspendToShell } from '../terminal.js'
 import type { Band } from '../band/band.js'
 import type { Converter } from '../convert/converter.js'
 import type { InputMode } from '../input/key-tracker.js'
@@ -92,7 +92,13 @@ export default function App({
           exit()
         },
         onSuspend() {
-          void suspendToShell(suspendTerminal)
+          suspendToShell(suspendTerminal).catch((error: unknown) => {
+            band.say(
+              error instanceof CannotSuspendError
+                ? `${error.message}: this terminal has no job control`
+                : `Couldn't suspend: ${error instanceof Error ? error.message : String(error)}`
+            )
+          })
         },
       }),
     // The first view only matters at start.
