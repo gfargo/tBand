@@ -141,3 +141,21 @@ test.serial('Ctrl+Z stops the loop before suspending', (t) => {
   controls.handleInput('z', { ctrl: true } as Key)
   t.true(suspended)
 })
+
+test.serial('Backspace takes back a note and Delete a layer', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  const taken: string[] = []
+  band.undo = () => {
+    taken.push('note')
+  }
+
+  band.undoLayer = () => {
+    taken.push('layer')
+  }
+
+  controls.handleInput('\u{7F}', { backspace: true } as Key)
+  controls.handleInput('', { delete: true } as Key)
+  controls.handleInput('\u{7F}', { backspace: true, meta: true } as Key)
+  t.deepEqual(taken, ['note', 'layer', 'layer'])
+})

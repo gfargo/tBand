@@ -47,26 +47,27 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | ![Playing the lead track in C minor](media/tband-play-lead.png) | ![The chords track, one chord per scale degree](media/tband-play-chords.png) |
 
-| Keys            | What they do                                     |
-| --------------- | ------------------------------------------------ |
-| `1`–`4` / `Tab` | Pick a track (`Shift+Tab` goes back)             |
-| `,` `.`         | Previous / next sound                            |
-| `[` `]`         | Octave down / up                                 |
-| `←` `→`         | Tone: darker / brighter (`Shift`: bigger steps)  |
-| `↑` `↓`         | Space: echo and reverb (`Shift`: bigger steps)   |
-| `6` / `7`       | Mute / solo the track                            |
-| `Enter`         | Record, close the loop, then overdub             |
-| `Space`         | Play / stop                                      |
-| `Backspace`     | Undo the last layer                              |
-| `\` / `\|`      | Clear the track / clear everything (press twice) |
-| `-` `=`         | Tempo down / up (`Shift`: ±5)                    |
-| `0`             | Tap the tempo                                    |
-| `5` `8` `9`     | Metronome click, quantize, scale                 |
-| `o` `k` `i`     | The Sound, Song and Convert screens              |
-| `?`             | Show every key                                   |
-| `Esc`           | Back, or silence everything                      |
-| `Ctrl+Z`        | Suspend to the shell (`fg` brings it back)       |
-| `Ctrl+C`        | Quit (your song is already saved)                |
+| Keys                        | What they do                                     |
+| --------------------------- | ------------------------------------------------ |
+| `1`–`4` / `Tab`             | Pick a track (`Shift+Tab` goes back)             |
+| `,` `.`                     | Previous / next sound                            |
+| `[` `]`                     | Octave down / up                                 |
+| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)  |
+| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)   |
+| `6` / `7`                   | Mute / solo the track                            |
+| `Enter`                     | Record, close the loop, then overdub             |
+| `Space`                     | Play / stop                                      |
+| `Backspace`                 | Take back the last note recorded on this track   |
+| `Delete`, `Shift+Backspace` | Take back the last layer                         |
+| `\` / `\|`                  | Clear the track / clear everything (press twice) |
+| `-` `=`                     | Tempo down / up (`Shift`: ±5)                    |
+| `0`                         | Tap the tempo                                    |
+| `5` `8` `9`                 | Metronome click, quantize, scale                 |
+| `o` `k` `i`                 | The Sound, Song and Convert screens              |
+| `?`                         | Show every key                                   |
+| `Esc`                       | Back, or silence everything                      |
+| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)       |
+| `Ctrl+C`                    | Quit (your song is already saved)                |
 
 Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR` to draw without colors; the playhead, lit keys and the chosen item then show in reverse video instead.
 
@@ -86,7 +87,7 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 1. Press `Enter` to arm the looper. It waits for you.
 2. Play. The loop starts on your first note, or on the beat if that note was within a sixteenth of it.
 3. Press `Enter` again to close the loop. Its length rounds to whole bars, and it plays straight away.
-4. Pick another track and press `Enter` to record on top. Each pass is a layer, and `Backspace` takes the newest one away.
+4. Pick another track and press `Enter` to record on top. Each pass is a layer. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer.
 
 Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to Off for your own timing. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
@@ -117,7 +118,7 @@ Press `i` for the Convert screen and pick a source: the microphone, or a WAV fil
 - **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
 - **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
 
-With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away if you don't like it.
+With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
 
 ![Converting a hummed melody into a lead line](media/tband-convert.png)
 
@@ -151,6 +152,7 @@ tband kits                      List the sounds for every track
 --track        With convert: drums, bass, chords or lead (default lead)
 --out          With convert: write the result to a .mid file
 --passes       With export: how many times to play the loop
+--undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 ```
 
 Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.

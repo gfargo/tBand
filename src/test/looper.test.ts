@@ -199,3 +199,103 @@ test('stopping during the first take keeps it as the loop', (t) => {
   advance(band, 1)
   t.true(events.some((each) => each.event.type === 'hit'))
 })
+
+/**
+A one-bar drum loop of kick, snare, kick, snare on its own layer.
+*/
+const drumLoop = (band: Band) => {
+  band.record()
+  advance(band, 0.2)
+  for (const key of ['z', 'x', 'z', 'x']) {
+    tap(band, key)
+    advance(band, 0.45)
+  }
+
+  band.record()
+  band.record()
+}
+
+const padsOf = (band: Band, track = 0) =>
+  band.song.tracks[track]!.layers.flatMap((layer) =>
+    layer.events.map((event) => event.pad)
+  )
+
+test('Backspace takes back recorded notes one at a time, newest first', (t) => {
+  const band = newBand()
+  drumLoop(band)
+  t.deepEqual(padsOf(band), ['kick', 'snare', 'kick', 'snare'])
+  band.undo()
+  t.is(band.message, 'Took back Snare')
+  t.deepEqual(padsOf(band), ['kick', 'snare', 'kick'])
+  band.undo()
+  band.undo()
+  band.undo()
+  t.is(band.song.tracks[0]!.layers.length, 0)
+  band.undo()
+  t.is(band.message, 'Nothing to undo on this track')
+})
+
+test('taking back a note leaves other tracks alone', (t) => {
+  const band = newBand()
+  drumLoop(band)
+  band.selectTrack(1)
+  band.record()
+  advance(band, 0.1)
+  tap(band, 'a', 0.3)
+  advance(band, 0.2)
+  band.record()
+  band.selectTrack(0)
+  band.undo()
+  t.deepEqual(padsOf(band), ['kick', 'snare', 'kick'])
+  t.is(band.song.tracks[1]!.layers.length, 1)
+  band.selectTrack(1)
+  band.undo()
+  t.is(band.message, 'Took back C3')
+  t.is(band.song.tracks[1]!.layers.length, 0)
+})
+
+test('notes recorded in the pass being overdubbed can be taken back', (t) => {
+  const band = newBand()
+  drumLoop(band)
+  band.record()
+  t.is(band.looper.state, 'overdub')
+  advance(band, 0.1)
+  tap(band, 'c')
+  band.undo()
+  t.deepEqual(padsOf(band), ['kick', 'snare', 'kick', 'snare'])
+  t.is(band.looper.state, 'overdub')
+})
+
+test('Delete and a used-up budget take back whole layers', (t) => {
+  const band = new Band(RATE, undefined, { undoNotes: 2 })
+  band.setTempo(120)
+  band.song.metronome = false
+  t.is(band.looper.undoNotes, 2)
+  drumLoop(band)
+  band.undo()
+  band.undo()
+  band.undo()
+  t.regex(band.message ?? '', /last 2 notes/v)
+  t.deepEqual(padsOf(band), ['kick', 'snare'])
+  band.undoLayer()
+  t.is(band.message, 'Took back the last layer')
+  t.is(band.song.tracks[0]!.layers.length, 0)
+})
+
+test('layers not recorded here, or a budget of 0, go in one go', (t) => {
+  const band = newBand()
+  band.looper.addLayer(0, [
+    { tick: 0, length: 10, velocity: 100, pad: 'kick', cycle: 0 },
+    { tick: 96, length: 10, velocity: 100, pad: 'snare', cycle: 0 },
+  ])
+  band.undo()
+  t.is(band.message, 'Took back the last layer')
+  t.is(band.song.tracks[0]!.layers.length, 0)
+
+  const off = new Band(RATE, undefined, { undoNotes: 0 })
+  off.setTempo(120)
+  off.song.metronome = false
+  drumLoop(off)
+  off.undo()
+  t.is(off.song.tracks[0]!.layers.length, 0)
+})

@@ -2,10 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { AudioOutput } from '../audio/output.js'
-import type { PadId } from '../drums/pads.js'
+import { PADS, type PadId } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
-import { SCALE_MODES, type Key } from '../music/theory.js'
+import { noteName, SCALE_MODES, type Key } from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
 import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
 import { bounceSongInSlices, songToMidi } from '../song/export.js'
@@ -69,7 +69,15 @@ export class Band {
 
   constructor(
     readonly sampleRate: number,
-    song: Song = newSong()
+    song: Song = newSong(),
+    {
+      undoNotes,
+    }: {
+      /**
+      How many recorded notes Backspace can take back (`--undo`).
+      */
+      undoNotes?: number
+    } = {}
   ) {
     this.song = song
     this.engine = new Engine(
@@ -78,7 +86,7 @@ export class Band {
       drumSounds,
       song.tempo
     )
-    this.looper = new Looper(song, this.engine, sampleRate)
+    this.looper = new Looper(song, this.engine, sampleRate, undoNotes)
     this.looper.onChange = () => {
       this.changed()
     }
@@ -469,10 +477,50 @@ export class Band {
     }
   }
 
+  /**
+  Backspace: take back the last note recorded on this track.
+  */
   undo(): void {
-    if (!this.looper.undo(this.track)) {
-      this.say('Nothing to undo on this track')
+    const taken = this.looper.undoNote(this.track)
+    switch (taken.result) {
+      case 'note': {
+        const { notes, pad } = taken.event
+        const what =
+          pad === undefined
+            ? (notes ?? []).map((note) => noteName(note)).join(' ')
+            : (PADS.find((each) => each.id === pad)?.name ?? pad)
+        this.say(`Took back ${what}`)
+        break
+      }
+
+      case 'layer': {
+        this.say('Took back the last layer')
+        break
+      }
+
+      case 'used-up': {
+        this.say(
+          `Backspace takes back the last ${this.looper.undoNotes} notes; Delete takes back a whole layer`
+        )
+        break
+      }
+
+      case 'nothing': {
+        this.say('Nothing to undo on this track')
+        break
+      }
     }
+  }
+
+  /**
+  Delete or Shift+Backspace: take back the newest layer on this track.
+  */
+  undoLayer(): void {
+    this.say(
+      this.looper.undoLayer(this.track)
+        ? 'Took back the last layer'
+        : 'Nothing to undo on this track'
+    )
   }
 
   clearTrack(): void {

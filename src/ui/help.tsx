@@ -21,7 +21,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       ['Enter', 'record / close / overdub'],
       ['Space', 'play / stop'],
-      ['Backspace', 'undo the last layer'],
+      ['Backspace', 'take back the last note (Delete: layer)'],
       ['\\  |', 'clear track / all (×2)'],
       ['- =', 'tempo (Shift: ±5)'],
       ['0', 'tap the tempo'],
