@@ -63,6 +63,7 @@ export class Band {
   output: AudioOutput | undefined
   onChange?: () => void
   private readonly held = new Map<string, HeldKey>()
+  private readonly watchers = new Set<() => void>()
   private previousChord: number[] | undefined
   private taps: number[] = []
 
@@ -96,6 +97,20 @@ export class Band {
 
   changed(): void {
     this.onChange?.()
+    for (const watcher of this.watchers) {
+      watcher()
+    }
+  }
+
+  /**
+  Call `watcher` on every change as well as the screen's listener, until the
+  returned function is called.
+  */
+  watch(watcher: () => void): () => void {
+    this.watchers.add(watcher)
+    return () => {
+      this.watchers.delete(watcher)
+    }
   }
 
   /**

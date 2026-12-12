@@ -66,7 +66,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `?`             | Show every key                                   |
 | `Esc`           | Back, or silence everything                      |
 | `Ctrl+Z`        | Suspend to the shell (`fg` brings it back)       |
-| `Ctrl+C`        | Quit (your song is saved)                        |
+| `Ctrl+C`        | Quit (your song is already saved)                |
 
 Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR` to draw without colors; the playhead, lit keys and the chosen item then show in reverse video instead.
 
@@ -108,7 +108,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. Both leave out muted tracks, and play only the soloed ones when a track is soloed. The song you're working on is saved when you quit: back to the .json file you opened, or to the songs folder.
+Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. Both leave out muted tracks, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
 ## Turning audio into music
 
