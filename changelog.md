@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/gfargo/tBand/compare/v0.3.0...v0.3.1) (2026-12-12)
+
+
+### 📦 Code Refactoring
+
+* stream through @gfargo/tsoundkit/stream ([dbe29cd](https://github.com/gfargo/tBand/commit/dbe29cd44fb4f057d1b9b3a5c78ac3d254604f02))
+* stream through tSoundKit 0.2.0 ([0316e97](https://github.com/gfargo/tBand/commit/0316e9755f3017b7f25b692b53dd98fcf0f4d43b))
+* use tSoundKit 0.2.0's latency override and player messages ([8c87fc3](https://github.com/gfargo/tBand/commit/8c87fc3dcc0ca344188409e5818c67ba8661998a))
+
 ## [0.3.0](https://github.com/gfargo/tBand/compare/v0.2.0...v0.3.0) (2026-12-12)
 
 
