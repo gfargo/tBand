@@ -256,3 +256,112 @@ test('the engine keeps time after the player quits with its pipe full', (t) => {
   t.true(renderer.frame > stuck)
   t.is(writes, 1)
 })
+
+test('a player that leaves its pipe full is reported stuck once', (t) => {
+  let time = 0
+  const timers: Timers = {
+    repeat: (callback) => callback,
+    clearRepeat() {
+      // Nothing to clear.
+    },
+  }
+  const sink: Sink = {
+    write: () => false,
+    onDrain() {
+      // Never drains.
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const output = new StreamOutput({
+    name: 'test',
+    sink,
+    renderer: new FakeRenderer(),
+    clock: () => time,
+    timers,
+    sampleRate: RATE,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  let stuck = 0
+  output.onStuck = () => {
+    stuck++
+  }
+
+  // The first write, at time 0, filled the pipe.
+  time = 1.4
+  output.pump()
+  t.is(stuck, 0)
+  time = 1.6
+  output.pump()
+  time = 3
+  output.pump()
+  t.is(stuck, 1)
+})
+
+test('a new player takes over the stream and counts from where it starts', (t) => {
+  let time = 0
+  const timers: Timers = {
+    repeat: (callback) => callback,
+    clearRepeat() {
+      // Nothing to clear.
+    },
+  }
+  let oldDrain: (() => void) | undefined
+  const oldSink: Sink = {
+    write: () => false,
+    onDrain(callback) {
+      oldDrain = callback
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const written: Uint8Array[] = []
+  const newSink: Sink = {
+    write(chunk) {
+      written.push(chunk)
+      return true
+    },
+    onDrain() {
+      // Never full.
+    },
+    close() {
+      // Nothing to close.
+    },
+  }
+  const renderer = new FakeRenderer()
+  const output = new StreamOutput({
+    name: 'old',
+    sink: oldSink,
+    renderer,
+    clock: () => time,
+    timers,
+    sampleRate: RATE,
+    lead: LEAD,
+    sinkLatency: 0,
+  })
+  time = 0.1
+  output.pump()
+  output.playerStopped()
+  time = 1
+  output.pump()
+  output.replacePlayer(newSink, 'new')
+  t.is(output.name, 'new')
+  t.false(output.usesSink(oldSink))
+  t.true(output.usesSink(newSink))
+  // The old player's drain no longer moves anything.
+  oldDrain?.()
+  const before = renderer.frame
+  // The new player has read nothing yet: it counts from the frame it
+  // started at, not from the start of the engine.
+  output.syncToPlayer({ readSeconds: 0 })
+  time = 1.1
+  output.pump()
+  const expected = Math.floor(
+    (before / RATE + READ_HEADROOM + 0.1 + LEAD) * RATE
+  )
+  t.true(Math.abs(renderer.frame - expected) <= 1)
+  t.true(written.length > 0)
+})

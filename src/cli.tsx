@@ -352,6 +352,10 @@ output.onProblem = (message) => {
   band.say(message)
 }
 
+output.onNotice = (message) => {
+  band.say(message)
+}
+
 if (notices.length > 0) {
   band.say(notices.join(' · '))
 }
