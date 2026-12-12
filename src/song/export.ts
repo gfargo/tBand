@@ -5,13 +5,14 @@ import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
 import { encodeMidiFile, type MidiNote, type MidiTrack } from './midi.js'
 import { Looper } from './looper.js'
-import { PPQ, trackEvents, type Song } from './song.js'
+import { isAudible, PPQ, trackEvents, type Song } from './song.js'
 
 const PROGRAMS = { bass: 38, chords: 4, lead: 80 } as const
 
 /**
 The loop as a MIDI file: drums on channel 10, the other tracks on their own
-channels, `passes` times through.
+channels, `passes` times through. Muted tracks, and the others while one is
+soloed, are left out, as they are from the WAV.
 */
 export const songToMidi = (song: Song, passes = 1): Uint8Array => {
   const loop = song.loopTicks
@@ -46,7 +47,10 @@ export const songToMidi = (song: Song, passes = 1): Uint8Array => {
       ...(kind !== 'drums' && { program: PROGRAMS[kind] }),
     }
   })
-  return encodeMidiFile(tracks, song.tempo, song.name)
+  const audible = tracks.filter((_, index) =>
+    isAudible(song, song.tracks[index]!)
+  )
+  return encodeMidiFile(audible, song.tempo, song.name)
 }
 
 /**

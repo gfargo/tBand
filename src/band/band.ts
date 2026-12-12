@@ -258,7 +258,7 @@ export class Band {
       return
     }
 
-    const played = playForKey(kind, kind === 'chords' ? 'z' : 'z', {
+    const played = playForKey(kind, 'z', {
       key: this.song.key,
       scale: this.song.scale,
       octave: this.trackState.octave,

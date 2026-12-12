@@ -92,6 +92,17 @@ test('MIDI export writes a track per part', (t) => {
   t.is(text.split('MTrk').length - 1, 5)
 })
 
+test('MIDI export leaves out muted tracks, and the rest while one is soloed', (t) => {
+  const count = (song: Song) =>
+    Buffer.from(songToMidi(song)).toString('latin1').split('MTrk').length - 1
+  const muted = recorded()
+  muted.tracks[1]!.muted = true
+  t.is(count(muted), 4)
+  const soloed = recorded()
+  soloed.tracks[0]!.soloed = true
+  t.is(count(soloed), 2)
+})
+
 test('a new jam never takes the name of a saved song', (t) => {
   const before = process.env['XDG_CONFIG_HOME']
   process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(

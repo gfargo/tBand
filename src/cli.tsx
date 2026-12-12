@@ -160,6 +160,13 @@ const passesFlag = numberFlag('passes', cli.flags.passes, {
   integer: true,
 })
 
+if (
+  cli.flags.view !== undefined &&
+  !VIEWS.includes(cli.flags.view as (typeof VIEWS)[number])
+) {
+  fail(`--view must be one of: ${VIEWS.join(', ')}`)
+}
+
 const outputProblem = outputNameProblem(cli.flags.output)
 if (outputProblem !== undefined) {
   fail(outputProblem)

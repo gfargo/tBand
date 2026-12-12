@@ -119,6 +119,12 @@ export const hasNotes = (song: Song): boolean =>
   song.tracks.some((track) => trackEvents(track).length > 0)
 
 /**
+Whether a track can be heard: not muted, and soloed if any track is.
+*/
+export const isAudible = (song: Song, track: TrackState): boolean =>
+  !track.muted && (track.soloed || song.tracks.every((each) => !each.soloed))
+
+/**
 Where songs and user kits live: `$XDG_CONFIG_HOME/tband`, or
 `~/.config/tband`.
 */
