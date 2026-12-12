@@ -70,6 +70,11 @@ export class Band {
   messageTime: number
   output: AudioOutput | undefined
   onChange?: () => void
+  /**
+  Called when the tempo changes here (a key, a tap, a song opened), not when
+  another app changed it: with `--sync`, it goes to the other apps.
+  */
+  onTempo?: (tempo: number) => void
   private readonly held = new Map<string, HeldKey>()
   private readonly watchers = new Set<() => void>()
   private previousChord: number[] | undefined
@@ -459,8 +464,16 @@ export class Band {
 
   // Song settings
 
-  setTempo(tempo: number): void {
-    this.looper.setTempo(tempo)
+  /**
+  Set the tempo. One that came from another app (`remote`) is kept exactly
+  as it came and isn't passed back.
+  */
+  setTempo(tempo: number, { remote = false } = {}): void {
+    this.looper.setTempo(tempo, { exact: remote })
+    if (!remote) {
+      this.onTempo?.(this.song.tempo)
+    }
+
     this.changed()
   }
 
@@ -607,6 +620,7 @@ export class Band {
     this.releaseAll()
     Object.assign(this.song, song)
     this.engine.tempo = song.tempo
+    this.onTempo?.(song.tempo)
     this.track = 0
     this.looper.recordTrack = 0
     this.previousChord = undefined

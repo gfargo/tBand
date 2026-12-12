@@ -9,6 +9,7 @@ import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
+import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import { keyName } from '../music/theory.js'
 import type { Looper, LooperState } from '../song/looper.js'
@@ -27,6 +28,10 @@ export type AppProps = {
   readonly converter?: Converter
   readonly initialView?: View
   readonly onQuit?: () => void
+  /**
+  The link to the other apps, with `--sync`.
+  */
+  readonly sync?: Pick<BandSync, 'status'>
 }
 
 export const MIN_COLUMNS = 56
@@ -147,6 +152,7 @@ export default function App({
   converter,
   initialView = 'play',
   onQuit,
+  sync,
 }: AppProps) {
   const { exit, suspendTerminal } = useApp()
   const controls = useMemo(
@@ -214,10 +220,22 @@ export default function App({
   const laneSpace =
     width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 9) - 2
   const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
+  const head = `tBand ${looperText.text} ${song.tempo} BPM`
+  // Who's leading goes after the tempo, as long as still leaves the key in
+  // view.
+  const syncText = sync?.status(
+    width - 2 - head.length - 4 - keyName(song.key).length
+  )
 
   let panel: React.ReactNode
   if (state.showHelp) {
-    panel = <Help width={width - 2} modeText={modeText[state.mode]} />
+    panel = (
+      <Help
+        width={width - 2}
+        modeText={modeText[state.mode]}
+        synced={sync !== undefined}
+      />
+    )
   } else {
     switch (state.view) {
       case 'sound': {
@@ -281,6 +299,9 @@ export default function App({
           {looperText.text}
         </Text>
         <Text> {song.tempo} BPM</Text>
+        {syncText === undefined || syncText === '' ? undefined : (
+          <Text>{`  ${syncText}`}</Text>
+        )}
         <Text dimColor>
           {'  '}
           {keyName(song.key)} {song.scale}
@@ -300,6 +321,7 @@ export default function App({
             position={position}
             width={width - 2}
             frame={frame}
+            synced={sync !== undefined}
           />
           <Text> </Text>
           <Tracks
@@ -360,16 +382,19 @@ type LoopBarProps = {
   readonly position: number
   readonly width: number
   readonly frame: number
+  readonly synced?: boolean
 }
 
-function LoopBar({ band, position, width, frame }: LoopBarProps) {
+function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
   const { looper, song } = band
   if (!looper.hasLoop) {
     const text =
       looper.state === 'first'
         ? `Recording the first loop: bar ${looper.recordedBars(frame)}. Enter closes it.`
         : looper.state === 'armed'
-          ? "Waiting for your first note. The loop starts there, or on the beat if you're close."
+          ? synced
+            ? 'Waiting for your first note. The loop starts on the bar it falls in.'
+            : "Waiting for your first note. The loop starts there, or on the beat if you're close."
           : 'No loop yet. Press Enter to record, or just play.'
     return (
       <Text
@@ -384,13 +409,17 @@ function LoopBar({ band, position, width, frame }: LoopBarProps) {
 
   const bars = song.loopTicks / 384
   const { bar, beat } = looper.beatAt(frame)
-  const label = looper.running
-    ? ` bar ${bar}.${beat} of ${bars}`
-    : ` ${bars} bar${bars === 1 ? '' : 's'}`
+  const waiting = looper.waiting(frame)
+  const label = waiting
+    ? ' starts on the next bar'
+    : looper.running
+      ? ` bar ${bar}.${beat} of ${bars}`
+      : ` ${bars} bar${bars === 1 ? '' : 's'}`
   const barWidth = Math.max(8, width - label.length - 6)
-  const head = looper.running
-    ? Math.min(barWidth - 1, Math.floor(position * barWidth))
-    : -1
+  const head =
+    !waiting && looper.running
+      ? Math.min(barWidth - 1, Math.floor(position * barWidth))
+      : -1
   return (
     <Text wrap="truncate-end">
       <Text dimColor>Loop </Text>

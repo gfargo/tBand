@@ -14,6 +14,7 @@ import React from 'react'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
+import { BandSync, joinOthers } from './band/sync.js'
 import { openOutput, outputNameProblem, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter } from './convert/converter.js'
@@ -85,6 +86,8 @@ const cli = meow(
     --passes         With export: how many times to play the loop
     --undo           Recorded notes Backspace can take back, 0-${MAX_UNDO_STEPS}
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
+    --sync           Play in time with tPiano, tDrums or tBand running with
+                     --sync in another terminal
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
@@ -118,6 +121,7 @@ const cli = meow(
       out: { type: 'string' },
       passes: { type: 'number' },
       undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
+      sync: { type: 'boolean', default: false },
     },
   }
 )
@@ -427,6 +431,15 @@ output.onNotice = (message) => {
   band.say(message)
 }
 
+let sync: BandSync | undefined
+if (cli.flags.sync) {
+  try {
+    sync = new BandSync(band, await joinOthers(song.tempo))
+  } catch {
+    notices.push("Couldn't sync with the other apps, so tBand plays on its own")
+  }
+}
+
 if (notices.length > 0) {
   band.say(notices.join(' · '), { stay: true })
 }
@@ -445,7 +458,12 @@ if (process.stdin.isTTY) {
 }
 
 const app = render(
-  <App band={band} converter={converter} initialView={initialView} />,
+  <App
+    band={band}
+    converter={converter}
+    initialView={initialView}
+    sync={sync}
+  />,
   {
     alternateScreen: true,
     kittyKeyboard: {
@@ -473,6 +491,7 @@ const saveAndStop = () => {
   finished = true
   autosaver.stop()
   band.looper.stop()
+  sync?.close()
   output.close()
   let saved: string | undefined
   if (hasNotes(band.song)) {
