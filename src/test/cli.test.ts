@@ -16,6 +16,8 @@ for (const [flag, value] of [
   ['--tempo', 'abc'],
   ['--tempo', '20'],
   ['--latency', '-1'],
+  ['--mic-latency', 'abc'],
+  ['--mic-latency', '3'],
   ['--passes', 'abc'],
   ['--passes', '0'],
   ['--passes', '1.5'],

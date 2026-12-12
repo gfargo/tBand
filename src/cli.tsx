@@ -70,7 +70,9 @@ const cli = meow(
     --output         Sound output: pacat, aplay, sox, ffplay, ... or none
     --stream         Custom command that plays raw audio from stdin,
                      e.g. "pacat --raw --rate={rate} --channels={channels}"
-    --latency        Output latency in seconds, to line up what you record
+    --latency        How late the sound output plays, in seconds
+    --mic-latency    How late the microphone's audio arrives, in seconds
+                     (default 0.03), to line up what you record
     --track          With convert: drums, bass, chords or lead (default lead)
     --out            With convert: write the result to a .mid file
     --passes         With export: how many times to play the loop
@@ -102,6 +104,7 @@ const cli = meow(
       output: { type: 'string' },
       stream: { type: 'string' },
       latency: { type: 'number' },
+      micLatency: { type: 'number' },
       track: { type: 'string', default: 'lead' },
       out: { type: 'string' },
       passes: { type: 'number' },
@@ -144,6 +147,10 @@ const numberFlag = (
 
 const tempoFlag = numberFlag('tempo', cli.flags.tempo, { min: 40, max: 240 })
 const latencyFlag = numberFlag('latency', cli.flags.latency, {
+  min: 0,
+  max: 2,
+})
+const micLatencyFlag = numberFlag('mic-latency', cli.flags.micLatency, {
   min: 0,
   max: 2,
 })
@@ -401,7 +408,7 @@ if (notices.length > 0) {
 const converter = new Converter(band, {
   recorder: findRecorder(cli.flags.mic),
   files: cli.flags.convert,
-  inputLatency: latencyFlag,
+  inputLatency: micLatencyFlag,
 })
 
 // Ink asks the terminal about key-release support as soon as it starts,

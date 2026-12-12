@@ -146,7 +146,8 @@ tband kits                      List the sounds for every track
 --mic          Command that records the mic as raw 16-bit mono 44.1 kHz audio
 --output       Sound output: pacat, aplay, sox, ffplay, ... or none
 --stream       Custom command that plays raw audio from stdin
---latency      Output latency in seconds, to line up what you record
+--latency      How late the sound output plays, in seconds
+--mic-latency  How late the mic's audio arrives, in seconds (default 0.03)
 --track        With convert: drums, bass, chords or lead (default lead)
 --out          With convert: write the result to a .mid file
 --passes       With export: how many times to play the loop
@@ -187,7 +188,7 @@ To use another player, pass a command that reads raw 16-bit little-endian audio 
 tband --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
 
-For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how much your output lags with `--latency 0.05`.
+For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how late the mic is with `--mic-latency 0.08`. `--latency` is for the sound output.
 
 ## Development
 
