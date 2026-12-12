@@ -279,7 +279,7 @@ test('opening a song with its own tempo passes it on', (t) => {
   fs.rmSync(directory, { recursive: true })
 })
 
-test('a tempo from another app applies without going back', (t) => {
+test('a tempo from another app applies without going back, on the beat', (t) => {
   const setup = setUp()
   const { band, link, clock } = setup
   band.looper.addLayer(0, [kick(0), kick(96), kick(192), kick(288)], 384)
@@ -292,6 +292,18 @@ test('a tempo from another app applies without going back', (t) => {
   t.is(band.engine.tempo, 132)
   t.deepEqual(link.sentTempos, [])
   t.regex(band.message ?? '', /tdrums set the tempo to 132/v)
+  const from = clock.time + 0.3
+  setup.run(4)
+  const beat = 60 / 132
+  const later = hits(setup).filter((time) => time > from)
+  t.true(later.length >= 6)
+  for (const time of later) {
+    const beats = (time - grid.anchor) / beat
+    t.true(
+      Math.abs(beats - Math.round(beats)) * beat <= 2 * FRAME,
+      `hit at ${time} is ${(beats - Math.round(beats)) * beat} s off the beat`
+    )
+  }
 })
 
 test('a tempo from another app is saved like any other', async (t) => {
@@ -323,6 +335,7 @@ test('a tempo past what tBand plays leaves its bars alone and says so', (t) => {
   t.is(band.song.tempo, 240)
   t.false(sync.inTime)
   t.deepEqual(link.sentTempos, [])
+  t.is(sync.nearestBar(band.engine.frame), undefined)
   t.regex(band.message ?? '', /can't keep in time/v)
   t.is(sync.status(40), 'sync: out of time')
 
@@ -333,6 +346,43 @@ test('a tempo past what tBand plays leaves its bars alone and says so', (t) => {
   })
   t.true(sync.inTime)
   t.is(band.song.tempo, 120)
+})
+
+for (const nudge of [0.004, -0.004]) {
+  test(`drift of ${nudge * 1000} ms is put right at the next bar, with no note lost or doubled`, (t) => {
+    const setup = setUp()
+    const { band, output } = setup
+    // Two bars of eighth notes.
+    const events = Array.from({ length: 16 }, (_, index) => kick(index * 48))
+    band.looper.addLayer(0, events, 768)
+    band.playStop()
+    setup.run(2.5)
+    // The player's clock moved: frames are now heard at another time.
+    output.startedAt += nudge
+    setup.run(6)
+    const heard = hits(setup).filter((time) => time < 17.29)
+    // From 11.3, every quarter of a beat (0.25 s) up to 17.3: 24 hits.
+    t.is(heard.length, 24)
+    // Only the hits between the nudge and the next bar line are off.
+    for (const [index, time] of heard.entries()) {
+      const due = 11.3 + index * 0.25
+      const off = due > 13.25 ? Math.abs(time - due) : 0
+      t.true(off <= FRAME, `hit ${index} at ${time}, due ${due}`)
+    }
+  })
+}
+
+test('a 2-bar loop sits on bar lines, not on its own start', (t) => {
+  const setup = setUp()
+  const { band, output } = setup
+  band.looper.addLayer(0, [kick(0)], 768)
+  band.playStop()
+  setup.run(1.5)
+  output.startedAt += 0.003
+  setup.run(4)
+  const heard = hits(setup)
+  // The loop's start at 15.3 was moved at the bar line at 13.3.
+  t.true(Math.abs(heard[1]! - 15.3) <= FRAME)
 })
 
 test('closing leaves the link and stops listening', (t) => {

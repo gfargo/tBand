@@ -56,7 +56,18 @@ export type BarClock = {
   The first bar line that can still be reached in time to be heard on it.
   */
   nextBar(): number
+  /**
+  The bar line nearest to `frame`, or undefined to leave the looper's own
+  bars where they are (when its tempo can't match).
+  */
+  nearestBar(frame: number): number | undefined
 }
+
+/**
+How far ahead of a bar line the looper moves it onto the bar clock, in
+seconds: early enough that a bar pulled earlier still sounds on time.
+*/
+const ALIGN_AHEAD = 0.05
 
 /**
 The loop recorder and player. Time is counted in ticks from `anchor`, the
@@ -91,6 +102,21 @@ export class Looper {
   Last block's end tick, to notice a new pass.
   */
   private lastCycle = 0
+  /**
+  The tick scheduling has reached. Each block carries on from it, so moving
+  the bars onto the bar clock never plays a note twice or skips one.
+  Undefined after a jump, such as starting again from the top.
+  */
+  private scheduledTick: number | undefined
+  /**
+  The bar line last checked against the bar clock.
+  */
+  private checkedBar: number | undefined
+  /**
+  Check the bars against the bar clock at the next block, not only at the
+  next bar line: after a tempo change from elsewhere.
+  */
+  private alignNow = false
   /**
   With `--sync`: where bars start, so the loop plays in time with the other
   apps. Without it the looper keeps its own time.
@@ -193,10 +219,21 @@ export class Looper {
   }
 
   /**
+  Line the bars up with the bar clock at the next block, wherever the
+  playhead is.
+  */
+  realign(): void {
+    this.alignNow = true
+  }
+
+  /**
   Engine frame for tick 0 when starting: the next bar on the bar clock, or
   right away.
   */
   private startFrame(): number {
+    this.scheduledTick = undefined
+    this.checkedBar = undefined
+    this.alignNow = false
     return (
       this.barClock?.nextBar() ??
       this.engine.frame + Math.round(this.sampleRate * 0.01)
@@ -257,6 +294,7 @@ export class Looper {
     this.finishHeld(heard)
     this.closeRecording()
     this.state = 'stopped'
+    this.scheduledTick = undefined
     this.engine.cancel()
     this.engine.now({ type: 'allOff' })
     this.changed()
@@ -400,6 +438,8 @@ export class Looper {
           Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
       }
 
+      this.scheduledTick = undefined
+      this.checkedBar = undefined
       this.state = 'first'
       this.changed()
     }
@@ -647,8 +687,10 @@ export class Looper {
       return
     }
 
-    const fromTick = this.tickAt(start)
-    const toTick = this.tickAt(to)
+    this.keepOnBars(start, to)
+    const fromTick = this.scheduledTick ?? this.tickAt(start)
+    const toTick = Math.max(fromTick, this.tickAt(to))
+    this.scheduledTick = toTick
 
     if (this.song.metronome || this.state === 'armed') {
       const firstBeat = Math.ceil(fromTick / PPQ)
@@ -692,6 +734,44 @@ export class Looper {
           )
         }
       }
+    }
+  }
+
+  /**
+  With a bar clock: as the next bar line comes up, move it onto the clock's
+  bar, so drift between the apps' clocks, or the phase left by a tempo
+  change, never builds up. Only where the next bar starts moves; scheduling
+  carries on from the tick it reached, so no note plays twice or goes
+  missing.
+  */
+  private keepOnBars(start: number, to: number): void {
+    if (!this.barClock) {
+      return
+    }
+
+    const tick = this.scheduledTick ?? this.tickAt(start)
+    const bar = Math.ceil(tick / BAR_TICKS) * BAR_TICKS
+    const barFrame = this.frameAt(bar)
+    const due =
+      this.alignNow ||
+      (bar !== this.checkedBar && barFrame < to + this.sampleRate * ALIGN_AHEAD)
+    if (!due) {
+      return
+    }
+
+    this.alignNow = false
+    this.checkedBar = bar
+    const target = this.barClock.nearestBar(barFrame)
+    if (target === undefined) {
+      return
+    }
+
+    const shift = target - barFrame
+    if (
+      Math.abs(shift) >= 1 &&
+      Math.abs(shift) <= (BAR_TICKS * this.framesPerTick) / 2
+    ) {
+      this.anchor += shift
     }
   }
 

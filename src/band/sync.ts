@@ -1,4 +1,5 @@
 import {
+  barSeconds,
   joinSync,
   nextBarAt,
   type SyncChange,
@@ -45,7 +46,7 @@ player is hearing now: what's heard lines up, whatever the output latency.
 export class BandSync {
   /**
   Whether tBand can play at the grid's tempo: one past its 40-240 BPM can't
-  be matched.
+  be matched, so its bars stay where they are until the tempo comes back.
   */
   inTime = true
   private readonly stopListening: () => void
@@ -67,6 +68,7 @@ export class BandSync {
 
     band.looper.barClock = {
       nextBar: () => this.nextBar(),
+      nearestBar: (frame) => this.nearestBar(frame),
     }
     this.stopListening = link.onChange((change) => {
       this.changed(change)
@@ -93,6 +95,24 @@ export class BandSync {
   nextBar(): number {
     const lead = (this.band.output?.latency ?? 0) + START_LEAD
     return this.frameAt(nextBarAt(this.link.grid, this.link.now, lead))
+  }
+
+  /**
+  The grid bar nearest the time `frame` is heard (the nearest beat when the
+  grid's bars aren't four beats long), or undefined when the tempo can't
+  match.
+  */
+  nearestBar(frame: number): number | undefined {
+    const { grid } = this.link
+    if (!this.inTime) {
+      return undefined
+    }
+
+    const unit =
+      grid.beatsPerBar === BEATS_PER_BAR ? barSeconds(grid) : 60 / grid.tempo
+    const time = this.timeOf(frame)
+    const count = Math.round((time - grid.anchor) / unit)
+    return this.frameAt(grid.anchor + count * unit)
   }
 
   /**
@@ -138,6 +158,8 @@ export class BandSync {
 
   private changed({ grid, reason, app }: SyncChange): void {
     const moved = this.follow(grid.tempo)
+    // A new grid, or the clocks measured again: line the bars up now.
+    this.band.looper.realign()
     if (reason === 'tempo' && moved && app !== undefined && this.inTime) {
       this.band.say(`${app} set the tempo to ${round(grid.tempo)}`)
     } else if (reason === 'leader') {
