@@ -178,3 +178,24 @@ test('a short strummed chord in a loop lets every note go on each pass', (t) => 
     t.is(lastEvent(events, note), 'noteOff', `note ${note}`)
   }
 })
+
+test('stopping during the first take keeps it as the loop', (t) => {
+  const band = newBand()
+  band.record()
+  advance(band, 0.2)
+  for (let index = 0; index < 6; index++) {
+    tap(band, 'z')
+    advance(band, 0.45)
+  }
+
+  t.is(band.looper.state, 'first')
+  band.playStop()
+  t.is(band.looper.state, 'stopped')
+  t.is(band.song.loopTicks, 2 * BAR_TICKS)
+  t.is(band.song.tracks[0]!.layers.length, 1)
+  band.playStop()
+  t.is(band.looper.state, 'playing')
+  const events = watch(band)
+  advance(band, 1)
+  t.true(events.some((each) => each.event.type === 'hit'))
+})

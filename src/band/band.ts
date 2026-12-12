@@ -424,9 +424,10 @@ export class Band {
   }
 
   playStop(): void {
+    const heard = this.heard()
     this.releaseAll()
     if (this.looper.running) {
-      this.looper.stop()
+      this.looper.stop(heard)
     } else {
       this.looper.play()
     }

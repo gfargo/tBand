@@ -162,8 +162,25 @@ export class Looper {
     this.changed()
   }
 
-  stop(): void {
-    this.finishHeld(this.engine.frame)
+  /**
+  Stop playing. Stopping during the first take closes its loop, as the
+  record key would, so the take is kept and plays back next time.
+  */
+  stop(heard = this.engine.frame): void {
+    if (this.state === 'first') {
+      let played = false
+      for (const layer of this.recording.values()) {
+        played ||= layer.events.length > 0
+      }
+
+      if (played) {
+        this.closeFirstLoop(heard)
+      } else {
+        this.recording.clear()
+      }
+    }
+
+    this.finishHeld(heard)
     this.closeRecording()
     this.state = 'stopped'
     this.engine.cancel()
