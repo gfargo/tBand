@@ -165,8 +165,12 @@ export const classifyHit = (
     return 'kick'
   }
 
-  const bright = high / Math.max(1 - low, 1e-9)
-  if (bright > 0.72 && centroid > 5500) {
+  const above = Math.max(1 - low, 1e-9)
+  const bright = high / above
+  // The kick's low end drags the centroid down, so judge the hiss by where
+  // the rest of the sound sits.
+  const upper = centroid / above
+  if (bright > 0.72 && upper > 5500) {
     return decay > 0.2 ? 'openHat' : 'closedHat'
   }
 
