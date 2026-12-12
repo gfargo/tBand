@@ -5,7 +5,7 @@ import process from 'node:process'
 /**
 A command that plays raw audio (signed 16-bit little-endian, interleaved)
 from its standard input for as long as it stays open. One of these lets
-tDrums mix every sound itself, with exact timing.
+tBand mix every sound itself, with exact timing.
 */
 export type StreamPlayer = {
   name: string
@@ -159,7 +159,7 @@ export const streamPlayers = (
           `--rate=${rate}`,
           `--channels=${channels}`,
           '--latency-msec=30',
-          '--client-name=tDrums',
+          '--client-name=tBand',
         ],
         latency: 0.03,
       },
