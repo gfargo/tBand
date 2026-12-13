@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gfargo/tBand/compare/v0.9.0...v0.10.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* lower CPU while stopped, fewer bytes while playing, faster commands ([09cae1e](https://github.com/gfargo/tBand/commit/09cae1e2e6c9a8dbe1ec10e4e5772ffb659db8d6))
+
 ## [0.9.0](https://github.com/gfargo/tBand/compare/v0.8.2...v0.9.0) (2026-12-13)
 
 
