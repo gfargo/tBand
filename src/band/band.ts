@@ -1050,7 +1050,8 @@ export class Band {
 
   /**
   Open another saved song. Opening replaces this one, so it saves first when
-  anything is recorded. Returns false when `file` is this song's own file.
+  anything is recorded, a take still being recorded included. Returns false
+  when `file` is this song's own file.
   */
   open(file: string): boolean {
     if (path.resolve(file) === path.resolve(this.songPath())) {
@@ -1058,6 +1059,10 @@ export class Band {
       return false
     }
 
+    // Stopping keeps a take in progress in the song, so it's saved too.
+    const heard = this.heard()
+    this.releaseAll()
+    this.looper.stop(heard)
     const saved = hasNotes(this.song) ? this.save() : undefined
     this.load(file)
     if (saved !== undefined) {
