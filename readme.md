@@ -164,7 +164,7 @@ Press `i` for the Convert screen and pick a source: the microphone, or a WAV or 
 - **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
 - **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
 
-With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. While the first take is still open, the Convert screen asks you to close the loop first, so the take decides its length. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
+With a loop playing, the mic records exactly one pass of the loop, starting at the top. A WAV file longer than the loop goes round it again, over what's already placed, and tBand says how many notes or hits went round. With no loop, you get a bar of clicks to count you in. While the first take is still open, the Convert screen asks you to close the loop first, so the take decides its length. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
 
 ### MIDI files
 
@@ -212,7 +212,7 @@ tband kits                      List the sounds for every track
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
-Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files.
 
 Songs, your own sounds, mic recordings and your settings are kept in your config folder:
 
