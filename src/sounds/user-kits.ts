@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Sound, TrackKind } from '../engine/patch.js'
+import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
 import { configDirectory, fileSlug, writeFileAtomic } from '../song/song.js'
 import { loadDrumFolder } from './drums.js'
 import { LIBRARY } from './library.js'
@@ -28,10 +28,11 @@ export const saveUserKit = (sound: Sound): string => {
 const loadedFolders = new Set<string>()
 
 /**
-A drum kit made from samples keeps its WAVs in a folder next to its file.
-Load them once, so the engine can play the kit.
+A drum kit made from samples keeps its WAVs in a folder: the one it was
+loaded from with --samples, or one next to its file. Load them once, so the
+engine can play the kit.
 */
-const loadSamplesFor = (sound: Partial<Sound>): void => {
+const loadSamplesFor = (sound: Sound): void => {
   if (
     sound.kind !== 'drums' ||
     sound.drumKit === undefined ||
@@ -40,13 +41,52 @@ const loadSamplesFor = (sound: Partial<Sound>): void => {
     return
   }
 
-  const directory = path.join(kitsDirectory('drums'), slug(sound.drumKit))
+  const directory =
+    sound.samples ?? path.join(kitsDirectory('drums'), slug(sound.drumKit))
   if (loadedFolders.has(directory) || !fs.existsSync(directory)) {
     return
   }
 
   loadedFolders.add(directory)
   loadDrumFolder(directory, sound.drumKit)
+}
+
+/**
+Kits made with --samples this run, or found in a song that was opened, so
+the kit list can get back to them.
+*/
+const sampleKits: Sound[] = []
+
+/**
+Put a kit made from a folder of samples in the kit list. A kit of the same
+name takes its place.
+*/
+export const addSampleKit = (sound: Sound): void => {
+  const index = sampleKits.findIndex((kit) => kit.name === sound.name)
+  sampleKits[index === -1 ? sampleKits.length : index] = sound
+}
+
+/**
+Load the --samples kits a song's tracks play, and list them with the other
+kits. Returns the folders that are gone.
+*/
+export const loadSongSampleKits = (sounds: readonly Sound[]): string[] => {
+  const missing: string[] = []
+  for (const sound of sounds) {
+    if (sound.kind !== 'drums' || sound.samples === undefined) {
+      continue
+    }
+
+    if (!fs.existsSync(sound.samples)) {
+      missing.push(sound.samples)
+      continue
+    }
+
+    loadSamplesFor(sound)
+    addSampleKit(cloneSound(sound))
+  }
+
+  return missing
 }
 
 /**
@@ -85,9 +125,14 @@ export const loadUserKits = (kind: TrackKind): Sound[] => {
 }
 
 /**
-Every kit for a track: the built-in ones, then the user's.
+Every kit for a track: the built-in ones, the user's, then the ones made
+with --samples.
 */
-export const soundsFor = (kind: TrackKind): Sound[] => [
-  ...LIBRARY[kind],
-  ...loadUserKits(kind),
-]
+export const soundsFor = (kind: TrackKind): Sound[] => {
+  const kits = [...LIBRARY[kind], ...loadUserKits(kind)]
+  const names = new Set(kits.map((kit) => kit.name))
+  return [
+    ...kits,
+    ...sampleKits.filter((kit) => kit.kind === kind && !names.has(kit.name)),
+  ]
+}

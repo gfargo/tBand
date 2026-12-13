@@ -31,7 +31,7 @@ import {
   type Converted,
 } from './convert/to-song.js'
 import { PADS } from './drums/pads.js'
-import { TRACK_KINDS, type TrackKind } from './engine/patch.js'
+import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
   flagName,
@@ -45,7 +45,11 @@ import {
 } from './settings.js'
 import { loadDrumFolder } from './sounds/drums.js'
 import { LIBRARY } from './sounds/library.js'
-import { soundsFor } from './sounds/user-kits.js'
+import {
+  addSampleKit,
+  loadSongSampleKits,
+  soundsFor,
+} from './sounds/user-kits.js'
 import { bounceSong, songToMidi } from './song/export.js'
 import {
   BAR_TICKS,
@@ -90,7 +94,7 @@ const cli = meow(
     --view           Screen to start on: play, sound, song, convert, layers
                      or scenes
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
-                     added as a drum kit
+                     added as a drum kit the song remembers
     --convert        A WAV or MIDI file to offer on the Convert screen
                      (repeatable)
     --mic            Command that records the microphone as raw 16-bit mono
@@ -292,6 +296,13 @@ const opened =
     ? undefined
     : openSong(cli.flags.song)
 const song: Song = opened?.song ?? { ...newSong(), name: jamName() }
+// A kit made with --samples is found again in the folder it came from.
+for (const folder of loadSongSampleKits(
+  song.tracks.map((track) => track.sound)
+)) {
+  notices.push(`Can't find this song's drum samples in ${folder}`)
+}
+
 // A new song starts at the tempo, key and scale in the settings file; a
 // saved song keeps its own unless a flag says otherwise.
 const start = opened?.fresh === false ? flags : options
@@ -321,13 +332,16 @@ if (cli.flags.samples !== undefined) {
   } else {
     const drums = song.tracks.find((track) => track.sound.kind === 'drums')
     if (drums) {
+      // The folder saves with the song, and the kit joins the kit list.
       drums.sound = {
         ...drums.sound,
         name: loaded.name,
         drumKit: loaded.name,
+        samples: directory,
         description: `Your samples from ${directory}`,
         pads: {},
       }
+      addSampleKit(cloneSound(drums.sound))
     }
   }
 }

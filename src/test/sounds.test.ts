@@ -4,11 +4,13 @@ import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
 import { Band } from '../band/band.js'
-import { TRACK_KINDS } from '../engine/patch.js'
+import { writeKit } from '../convert/kit.js'
+import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
 import { BAR_TICKS, parseSong, serializeSong } from '../song/song.js'
+import { drumSounds, loadDrumFolder } from '../sounds/drums.js'
 import { LIBRARY } from '../sounds/library.js'
 import { sanitizeSound } from '../sounds/sanitize.js'
-import { loadUserKits } from '../sounds/user-kits.js'
+import { addSampleKit, loadUserKits, soundsFor } from '../sounds/user-kits.js'
 import { RATE } from './helpers.js'
 
 test('every library sound passes the check unchanged', (t) => {
@@ -142,4 +144,80 @@ test('a saved kit with bad values loads with the library’s', (t) => {
 
     fs.rmSync(home, { recursive: true })
   }
+})
+
+/**
+A folder with a kick.wav in it, for a --samples kit.
+*/
+const sampleFolder = (): string => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-samples-'))
+  const kick = Float32Array.from({ length: 2000 }, (_, index) =>
+    Math.sin(index / 9)
+  )
+  writeKit({ samples: { kick }, pads: [] }, directory, RATE)
+  return directory
+}
+
+const sampleKit = (directory: string, name: string): Sound => ({
+  ...cloneSound(LIBRARY.drums[0]!),
+  name,
+  drumKit: name,
+  samples: directory,
+  description: `Your samples from ${directory}`,
+  pads: {},
+})
+
+test('a --samples kit stays in the kit list', (t) => {
+  const directory = sampleFolder()
+  loadDrumFolder(directory, 'Listed kit')
+  const kit = sampleKit(directory, 'Listed kit')
+  addSampleKit(kit)
+  const band = new Band(RATE)
+  band.setSound(kit)
+  band.stepSound(1)
+  t.not(band.song.tracks[0]!.sound.name, 'Listed kit')
+  band.stepSound(-1)
+  t.is(band.song.tracks[0]!.sound.name, 'Listed kit')
+  t.is(band.song.tracks[0]!.sound.samples, directory)
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('a song made with --samples plays its own kit when opened again', (t) => {
+  const directory = sampleFolder()
+  const band = new Band(RATE)
+  band.song.tracks[0]!.sound = sampleKit(directory, 'Reopened kit')
+  const file = path.join(directory, 'song.json')
+  fs.writeFileSync(file, serializeSong(band.song))
+
+  const again = new Band(RATE)
+  again.load(file)
+  t.is(again.message, `Loaded ${band.song.name}`)
+  const { sound } = again.song.tracks[0]!
+  t.is(sound.samples, directory)
+  const tweak = { tune: 0, decay: 1, level: 1, pan: 0 }
+  t.not(
+    drumSounds('Reopened kit', 'kick', tweak),
+    drumSounds('Circuit', 'kick', tweak)
+  )
+  t.true(soundsFor('drums').some((kit) => kit.name === 'Reopened kit'))
+
+  // With the folder gone, the song says so.
+  fs.rmSync(directory, { recursive: true })
+  fs.mkdirSync(directory)
+  fs.writeFileSync(
+    file,
+    serializeSong({
+      ...band.song,
+      tracks: [
+        { ...band.song.tracks[0]!, sound: sampleKit('/no/such/kit', 'Gone') },
+        ...band.song.tracks.slice(1),
+      ],
+    })
+  )
+  again.load(file)
+  t.regex(
+    again.message ?? '',
+    /can't find its drum samples in \/no\/such\/kit/v
+  )
+  fs.rmSync(directory, { recursive: true })
 })

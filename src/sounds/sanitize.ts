@@ -112,6 +112,10 @@ export const sanitizeSound = (saved: unknown, base: Sound): Sound => {
       sound.drumKit = saved['drumKit']
     }
 
+    if (typeof saved['samples'] === 'string') {
+      sound.samples = saved['samples']
+    }
+
     const { pads } = saved
     if (isObject(pads)) {
       sound.pads = Object.fromEntries(

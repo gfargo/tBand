@@ -17,7 +17,11 @@ import {
   type Key,
 } from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
-import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
+import {
+  loadSongSampleKits,
+  saveUserKit,
+  soundsFor,
+} from '../sounds/user-kits.js'
 import { bounceSongInSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
@@ -1096,6 +1100,7 @@ export class Band {
     // Key changes and scene edits belong to the song they were made in.
     this.keyChanges.clear()
     this.sceneEdits.clear()
+    const missing = loadSongSampleKits(song.tracks.map((track) => track.sound))
     Object.assign(this.song, song)
     this.engine.tempo = song.tempo
     this.onTempo?.(song.tempo)
@@ -1110,7 +1115,11 @@ export class Band {
       watcher()
     }
 
-    this.say(`Loaded ${song.name}`)
+    this.say(
+      missing.length > 0
+        ? `Loaded ${song.name}; can't find its drum samples in ${missing[0]}`
+        : `Loaded ${song.name}`
+    )
   }
 
   /**
