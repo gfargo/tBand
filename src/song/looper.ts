@@ -1,7 +1,9 @@
+import { beatsBetween } from '@gfargo/tsoundkit/click'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
   BAR_TICKS,
+  BEATS_PER_BAR,
   MAX_TEMPO,
   MIN_TEMPO,
   PPQ,
@@ -805,11 +807,13 @@ export class Looper {
     this.scheduledTick = toTick
 
     if (this.song.metronome || this.state === 'armed') {
-      const firstBeat = Math.ceil(fromTick / PPQ)
-      for (let beat = firstBeat; beat * PPQ < toTick; beat++) {
+      for (const { beat, accent } of beatsBetween(fromTick, toTick, {
+        beatsPerBar: BEATS_PER_BAR,
+        ticksPerBeat: PPQ,
+      })) {
         this.engine.schedule(Math.round(this.frameAt(beat * PPQ)), {
           type: 'click',
-          accent: ((beat % 4) + 4) % 4 === 0,
+          accent,
         })
       }
     }

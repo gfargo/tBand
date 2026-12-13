@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fadeEdges, noise } from '@gfargo/tsoundkit/dsp'
+import { fadeEdges } from '@gfargo/tsoundkit/dsp'
 import { decodeWav, resample } from '@gfargo/tsoundkit/wav'
 import { KITS, type Kit } from './kits.js'
 import { PADS, type PadId } from './pads.js'
@@ -168,28 +168,4 @@ export const shapeSound = (
   }
 
   return shaped
-}
-
-/**
-Two short clicks for the metronome: high for the bar, low for the beats.
-*/
-export const metronomeSounds = (): {
-  high: Float32Array
-  low: Float32Array
-} => {
-  const click = (frequency: number) => {
-    const length = Math.round(SYNTH_RATE * 0.03)
-    const out = new Float32Array(length)
-    const random = noise(7)
-    for (let index = 0; index < length; index++) {
-      const t = index / SYNTH_RATE
-      out[index] =
-        Math.exp(-t / 0.006) *
-        (0.8 * Math.sin(2 * Math.PI * frequency * t) + 0.1 * random())
-    }
-
-    return fadeEdges(out, SYNTH_RATE, 0.0005, 0.003)
-  }
-
-  return { high: click(2000), low: click(1400) }
 }

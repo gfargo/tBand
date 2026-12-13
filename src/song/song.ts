@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
 import {
   configDirectory as sharedConfigDirectory,
   type ConfigPlaceOptions,
@@ -367,9 +368,12 @@ export const parseSong = (text: string): Song => {
   return song
 }
 
+/**
+Write a song in one step, as saving as you go does, so a crash or a closed
+terminal never leaves half a file.
+*/
 export const saveSong = (song: Song, file: string): void => {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, serializeSong(song))
+  writeFileAtomic(file, serializeSong(song))
 }
 
 export const loadSong = (file: string): Song =>
