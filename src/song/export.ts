@@ -1,17 +1,24 @@
 import { performance } from 'node:perf_hooks'
 import { setImmediate } from 'node:timers'
+import {
+  DRUM_CHANNEL,
+  encodeMidi,
+  type MidiNote,
+  type MidiTrack,
+} from '@gfargo/tsoundkit/midi'
 import { PADS } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
-import { encodeMidiFile, type MidiNote, type MidiTrack } from './midi.js'
 import { Looper } from './looper.js'
 import { isAudible, PPQ, trackEvents, type Song } from './song.js'
 
 const PROGRAMS = { bass: 38, chords: 4, lead: 80 } as const
 
 /**
-The loop as a MIDI file: drums on channel 10, the other tracks on their own
-channels, `passes` times through. Muted tracks, and the others while one is
+The loop as a MIDI file: a tempo track, then one track per part, with drums
+on channel 10 and the other tracks on their own channels, `passes` times
+through. The file is as long as the loop, so a sequencer loops it in time
+even when the last bar is quiet. Muted tracks, and the others while one is
 soloed, are left out, as they are from the WAV.
 */
 export const songToMidi = (song: Song, passes = 1): Uint8Array => {
@@ -42,7 +49,7 @@ export const songToMidi = (song: Song, passes = 1): Uint8Array => {
     const { kind } = track.sound
     return {
       name: `${kind[0]!.toUpperCase()}${kind.slice(1)} (${track.sound.name})`,
-      channel: kind === 'drums' ? 9 : index - 1,
+      channel: kind === 'drums' ? DRUM_CHANNEL : index - 1,
       notes,
       ...(kind !== 'drums' && { program: PROGRAMS[kind] }),
     }
@@ -50,7 +57,13 @@ export const songToMidi = (song: Song, passes = 1): Uint8Array => {
   const audible = tracks.filter((_, index) =>
     isAudible(song, song.tracks[index]!)
   )
-  return encodeMidiFile(audible, song.tempo, song.name)
+  return encodeMidi(audible, {
+    tempo: song.tempo,
+    name: song.name,
+    end: Math.round(loop * passes * scale),
+    // A tempo track and a track per part, even with only one part audible.
+    format: 1,
+  })
 }
 
 /**

@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,6 +18,7 @@ import {
   type Song,
 } from '../song/song.js'
 import { SONG_ITEMS } from '../ui/song-items.js'
+import { parseMidi } from './midi-file.js'
 
 const cMinor = {
   key: { root: 0, mode: 'minor' as const },
@@ -84,23 +84,101 @@ test('broken song files are refused', (t) => {
   t.throws(() => parseSong(JSON.stringify({ app: 'other', version: 1 })))
 })
 
-test('MIDI export writes a track per part', (t) => {
-  const midi = songToMidi(recorded())
-  const text = Buffer.from(midi).toString('latin1')
-  t.is(text.slice(0, 4), 'MThd')
+test('MIDI export writes a tempo track, then a track per part', (t) => {
+  const song = recorded()
+  song.name = 'Night drive'
+  const midi = parseMidi(songToMidi(song))
+  t.is(midi.format, 1)
+  t.is(midi.ticksPerBeat, 96)
   // A tempo track, then one for each part, empty or not.
-  t.is(text.split('MTrk').length - 1, 5)
+  t.is(midi.tracks.length, 5)
+  const [tempo, drums, bass, chords, lead] = midi.tracks
+  t.is(tempo!.name, 'Night drive')
+  t.is(tempo!.tempo, Math.round(60_000_000 / song.tempo))
+  t.deepEqual(tempo!.timeSignature, [4, 4])
+  t.deepEqual(
+    midi.tracks.slice(1).map((track) => track.name),
+    [
+      `Drums (${song.tracks[0]!.sound.name})`,
+      `Bass (${song.tracks[1]!.sound.name})`,
+      `Chords (${song.tracks[2]!.sound.name})`,
+      `Lead (${song.tracks[3]!.sound.name})`,
+    ]
+  )
+  // Drums on channel 10 with General MIDI notes and no program.
+  t.is(drums!.program, undefined)
+  t.deepEqual(drums!.notes, [
+    { tick: 0, note: 36, velocity: 127, duration: 12, channel: 9 },
+    { tick: 192, note: 38, velocity: 102, duration: 12, channel: 9 },
+  ])
+  // The others on their own channels, with a program each.
+  t.is(bass!.program, 38)
+  t.deepEqual(bass!.notes, [
+    { tick: 0, note: 36, velocity: 114, duration: 96, channel: 0 },
+  ])
+  t.is(chords!.program, 4)
+  t.is(lead!.program, 80)
+  t.deepEqual(lead!.notes, [])
+  // Every track lasts the whole loop, quiet end included.
+  t.true(midi.tracks.every((track) => track.end === BAR_TICKS))
+})
+
+test('MIDI export repeats the loop for each pass', (t) => {
+  const midi = parseMidi(songToMidi(recorded(), 2))
+  t.deepEqual(
+    midi.tracks[1]!.notes.map((note) => [note.tick, note.note]),
+    [
+      [0, 36],
+      [192, 38],
+      [BAR_TICKS, 36],
+      [BAR_TICKS + 192, 38],
+    ]
+  )
+  t.true(midi.tracks.every((track) => track.end === BAR_TICKS * 2))
+})
+
+test('MIDI export cuts a note that runs past the loop at its end', (t) => {
+  const song = recorded()
+  song.tracks[2]!.layers = [
+    {
+      events: [
+        { tick: 288, length: 300, velocity: 0.5, notes: [60, 64], cycle: 1 },
+      ],
+    },
+  ]
+  const { notes } = parseMidi(songToMidi(song)).tracks[3]!
+  t.deepEqual(
+    notes.map((note) => [note.note, note.tick, note.duration, note.channel]),
+    [
+      [60, 288, BAR_TICKS - 288, 1],
+      [64, 288, BAR_TICKS - 288, 1],
+    ]
+  )
 })
 
 test('MIDI export leaves out muted tracks, and the rest while one is soloed', (t) => {
-  const count = (song: Song) =>
-    Buffer.from(songToMidi(song)).toString('latin1').split('MTrk').length - 1
+  const names = (song: Song) =>
+    parseMidi(songToMidi(song))
+      .tracks.slice(1)
+      .map((track) => track.name!.split(' ', 1)[0])
   const muted = recorded()
   muted.tracks[1]!.muted = true
-  t.is(count(muted), 4)
+  t.deepEqual(names(muted), ['Drums', 'Chords', 'Lead'])
   const soloed = recorded()
   soloed.tracks[0]!.soloed = true
-  t.is(count(soloed), 2)
+  // Still a tempo track and a track of its own, as with more parts.
+  t.deepEqual(names(soloed), ['Drums'])
+  t.is(parseMidi(songToMidi(soloed)).format, 1)
+})
+
+test('a MIDI export from the Song screen never writes over another file', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const band = new Band(44_100, recorded())
+  const file = path.join(directory, 'take.mid')
+  t.is(band.exportMidi(file), file)
+  t.is(band.exportMidi(file), path.join(directory, 'take-2.mid'))
+  t.is(band.message, 'Wrote take-2.mid')
+  t.deepEqual(fs.readdirSync(directory).toSorted(), ['take-2.mid', 'take.mid'])
 })
 
 test('a new jam never takes the name of a saved song', (t) => {

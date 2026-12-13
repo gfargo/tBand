@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { AudioOutput } from '../audio/output.js'
 import { PADS, type PadId } from '../drums/pads.js'
@@ -631,11 +632,21 @@ export class Band {
     this.say(`Loaded ${song.name}`)
   }
 
+  /**
+  Write the loop as a MIDI file. A file already there is kept: the new one
+  gets a number on the end instead.
+  */
   exportMidi(file: string, passes = 1): string {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, songToMidi(this.song, passes))
-    this.say(`Wrote ${path.basename(file)}`)
-    return file
+    const directory = path.dirname(file)
+    fs.mkdirSync(directory, { recursive: true })
+    const written = writeNewFile(
+      directory,
+      path.basename(file, '.mid'),
+      '.mid',
+      songToMidi(this.song, passes)
+    )
+    this.say(`Wrote ${path.basename(written)}`)
+    return written
   }
 
   /**
