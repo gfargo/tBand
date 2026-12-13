@@ -9,6 +9,7 @@ import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { DRUM_CHANNEL, encodeMidi } from '@gfargo/tsoundkit/midi'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { Band } from '../band/band.js'
 import { Converter } from '../convert/converter.js'
 import {
@@ -24,7 +25,7 @@ import { songToMidi } from '../song/export.js'
 import { BAR_TICKS, newSong, type RecordedEvent } from '../song/song.js'
 import ConvertPanel from '../ui/convert-panel.js'
 import { HELP_SECTIONS } from '../ui/help.js'
-import { RATE } from './helpers.js'
+import { advance, hum, RATE, tap } from './helpers.js'
 
 /**
 A loop saved by tPiano 0.x (key 9): seven notes, C D E F G A B, at 120 BPM,
@@ -443,6 +444,50 @@ test('drums only go on the drums track, and notes only on the others', async (t)
   converter.run()
   t.regex(converter.getState().status!, /^loop\.mid has no drums/v)
   t.is(band.song.tracks[0]!.layers.length, 0)
+  await converter.dispose()
+})
+
+test('a file waits for the first take to close, so the loop keeps its length', async (t) => {
+  const band = new Band(RATE)
+  band.setTempo(120)
+  band.song.metronome = false
+  const converter = converterWith(band, {
+    'loop.mid': bytes(TPIANO_LOOP),
+    'line.wav': encodeWav(hum([60, 64], 0.25), RATE, 1),
+  })
+  band.record()
+  advance(band, 0.2)
+  tap(band, 'x')
+  advance(band, 0.5)
+  t.is(band.looper.state, 'first')
+  band.selectTrack(3)
+  for (const source of ['line.wav', 'loop.mid']) {
+    t.true(value(converter, 'source')!.startsWith(source))
+    converter.run()
+    t.is(
+      converter.getState().status,
+      'Close the loop first, then bring the file in'
+    )
+    converter.change(0, 1)
+  }
+
+  t.is(band.song.loopTicks, 0)
+  t.is(band.song.tracks[3]!.layers.length, 0)
+  // Closed after a bar, the take sets the loop and the file fits in it.
+  advance(band, 1.3)
+  band.record()
+  t.is(band.song.loopTicks, BAR_TICKS)
+  converter.change(0, 1)
+  t.true(value(converter, 'source')!.startsWith('loop.mid'))
+  converter.run()
+  t.regex(
+    converter.getState().status!,
+    /^Added 6 notes .* Left out 1 note past the loop's 1 bar\.$/v
+  )
+  t.is(band.song.loopTicks, BAR_TICKS)
+  t.is(band.song.tracks[3]!.layers.length, 1)
+  t.is(band.song.tracks[0]!.layers[0]!.events[0]!.tick, 0)
+  band.looper.stop()
   await converter.dispose()
 })
 
