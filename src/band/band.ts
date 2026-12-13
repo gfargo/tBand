@@ -51,12 +51,14 @@ type HeldKey = {
 }
 
 /**
-A key change, kept so it can be taken back: the key before, and the notes
-it moved on each track.
+A key change, kept so it can be taken back: the key before, the notes it
+moved on each track, and whether notes followed the key, so notes recorded
+after it go back too.
 */
 type KeyChange = {
   key: Key
   moved: Array<{ track: number; notes: MovedNotes[] }>
+  followed: boolean
 }
 
 /**
@@ -621,7 +623,7 @@ export class Band {
 
     this.song.key = key
     this.previousChord = undefined
-    this.keyChanges.add({ key: before, moved })
+    this.keyChanges.add({ key: before, moved, followed: this.song.followKey })
     if (moved.length > 0) {
       this.say(`Moved the notes to ${keyName(key)}; Backspace takes it back`)
     } else {
@@ -640,6 +642,23 @@ export class Band {
     }
 
     this.releaseAll()
+    // Notes recorded since the change go back by scale degree, as the
+    // change moved the others; those it moved get their own notes back.
+    let overdubs = false
+    if (change.followed) {
+      const now = this.song.key
+      for (const [index, track] of this.song.tracks.entries()) {
+        if (track.sound.kind === 'drums') {
+          continue
+        }
+
+        const back = this.looper.mapNotes(index, (each) =>
+          each.map((note) => moveToKey(note, now, change.key))
+        )
+        overdubs ||= back.length > 0
+      }
+    }
+
     for (const { track, notes } of change.moved) {
       this.looper.restoreNotes(track, notes)
     }
@@ -647,7 +666,7 @@ export class Band {
     this.song.key = change.key
     this.previousChord = undefined
     this.say(
-      `Back to ${keyName(change.key)}${change.moved.length > 0 ? ', notes and all' : ''}`
+      `Back to ${keyName(change.key)}${overdubs || change.moved.length > 0 ? ', notes and all' : ''}`
     )
   }
 

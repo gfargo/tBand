@@ -333,23 +333,35 @@ export const frequencyToMidi = (frequency: number): number =>
 
 /**
 How far the tonic moves from one key to another, the short way round:
--6 to +5 semitones.
+-6 to +6 semitones. A tritone goes down to a higher pitch class and up to a
+lower one, so a tritone there and back comes home in the same octave.
 */
-export const rootShift = (from: Key, to: Key): number =>
-  ((((to.root - from.root + 6) % 12) + 12) % 12) - 6
+export const rootShift = (from: Key, to: Key): number => {
+  const shift = ((((to.root - from.root + 6) % 12) + 12) % 12) - 6
+  return shift === -6 && to.root < from.root ? 6 : shift
+}
+
+/**
+The 12 steps above the tonic in the order a key change keeps: the notes of
+the scale first, then the ones outside it, each low to high.
+*/
+const stepOrder = (mode: Mode): number[] => [
+  ...DIATONIC[mode],
+  ...CHROMATIC.filter((step) => !DIATONIC[mode].includes(step)),
+]
 
 /**
 Move a note from one key to another by scale degree: a note on a step of
 the key's scale lands on the same step of the new one, so the 3rd of C minor
-becomes the 3rd of D major. A note outside the scale keeps its distance from
-the tonic. The tonic moves the short way round.
+becomes the 3rd of D major. A note outside the scale lands on the note
+outside the new scale in the same place, so changing key and back always
+gives the notes you had. The tonic moves the short way round.
 */
 export const moveToKey = (note: number, from: Key, to: Key): number => {
   const relative = note - from.root
   const octave = Math.floor(relative / 12)
   const step = relative - octave * 12
-  const degree = DIATONIC[from.mode].indexOf(step)
-  const target = degree === -1 ? step : DIATONIC[to.mode][degree]!
+  const target = stepOrder(to.mode)[stepOrder(from.mode).indexOf(step)]!
   const moved = from.root + rootShift(from, to) + octave * 12 + target
   return Math.min(127, Math.max(0, moved))
 }

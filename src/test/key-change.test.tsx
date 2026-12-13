@@ -44,6 +44,47 @@ test('notes move by scale degree', (t) => {
   t.is(moveToKey(58, cMinor, dMinor), 60)
 })
 
+const everyKey: Key[] = Array.from({ length: 24 }, (_, index) => ({
+  root: index % 12,
+  mode: index < 12 ? 'major' : 'minor',
+}))
+
+test('changing key and back gives the same notes, for every key and mode', (t) => {
+  for (const from of everyKey) {
+    for (const to of everyKey) {
+      for (let note = 24; note <= 103; note++) {
+        const there = moveToKey(note, from, to)
+        t.is(
+          moveToKey(there, to, from),
+          note,
+          `${note} from ${from.root} ${from.mode} to ${to.root} ${to.mode}`
+        )
+      }
+    }
+  }
+})
+
+test('minor to major and back keeps notes outside the scale', (t) => {
+  // E, the 3rd of C major, is outside C minor.
+  const twice = (note: number) =>
+    moveToKey(moveToKey(note, cMinor, cMajor), cMajor, cMinor)
+  t.is(twice(64), 64)
+  t.is(twice(71), 71)
+  // Notes outside the scale stay outside it, a half step at most away.
+  for (const note of [61, 64, 66, 69, 71]) {
+    const moved = moveToKey(note, cMinor, cMajor)
+    t.false([0, 2, 4, 5, 7, 9, 11].includes(moved % 12), String(note))
+    t.true(Math.abs(moved - note) <= 1)
+  }
+})
+
+test('a tritone there and back stays in the same octave', (t) => {
+  const fSharpMinor: Key = { root: 6, mode: 'minor' }
+  t.is(rootShift(cMinor, fSharpMinor), -6)
+  t.is(rootShift(fSharpMinor, cMinor), 6)
+  t.is(moveToKey(moveToKey(60, cMinor, fSharpMinor), fSharpMinor, cMinor), 60)
+})
+
 test('in the same mode, every play key’s note moves to what that key plays in the new key', (t) => {
   for (const scale of ['pentatonic', 'diatonic', 'chromatic'] as const) {
     for (const to of [dMinor, aMinor]) {
@@ -172,6 +213,31 @@ test('a key change is taken back, notes and all, one at a time', (t) => {
   t.deepEqual(notesOf(band, 2), [[48, 60, 63, 67]])
   band.undoKey()
   t.is(band.message, 'No key change to take back')
+})
+
+test('taking a key change back moves what was recorded since back too', (t) => {
+  const band = recorded()
+  band.setKey(dMinor)
+  // An overdub in D minor: D and F, the 1st and 3rd.
+  band.looper.addLayer(3, [
+    { tick: 192, length: 90, velocity: 0.8, notes: [74, 77], cycle: -1 },
+  ])
+  band.undoKey()
+  t.is(band.message, 'Back to C minor, notes and all')
+  t.deepEqual(notesOf(band, 3), [[72], [72, 75]])
+  t.deepEqual(notesOf(band, 1), [[36], [39]])
+})
+
+test('with notes staying as played, an overdub stays too when the key goes back', (t) => {
+  const band = recorded()
+  band.toggleFollowKey()
+  band.setKey(dMinor)
+  band.looper.addLayer(3, [
+    { tick: 192, length: 90, velocity: 0.8, notes: [74], cycle: -1 },
+  ])
+  band.toggleFollowKey()
+  band.undoKey()
+  t.deepEqual(notesOf(band, 3), [[72], [74]])
 })
 
 test('the notes can stay as played instead', (t) => {
