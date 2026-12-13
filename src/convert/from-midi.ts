@@ -226,5 +226,5 @@ export const midiToEvents = (
   }
 
   events.sort((a, b) => a.tick - b.tick)
-  return { events, loopTicks, dropped, unknown }
+  return { events, loopTicks, dropped, folded: 0, unknown }
 }

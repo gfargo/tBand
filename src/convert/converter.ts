@@ -407,8 +407,9 @@ export class Converter implements ConvertControls {
         parts.push(
           `Added the beat to ${label} as a new layer; Backspace undoes it.`
         )
-        if (converted.dropped > 0) {
-          parts.push(leftOut(converted, 'hit'))
+        const outside = leftOut(converted, 'hit')
+        if (outside !== '') {
+          parts.push(outside)
         }
       }
 

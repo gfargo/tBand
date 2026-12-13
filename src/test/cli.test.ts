@@ -106,6 +106,40 @@ test('export and convert run without a terminal', (t) => {
   t.regex(runBin('convert').stderr, /^Name a WAV or MIDI file/v)
 })
 
+test('a mistyped flag is refused', (t) => {
+  const result = run('export', 'out.wav', '--tmepo', '100')
+  t.not(result.status, 0)
+  t.regex(result.stderr, /Unknown flag\s+--tmepo/v)
+})
+
+test('export refuses a file that isn’t .wav or .mid', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-ext-'))
+  const song = path.join(directory, 'one.json')
+  const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'One',
+      loopTicks: 384,
+      tracks: [{ layers: [{ events: [hit] }] }],
+    })
+  )
+  const mp3 = path.join(directory, 'one.mp3')
+  const refused = run('export', mp3, '--song', song)
+  t.is(refused.status, 1)
+  t.is(refused.stderr, 'Export writes a .wav or .mid file, not .mp3\n')
+  t.false(fs.existsSync(mp3))
+  t.regex(
+    run('export', path.join(directory, 'one'), '--song', song).stderr,
+    /add one to the name/v
+  )
+  t.is(run('export', path.join(directory, 'ONE.MID'), '--song', song).status, 0)
+  t.true(fs.existsSync(path.join(directory, 'ONE.MID')))
+  fs.rmSync(directory, { recursive: true })
+})
+
 test('--key on a saved song moves its notes, as the app does', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-key-'))
   const song = path.join(directory, 'bass.json')

@@ -1,8 +1,9 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
-import { fileSlug, listSongs } from '../song/song.js'
+import { fileSlug, listSongs, songsDirectory } from '../song/song.js'
 
 /**
 One line on the Song screen: a setting to change with ← → or an action to
@@ -19,6 +20,43 @@ export type SongItem = {
   */
   opens?: 'rename' | 'browse'
 }
+
+/**
+A count of the saved songs that reads the songs folder again when the
+folder changes, and at most once a second otherwise (a folder's time can
+miss a change made in the same instant), not every time the Song screen
+draws.
+*/
+export const songCounter = (
+  read: () => readonly string[] = listSongs,
+  now: () => number = Date.now
+): (() => number) => {
+  let counted:
+    | { directory: string; modified: number; at: number; count: number }
+    | undefined
+  return () => {
+    const directory = songsDirectory()
+    let modified = -1
+    try {
+      modified = fs.statSync(directory).mtimeMs
+    } catch {
+      // No songs folder yet.
+    }
+
+    const at = now()
+    if (
+      counted?.directory !== directory ||
+      counted.modified !== modified ||
+      at - counted.at >= 1000
+    ) {
+      counted = { directory, modified, at, count: read().length }
+    }
+
+    return counted.count
+  }
+}
+
+const savedSongCount = songCounter()
 
 export const timestamp = (): string =>
   new Date()
@@ -111,7 +149,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
   {
     label: 'Open song',
     value() {
-      const count = listSongs().length
+      const count = savedSongCount()
       return count === 0
         ? 'no saved songs yet'
         : `${count} saved (Enter lists them)`

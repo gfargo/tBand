@@ -141,6 +141,8 @@ const cli = meow(
 `,
   {
     importMeta: import.meta,
+    // A mistyped flag stops with a message instead of being ignored.
+    allowUnknownFlags: false,
     flags: {
       song: { type: 'string', shortFlag: 's' },
       tempo: { type: 'number', shortFlag: 't' },
@@ -380,6 +382,13 @@ switch (command) {
       )
     }
 
+    const extension = path.extname(rest[0] ?? '.wav').toLowerCase()
+    if (extension !== '.wav' && extension !== '.mid') {
+      fail(
+        `Export writes a .wav or .mid file${extension === '' ? '; add one to the name' : `, not ${extension}`}`
+      )
+    }
+
     if (sceneFlag !== undefined) {
       if (sceneFlag > song.scenes.length) {
         fail(
@@ -403,7 +412,7 @@ switch (command) {
     const file = path.resolve(
       rest[0] ?? `${song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}.wav`
     )
-    const midi = file.toLowerCase().endsWith('.mid')
+    const midi = extension === '.mid'
     const passes = passesFlag ?? (midi ? 1 : 2)
     try {
       fs.writeFileSync(
