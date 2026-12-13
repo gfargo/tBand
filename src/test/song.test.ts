@@ -17,7 +17,6 @@ import {
   songFile,
   type Song,
 } from '../song/song.js'
-import { SONG_ITEMS } from '../ui/song-items.js'
 import { parseMidi } from './midi-file.js'
 
 const cMinor = {
@@ -213,8 +212,7 @@ test('opening another song saves the one being played first', (t) => {
     saveSong({ ...recorded(), name: 'Other' }, songFile('Other'))
     const band = new Band(44_100, { ...recorded(), name: 'Jam A' })
     band.selectTrack(2)
-    const open = SONG_ITEMS.find((item) => item.label === 'Open song')!
-    open.action!(band)
+    t.true(band.open(songFile('Other')))
     t.is(band.song.name, 'Other')
     t.is(band.looper.recordTrack, 0)
     t.is(loadSong(songFile('Jam A')).name, 'Jam A')

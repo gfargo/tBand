@@ -23,11 +23,14 @@ import {
   MAX_TEMPO,
   MIN_TEMPO,
   QUANTIZE_STEPS,
+  hasNotes,
   loadSong,
   newSong,
   newTrack,
   saveSong,
+  serializeSong,
   songFile,
+  songsDirectory,
   type Song,
 } from '../song/song.js'
 import { playForKey, type Played } from './layout.js'
@@ -727,6 +730,93 @@ export class Band {
     saveSong(this.song, file)
     this.say(`Saved ${path.basename(file)}`)
     return file
+  }
+
+  /**
+  Give the song a new name. A song in the songs folder moves to the file
+  for its new name, so saving as you go follows it; a song opened from a
+  file elsewhere keeps its file. It never writes over another song: when a
+  song is already saved under the new name, nothing changes and it says
+  so. Returns whether the song now has that name.
+  */
+  rename(name: string): boolean {
+    const next = name.trim().replaceAll(/\s+/gv, ' ')
+    if (next === '') {
+      this.say('A song needs a name', { stay: true })
+      return false
+    }
+
+    const old = this.song.name
+    if (next === old) {
+      this.say(`It's already called ${next}`)
+      return true
+    }
+
+    const from = this.songPath()
+    const inFolder =
+      this.file === undefined ||
+      path.resolve(path.dirname(this.file)) === path.resolve(songsDirectory())
+    const to = inFolder ? songFile(next) : from
+    const moving = path.resolve(to) !== path.resolve(from)
+    if (moving && fs.existsSync(to)) {
+      this.say(
+        `There's already a song saved as ${path.basename(to)}; pick another name`,
+        { stay: true }
+      )
+      return false
+    }
+
+    const onDisk = fs.existsSync(from)
+    this.song.name = next
+    if (onDisk || hasNotes(this.song)) {
+      try {
+        fs.mkdirSync(path.dirname(to), { recursive: true })
+        // `wx` fails rather than write over a file that turned up meanwhile.
+        fs.writeFileSync(to, serializeSong(this.song), {
+          flag: moving ? 'wx' : 'w',
+        })
+      } catch (error) {
+        this.song.name = old
+        this.say(`Couldn't rename: ${(error as Error).message}`, {
+          stay: true,
+        })
+        return false
+      }
+
+      if (moving && onDisk) {
+        fs.rmSync(from, { force: true })
+      }
+    }
+
+    if (this.file !== undefined) {
+      this.file = to
+    }
+
+    this.say(
+      moving && onDisk
+        ? `Renamed ${old} to ${next} (${path.basename(to)})`
+        : `Renamed ${old} to ${next}`
+    )
+    return true
+  }
+
+  /**
+  Open another saved song. Opening replaces this one, so it saves first when
+  anything is recorded. Returns false when `file` is this song's own file.
+  */
+  open(file: string): boolean {
+    if (path.resolve(file) === path.resolve(this.songPath())) {
+      this.say(`${this.song.name} is the song that's open`)
+      return false
+    }
+
+    const saved = hasNotes(this.song) ? this.save() : undefined
+    this.load(file)
+    if (saved !== undefined) {
+      this.say(`Saved ${path.basename(saved)} and opened ${this.song.name}`)
+    }
+
+    return true
   }
 
   /**
