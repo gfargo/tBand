@@ -1,7 +1,14 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+import {
+  gridTicks,
+  isQuantize,
+  type Quantize,
+} from '@gfargo/tsoundkit/quantize'
 import {
   configDirectory as sharedConfigDirectory,
   type ConfigPlaceOptions,
@@ -78,18 +85,38 @@ export type TrackState = {
   octave: number
 }
 
-export type Quantize = 'off' | '1/4' | '1/8' | '1/16' | '1/32'
+/**
+One scene: a loop of its own, with its own layers on each track. The song
+plays one scene at a time.
+*/
+export type Scene = {
+  /**
+  Loop length in ticks, 0 until the scene has a loop.
+  */
+  loopTicks: number
+  /**
+  Each track's layers, in track order.
+  */
+  layers: Layer[][]
+}
 
-export const QUANTIZE_STEPS: readonly Quantize[] = [
-  'off',
-  '1/4',
-  '1/8',
-  '1/16',
-  '1/32',
-]
+/**
+How many scenes a song can hold.
+*/
+export const MAX_SCENES = 8
 
+export { QUANTIZE_STEPS, type Quantize } from '@gfargo/tsoundkit/quantize'
+
+/**
+The grid new songs start on, unless the settings file names another.
+*/
+export const DEFAULT_QUANTIZE: Quantize = '1/16'
+
+/**
+How far apart the grid lines are, in ticks (0 when off).
+*/
 export const quantizeTicks = (quantize: Quantize): number =>
-  quantize === 'off' ? 0 : (PPQ * 4) / Number(quantize.split('/', 2)[1])
+  gridTicks(quantize, PPQ)
 
 export type Song = {
   name: string
@@ -108,6 +135,17 @@ export type Song = {
   */
   followKey: boolean
   tracks: TrackState[]
+  /**
+  Every scene, in order. The one at `scene` plays: its loop length and
+  layers live in `loopTicks` and each track's `layers` while it does, so
+  its entry here is only brought up to date by `storeScene`. Read scenes
+  with `sceneAt`.
+  */
+  scenes: Scene[]
+  /**
+  The scene that plays, counted from 0.
+  */
+  scene: number
 }
 
 export const newTrack = (sound: Sound): TrackState => ({
@@ -126,11 +164,78 @@ export const newSong = (): Song => ({
   key: { root: 0, mode: 'minor' },
   scale: 'pentatonic',
   loopTicks: 0,
-  quantize: '1/16',
+  quantize: DEFAULT_QUANTIZE,
   metronome: true,
   followKey: true,
   tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
+  scenes: [{ loopTicks: 0, layers: TRACK_KINDS.map(() => []) }],
+  scene: 0,
 })
+
+/**
+A scene as it stands: the one playing is read from the tracks.
+*/
+export const sceneAt = (song: Song, index: number): Scene | undefined =>
+  index === song.scene
+    ? {
+        loopTicks: song.loopTicks,
+        layers: song.tracks.map((track) => track.layers),
+      }
+    : song.scenes[index]
+
+/**
+Every scene as it stands, the one playing included.
+*/
+export const allScenes = (song: Song): Scene[] =>
+  song.scenes.map((_, index) => sceneAt(song, index)!)
+
+/**
+Bring the playing scene's entry in `scenes` up to date.
+*/
+export const storeScene = (song: Song): void => {
+  song.scenes[song.scene] = sceneAt(song, song.scene)!
+}
+
+/**
+Make another scene the one that plays: its loop length and layers move
+into the song and its tracks. The scene playing before is stored first.
+*/
+export const enterScene = (song: Song, index: number): void => {
+  const scene = song.scenes[index]
+  if (scene === undefined) {
+    return
+  }
+
+  storeScene(song)
+  song.scene = index
+  song.loopTicks = scene.loopTicks
+  for (const [track, state] of song.tracks.entries()) {
+    state.layers = scene.layers[track] ?? []
+  }
+}
+
+/**
+A copy of a scene's layers that shares nothing with it.
+*/
+export const copyScene = (scene: Scene): Scene => ({
+  loopTicks: scene.loopTicks,
+  layers: scene.layers.map((layers) =>
+    layers.map((layer) => ({
+      events: layer.events.map((event) => ({
+        ...event,
+        ...(event.notes && { notes: [...event.notes] }),
+        cycle: -1,
+      })),
+      ...(layer.muted && { muted: true }),
+    }))
+  ),
+})
+
+/**
+Whether a scene has anything recorded.
+*/
+export const sceneHasNotes = (scene: Scene): boolean =>
+  scene.layers.some((layers) => layers.some((layer) => layer.events.length > 0))
 
 /**
 Every note recorded on a track, muted layers too.
@@ -144,8 +249,14 @@ The notes a track plays: its layers that aren't muted.
 export const heardEvents = (track: TrackState): RecordedEvent[] =>
   track.layers.flatMap((layer) => (layer.muted ? [] : layer.events))
 
+/**
+Whether anything is recorded, in any scene.
+*/
 export const hasNotes = (song: Song): boolean =>
-  song.tracks.some((track) => trackEvents(track).length > 0)
+  song.tracks.some((track) => trackEvents(track).length > 0) ||
+  song.scenes.some(
+    (scene, index) => index !== song.scene && sceneHasNotes(scene)
+  )
 
 /**
 Whether a track can be heard: not muted, and soloed if any track is.
@@ -199,23 +310,42 @@ export const songsDirectory = (): string =>
 
 export const SONG_VERSION = 1
 
+const savedLayers = (layers: readonly Layer[]) =>
+  layers
+    .filter((layer) => layer.events.length > 0)
+    .map((layer) => ({
+      // Every recorded note plays from the first pass after loading.
+      events: layer.events.map((event) => ({ ...event, cycle: -1 })),
+      // Left out unless set, so songs read the same in older versions.
+      ...(layer.muted && { muted: true }),
+    }))
+
 export const serializeSong = (song: Song): string => {
-  type SavedSong = Song & { version: number; app: 'tband' }
+  type SavedSong = Omit<Song, 'scenes' | 'scene'> & {
+    version: number
+    app: 'tband'
+    scene?: number
+    scenes?: Scene[]
+  }
+  const { scenes, scene, ...rest } = song
   const saved: SavedSong = {
     app: 'tband',
     version: SONG_VERSION,
-    ...song,
-    // Every recorded note plays from the first pass after loading.
+    ...rest,
+    // The playing scene is in the tracks, as in a song with no scenes, so
+    // older versions open it.
     tracks: song.tracks.map((track) => ({
       ...track,
-      layers: track.layers
-        .filter((layer) => layer.events.length > 0)
-        .map((layer) => ({
-          events: layer.events.map((event) => ({ ...event, cycle: -1 })),
-          // Left out unless set, so songs read the same in older versions.
-          ...(layer.muted && { muted: true }),
-        })),
+      layers: savedLayers(track.layers),
     })),
+    // A song with one scene is saved as before.
+    ...(scenes.length > 1 && {
+      scene,
+      scenes: allScenes(song).map((each) => ({
+        loopTicks: each.loopTicks,
+        layers: each.layers.map((layers) => savedLayers(layers)),
+      })),
+    }),
   }
   return JSON.stringify(saved, undefined, 1)
 }
@@ -231,11 +361,47 @@ const numberOr = (value: unknown, fallback: number): number => {
   return number === 0 || Number.isNaN(number) ? fallback : number
 }
 
+export type SongDefaults = {
+  /**
+  The grid for a song that doesn't name its own.
+  */
+  quantize?: Quantize
+}
+
+/**
+Read a track's saved layers, keeping the notes that make sense.
+*/
+const parseLayers = (saved: unknown[]): Layer[] =>
+  saved.filter(isObject).map((layer) => ({
+    events: (Array.isArray(layer['events']) ? layer['events'] : [])
+      .filter(isObject)
+      .filter(
+        (event) =>
+          typeof event['tick'] === 'number' &&
+          (Array.isArray(event['notes']) || typeof event['pad'] === 'string')
+      )
+      .map((event) => ({
+        tick: Math.max(0, event['tick'] as number),
+        length: Math.max(0, numberOr(event['length'], 0)),
+        velocity: Math.min(1, Math.max(0, numberOr(event['velocity'], 0.8))),
+        ...(Array.isArray(event['notes'])
+          ? {
+              notes: (event['notes'] as unknown[])
+                .filter((note): note is number => typeof note === 'number')
+                .map((note) => Math.min(127, Math.max(0, Math.round(note)))),
+            }
+          : { pad: event['pad'] as PadId }),
+        cycle: -1,
+      })),
+    ...(layer['muted'] === true && { muted: true }),
+  }))
+
 /**
 Read a saved song, keeping what makes sense and filling in the rest, so a
-hand-edited file loads as far as it can.
+hand-edited file loads as far as it can. A song's own grid wins over
+`defaults`.
 */
-export const parseSong = (text: string): Song => {
+export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
   const data: unknown = JSON.parse(text)
   if (!isObject(data) || data['app'] !== 'tband') {
     throw new Error("This isn't a tBand song")
@@ -271,8 +437,10 @@ export const parseSong = (text: string): Song => {
     song.loopTicks = Math.round(data['loopTicks'])
   }
 
-  if (QUANTIZE_STEPS.includes(data['quantize'] as Quantize)) {
-    song.quantize = data['quantize'] as Quantize
+  if (isQuantize(data['quantize'])) {
+    song.quantize = data['quantize']
+  } else if (defaults.quantize !== undefined) {
+    song.quantize = defaults.quantize
   }
 
   if (typeof data['metronome'] === 'boolean') {
@@ -327,39 +495,47 @@ export const parseSong = (text: string): Song => {
       track.muted = saved['muted'] === true
       track.soloed = saved['soloed'] === true
       if (Array.isArray(saved['layers'])) {
-        track.layers = (saved['layers'] as unknown[])
-          .filter(isObject)
-          .map((layer) => ({
-            events: (Array.isArray(layer['events']) ? layer['events'] : [])
-              .filter(isObject)
-              .filter(
-                (event) =>
-                  typeof event['tick'] === 'number' &&
-                  (Array.isArray(event['notes']) ||
-                    typeof event['pad'] === 'string')
-              )
-              .map((event) => ({
-                tick: Math.max(0, event['tick'] as number),
-                length: Math.max(0, numberOr(event['length'], 0)),
-                velocity: Math.min(
-                  1,
-                  Math.max(0, numberOr(event['velocity'], 0.8))
-                ),
-                ...(Array.isArray(event['notes'])
-                  ? {
-                      notes: (event['notes'] as unknown[])
-                        .filter(
-                          (note): note is number => typeof note === 'number'
-                        )
-                        .map((note) =>
-                          Math.min(127, Math.max(0, Math.round(note)))
-                        ),
-                    }
-                  : { pad: event['pad'] as PadId }),
-                cycle: -1,
-              })),
-            ...(layer['muted'] === true && { muted: true }),
-          }))
+        track.layers = parseLayers(saved['layers'])
+      }
+    }
+  }
+
+  song.scenes = [
+    {
+      loopTicks: song.loopTicks,
+      layers: song.tracks.map((track) => track.layers),
+    },
+  ]
+  song.scene = 0
+  const { scenes } = data
+  if (Array.isArray(scenes)) {
+    const read = scenes
+      .filter(isObject)
+      .slice(0, MAX_SCENES)
+      .map((scene) => ({
+        loopTicks:
+          typeof scene['loopTicks'] === 'number' && scene['loopTicks'] >= 0
+            ? Math.round(scene['loopTicks'])
+            : 0,
+        layers: TRACK_KINDS.map((_, index) => {
+          const layers: unknown = Array.isArray(scene['layers'])
+            ? (scene['layers'] as unknown[])[index]
+            : undefined
+          return Array.isArray(layers) ? parseLayers(layers) : []
+        }),
+      }))
+    if (read.length > 0) {
+      const index =
+        typeof data['scene'] === 'number'
+          ? Math.min(read.length - 1, Math.max(0, Math.round(data['scene'])))
+          : 0
+      // The scenes hold the playing one too; the tracks' copy of it is for
+      // older versions.
+      song.scenes = read
+      song.scene = index
+      song.loopTicks = read[index]!.loopTicks
+      for (const [track, state] of song.tracks.entries()) {
+        state.layers = read[index]!.layers[track] ?? []
       }
     }
   }
@@ -367,23 +543,46 @@ export const parseSong = (text: string): Song => {
   return song
 }
 
+/**
+Write a file whole or not at all (temp file beside it, fsync, rename), with
+tSoundKit's writer. Kits use it too.
+*/
+export { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+
+/**
+Write a song in one step, as saving as you go does, so a crash or a closed
+terminal never leaves half a file.
+*/
 export const saveSong = (song: Song, file: string): void => {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, serializeSong(song))
+  writeFileAtomic(file, serializeSong(song))
 }
 
-export const loadSong = (file: string): Song =>
-  parseSong(fs.readFileSync(file, 'utf8'))
+export const loadSong = (file: string, defaults?: SongDefaults): Song =>
+  parseSong(fs.readFileSync(file, 'utf8'), defaults)
 
 /**
 A file name for the song in the songs folder.
 */
-export const songFile = (name: string): string => {
+export const songFile = (name: string): string =>
+  path.join(songsDirectory(), `${fileSlug(name, 'untitled')}.json`)
+
+/**
+A name for a file: lower case letters and digits joined by dashes. A name
+with none of those, such as one in another script, gets a short hash of
+itself, so two such names never share a file.
+*/
+export const fileSlug = (name: string, fallback: string): string => {
   const slug = name
     .toLowerCase()
     .replaceAll(/[^\da-z]+/gv, '-')
     .replaceAll(/^-|-$/gv, '')
-  return path.join(songsDirectory(), `${slug === '' ? 'untitled' : slug}.json`)
+  if (slug !== '') {
+    return slug
+  }
+
+  return name.trim() === ''
+    ? fallback
+    : `${fallback}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`
 }
 
 /**

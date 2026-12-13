@@ -13,11 +13,13 @@ import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import { keyName } from '../music/theory.js'
 import type { Looper, LooperState } from '../song/looper.js'
+import type { Song } from '../song/song.js'
 import ConvertPanel from './convert-panel.js'
-import { Controls, type View } from './controls.js'
+import { Controls, sceneRows, type View } from './controls.js'
 import Help from './help.js'
 import Keyboard from './keyboard.js'
 import LayersPanel from './layers-panel.js'
+import ScenesPanel from './scenes-panel.js'
 import SongPanel from './song-panel.js'
 import SoundPanel from './sound-panel.js'
 import Tracks from './tracks.js'
@@ -89,6 +91,19 @@ const FOOTER: Record<View, string> = {
   convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
   layers:
     '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab track  Esc back',
+  scenes: '↑↓ choose  Enter go / add  Delete remove  ⌫ undo  / next  Esc back',
+}
+
+/**
+The Scenes screen's footer for a line `room` wide.
+*/
+export const scenesFooter = (room: number): string => {
+  const choices = [
+    FOOTER.scenes,
+    FOOTER.scenes.replace('  / next', ''),
+    '↑↓ choose  Enter go / add  Delete remove  Esc back',
+  ]
+  return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
 
 /**
@@ -271,6 +286,7 @@ export default function App({
         width={width - 2}
         modeText={modeText[state.mode]}
         synced={sync !== undefined}
+        quantize={song.quantize}
       />
     )
   } else {
@@ -326,6 +342,18 @@ export default function App({
             selected={controls.selectedLayer()}
             height={panelHeight}
             width={width - 2}
+          />
+        )
+        break
+      }
+
+      case 'scenes': {
+        panel = (
+          <ScenesPanel
+            band={band}
+            rows={sceneRows(band)}
+            selected={controls.selectedSceneRow()}
+            height={panelHeight}
           />
         )
         break
@@ -403,11 +431,13 @@ export default function App({
               ? playFooter(looper, width - 2)
               : state.view === 'layers'
                 ? layersFooter(width - 2)
-                : state.view === 'song' && state.browser !== undefined
-                  ? typingFooter('browse', width - 2)
-                  : state.view === 'song' && state.naming !== undefined
-                    ? typingFooter('rename', width - 2)
-                    : FOOTER[state.view]}
+                : state.view === 'scenes'
+                  ? scenesFooter(width - 2)
+                  : state.view === 'song' && state.browser !== undefined
+                    ? typingFooter('browse', width - 2)
+                    : state.view === 'song' && state.naming !== undefined
+                      ? typingFooter('rename', width - 2)
+                      : FOOTER[state.view]}
       </Text>
     </Box>
   )
@@ -443,8 +473,21 @@ type LoopBarProps = {
   readonly synced?: boolean
 }
 
+/**
+Which scene plays, and which is next, for the loop bar: empty for a song
+with one scene.
+*/
+export const sceneLabel = (
+  song: Pick<Song, 'scene' | 'scenes'>,
+  next: number | undefined
+): string =>
+  song.scenes.length < 2
+    ? ''
+    : `scene ${song.scene + 1}/${song.scenes.length}${next === undefined ? '' : ` → ${next + 1}`}`
+
 function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
   const { looper, song } = band
+  const scene = sceneLabel(song, looper.nextScene)
   if (!looper.hasLoop) {
     const text =
       looper.state === 'first'
@@ -453,7 +496,9 @@ function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
           ? synced
             ? 'Waiting for your first note. The loop starts on the bar it falls in.'
             : "Waiting for your first note. The loop starts there, or on the beat if you're close."
-          : 'No loop yet. Press Enter to record, or just play.'
+          : scene === ''
+            ? 'No loop yet. Press Enter to record, or just play.'
+            : `Scene ${song.scene + 1} has no loop yet. Press Enter to record, or just play.`
     return (
       <Text
         wrap="truncate-end"
@@ -468,11 +513,13 @@ function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
   const bars = song.loopTicks / 384
   const { bar, beat } = looper.beatAt(frame)
   const waiting = looper.waiting(frame)
-  const label = waiting
-    ? ' starts on the next bar'
-    : looper.running
-      ? ` bar ${bar}.${beat} of ${bars}`
-      : ` ${bars} bar${bars === 1 ? '' : 's'}`
+  const label =
+    (waiting
+      ? ' starts on the next bar'
+      : looper.running
+        ? ` bar ${bar}.${beat} of ${bars}`
+        : ` ${bars} bar${bars === 1 ? '' : 's'}`) +
+    (scene === '' ? '' : `  ${scene}`)
   const barWidth = Math.max(8, width - label.length - 6)
   const head =
     !waiting && looper.running

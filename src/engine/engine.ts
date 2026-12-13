@@ -1,5 +1,6 @@
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import { Limiter } from '@gfargo/tsoundkit/dsp'
-import { metronomeSounds } from '../drums/sounds.js'
+import { SYNTH_RATE } from '../drums/synth.js'
 import type { PadId } from '../drums/pads.js'
 import type { Sound } from './patch.js'
 import { TrackChannel, type DrumSounds } from './track.js'
@@ -44,7 +45,8 @@ export class Engine {
   The limiter's deepest gain over the last render, 1 = none.
   */
   private limiting = 1
-  private readonly clicks = metronomeSounds()
+  // The click tPiano and tDrums play too.
+  private readonly clicks = clickSounds(SYNTH_RATE)
   private clickVoices: SampleVoice[] = []
   private out: [Float32Array, Float32Array]
   private send: [Float32Array, Float32Array]

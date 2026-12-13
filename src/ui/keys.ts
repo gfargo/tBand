@@ -57,13 +57,18 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   scale: { keys: chars('9', false), label: 'Change the scale' },
   clearAll: {
     keys: [{ char: '\\', shift: true }],
-    label: 'Clear every track (press twice)',
+    label: 'Clear every track in the scene (press twice)',
   },
   octave: { keys: chars('[]', false), label: 'Octave down / up' },
   section: { keys: chars('[]', true), label: 'Section (Sound)' },
   kit: { keys: chars(',.'), label: 'Change the kit' },
   screens: { keys: chars('oki'), label: 'Sound, Song, Convert' },
   layers: { keys: chars(';'), label: 'The Layers screen' },
+  scenes: { keys: chars("'"), label: 'The Scenes screen' },
+  nextScene: {
+    keys: chars('/', false),
+    label: 'Next scene, on the next bar',
+  },
   pad: { keys: chars('p'), label: 'Hear the pad (Sound)' },
   reset: { keys: chars('l'), label: 'Reset (Sound)' },
   arrows: {

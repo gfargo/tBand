@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
-import { mergeOptions } from '@gfargo/tsoundkit/settings'
+import { parseQuantize } from '@gfargo/tsoundkit/quantize'
+import { mergeOptions, updateSettings } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
@@ -38,7 +39,11 @@ import { soundsFor } from './sounds/user-kits.js'
 import { bounceSong, songToMidi } from './song/export.js'
 import {
   BAR_TICKS,
+  enterScene,
   hasNotes,
+  MAX_SCENES,
+  sceneAt,
+  sceneHasNotes,
   jamName,
   loadSong,
   newSong,
@@ -69,7 +74,10 @@ const cli = meow(
     --tempo, -t      Tempo in BPM (40-240)
     --key, -k        Key, such as "C minor", "F#", "Bb major"
     --scale          pentatonic, diatonic or chromatic
-    --view           Screen to start on: play, sound, song, convert or layers
+    --quantize       Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or
+                     1/32 (default 1/16)
+    --view           Screen to start on: play, sound, song, convert, layers
+                     or scenes
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
                      added as a drum kit
     --convert        A WAV file to offer on the Convert screen (repeatable)
@@ -84,6 +92,8 @@ const cli = meow(
     --track          With convert: drums, bass, chords or lead (default lead)
     --out            With convert: write the result to a .mid file
     --passes         With export: how many times to play the loop
+    --scene          With export: which scene to write, from 1 (default:
+                     the one that was playing when the song was saved)
     --undo           Recorded notes Backspace can take back, 0-${MAX_UNDO_STEPS}
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
     --sync           Play in time with tPiano, tDrums or tBand running with
@@ -95,7 +105,8 @@ const cli = meow(
   Settings
     Options you use every time can go in ${settingsFile()}
     as JSON: output, stream, latency, micLatency, mic, undo, and the tempo,
-    key and scale a new song starts with. Flags win over the file.
+    key, scale and quantize a new song starts with. Flags win over the
+    file. The grid you pick with 8 is kept there for the next new song.
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
@@ -117,6 +128,7 @@ const cli = meow(
       tempo: { type: 'number', shortFlag: 't' },
       key: { type: 'string', shortFlag: 'k' },
       scale: { type: 'string' },
+      quantize: { type: 'string' },
       view: { type: 'string' },
       samples: { type: 'string' },
       convert: { type: 'string', isMultiple: true },
@@ -128,6 +140,7 @@ const cli = meow(
       track: { type: 'string', default: 'lead' },
       out: { type: 'string' },
       passes: { type: 'number' },
+      scene: { type: 'number' },
       undo: { type: 'number' },
       sync: { type: 'boolean', default: false },
       calibrate: { type: 'boolean', default: false },
@@ -178,6 +191,7 @@ const flags: Settings = {
   tempo: cli.flags.tempo,
   key: cli.flags.key,
   scale: cli.flags.scale,
+  quantize: cli.flags.quantize,
   undo: cli.flags.undo,
 }
 for (const [name, value] of Object.entries(flags)) {
@@ -193,6 +207,11 @@ for (const [name, value] of Object.entries(flags)) {
 const passesFlag = numberFlag('passes', cli.flags.passes, {
   min: 1,
   max: 64,
+  integer: true,
+})
+const sceneFlag = numberFlag('scene', cli.flags.scene, {
+  min: 1,
+  max: MAX_SCENES,
   integer: true,
 })
 
@@ -246,7 +265,11 @@ const openSong = (
   }
 
   try {
-    return { song: loadSong(file), file, fresh: false }
+    return {
+      song: loadSong(file, { quantize: parseQuantize(options.quantize) }),
+      file,
+      fresh: false,
+    }
   } catch (error) {
     return fail(`Couldn't open the song ${name}: ${(error as Error).message}`)
   }
@@ -270,6 +293,11 @@ if (start.key !== undefined) {
 
 if (start.scale !== undefined) {
   song.scale = start.scale as ScaleMode
+}
+
+const startQuantize = parseQuantize(start.quantize)
+if (startQuantize !== undefined) {
+  song.quantize = startQuantize
 }
 
 if (cli.flags.samples !== undefined) {
@@ -323,8 +351,24 @@ switch (command) {
       )
     }
 
-    if (song.loopTicks === 0 || !hasNotes(song)) {
+    if (sceneFlag !== undefined) {
+      if (sceneFlag > song.scenes.length) {
+        fail(
+          `${song.name} has ${song.scenes.length === 1 ? 'one scene' : `${song.scenes.length} scenes`}; there's no scene ${sceneFlag}.`
+        )
+      }
+
+      enterScene(song, sceneFlag - 1)
+    }
+
+    if (!hasNotes(song)) {
       fail(`${song.name} has nothing recorded yet.`)
+    }
+
+    if (song.loopTicks === 0 || !sceneHasNotes(sceneAt(song, song.scene)!)) {
+      fail(
+        `Scene ${song.scene + 1} of ${song.name} has nothing recorded yet; pick another with --scene.`
+      )
     }
 
     const file = path.resolve(
@@ -455,6 +499,16 @@ if (cli.flags.calibrate) {
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song, { undoNotes: options.undo })
 band.file = opened?.file
+band.defaultQuantize = parseQuantize(options.quantize) ?? band.defaultQuantize
+// The grid picked in the app is where the next new song starts.
+band.onQuantize = (quantize) => {
+  try {
+    updateSettings(settingsFile(), { quantize })
+  } catch (error) {
+    band.say(`Couldn't keep the grid: ${(error as Error).message}`)
+  }
+}
+
 const autosaver = new Autosaver(band)
 const { output, problems } = await openOutput(band.engine, {
   prefer: options.output,
@@ -564,6 +618,7 @@ const saveAndStop = () => {
 // Closing the terminal window or a kill sends a signal: save first. Ink puts
 // the terminal back on the same signal.
 for (const [signal, code] of [
+  ['SIGINT', 130],
   ['SIGHUP', 129],
   ['SIGTERM', 143],
 ] as const) {

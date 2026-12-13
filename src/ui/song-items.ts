@@ -2,7 +2,7 @@ import path from 'node:path'
 import process from 'node:process'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
-import { listSongs, QUANTIZE_STEPS } from '../song/song.js'
+import { listSongs } from '../song/song.js'
 
 /**
 One line on the Song screen: a setting to change with ← → or an action to
@@ -32,6 +32,12 @@ const exportBase = (band: Band) =>
     process.cwd(),
     `tband-${band.song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}-${timestamp()}`
   )
+
+/**
+Export and bounce write the scene playing: which, when there are others.
+*/
+const sceneNote = (band: Band): string =>
+  band.song.scenes.length > 1 ? `scene ${band.song.scene + 1}, ` : ''
 
 export const SONG_ITEMS: readonly SongItem[] = [
   {
@@ -76,11 +82,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
     label: 'Quantize',
     value: (band) => band.song.quantize,
     change(band, direction) {
-      const index = QUANTIZE_STEPS.indexOf(band.song.quantize)
-      band.song.quantize =
-        QUANTIZE_STEPS[
-          (index + direction + QUANTIZE_STEPS.length) % QUANTIZE_STEPS.length
-        ]!
+      band.cycleQuantize(direction)
     },
   },
   {
@@ -114,7 +116,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
   },
   {
     label: 'Export MIDI',
-    value: () => 'one pass, a track per part',
+    value: (band) => `${sceneNote(band)}one pass, a track per part`,
     action(band) {
       if (band.song.loopTicks === 0) {
         band.say('Record a loop first')
@@ -126,7 +128,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
   },
   {
     label: 'Bounce WAV',
-    value: () => 'two passes with effects',
+    value: (band) => `${sceneNote(band)}two passes with effects`,
     action(band) {
       if (band.song.loopTicks === 0) {
         band.say('Record a loop first')

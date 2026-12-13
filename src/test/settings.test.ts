@@ -175,6 +175,20 @@ test('a problem in the settings file is said, and the command still runs', (t) =
   )
 })
 
+test('a grid in the settings file is checked, and 16th reads as 1/16', (t) => {
+  const config = temporary()
+  const file = path.join(config, 'tband', 'settings.json')
+  write(file, { quantize: 'triplet' })
+  const result = run(config, 'kits')
+  t.is(result.status, 0)
+  t.is(
+    result.stderr,
+    `"quantize" in ${file} must be off, 1/4, 1/8, 1/16 or 1/32, so it was skipped\n`
+  )
+  write(file, { quantize: '16th' })
+  t.is(run(config, 'kits').stderr, '')
+})
+
 test('the help names the settings file', (t) => {
   const config = temporary()
   t.true(

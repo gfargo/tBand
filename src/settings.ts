@@ -1,6 +1,7 @@
 import path from 'node:path'
 import process from 'node:process'
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import { QUANTIZE_SETTINGS, quantizeProblem } from '@gfargo/tsoundkit/quantize'
 import {
   loadSettings,
   SETTINGS_FILE,
@@ -15,8 +16,9 @@ import { configDirectory, MAX_TEMPO, MIN_TEMPO } from './song/song.js'
 
 /**
 What tBand reads from its settings file: the sound output and its latency,
-shared with tPiano and tDrums, and the starting tempo, key and scale for a
-new song. tBand has no `player` for WAV files, so it leaves that one alone.
+shared with tPiano and tDrums, and the starting tempo, key, scale and grid
+for a new song. tBand has no `player` for WAV files, so it leaves that one
+alone.
 */
 export const SETTINGS = {
   output: SHARED_SETTINGS.output,
@@ -27,6 +29,7 @@ export const SETTINGS = {
   tempo: 'number',
   key: 'string',
   scale: 'string',
+  quantize: QUANTIZE_SETTINGS.quantize,
   undo: 'number',
 } as const
 
@@ -79,6 +82,7 @@ const CHECKS: { [K in SettingName]: Check<NonNullable<Settings[K]>> } = {
     SCALE_MODES.includes(value as ScaleMode)
       ? undefined
       : `must be one of: ${SCALE_MODES.join(', ')}`,
+  quantize: (value) => quantizeProblem(value)?.replace(/^--quantize /v, ''),
   undo: (value) => undoBudgetProblem(value)?.replace(/^--undo /v, ''),
 }
 
