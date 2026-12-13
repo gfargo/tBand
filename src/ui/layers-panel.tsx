@@ -36,7 +36,8 @@ export default function LayersPanel({
   const { layers } = track
   const muted = layers.filter((layer) => layer.muted).length
   const recording = looper.recordingNow && looper.recordTrack === band.track
-  const label = band.trackLabel(band.track)
+  // With more than one scene, say whose layers these are.
+  const label = `${band.trackLabel(band.track)}${song.scenes.length > 1 ? ` in scene ${song.scene + 1}` : ''}`
   const summary =
     layers.length === 0
       ? 'no layers'

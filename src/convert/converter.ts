@@ -15,7 +15,12 @@ import {
 import { LIBRARY } from '../sounds/library.js'
 import { loadDrumFolder } from '../sounds/drums.js'
 import { kitsDirectory, saveUserKit } from '../sounds/user-kits.js'
-import { BAR_TICKS, configDirectory, quantizeTicks } from '../song/song.js'
+import {
+  BAR_TICKS,
+  configDirectory,
+  fileSlug,
+  quantizeTicks,
+} from '../song/song.js'
 import type { ConvertControls } from '../ui/controls.js'
 import { analyse } from './analyse.js'
 import {
@@ -89,13 +94,7 @@ const MELODIC_TARGET_TEXT: Record<Exclude<TrackKind, 'drums'>, string> = {
 export const recordingsDirectory = (): string =>
   path.join(configDirectory(), 'recordings')
 
-const slug = (name: string): string => {
-  const text = name
-    .toLowerCase()
-    .replaceAll(/[^\da-z]+/gv, '-')
-    .replaceAll(/^-|-$/gv, '')
-  return text === '' ? 'kit' : text
-}
+const slug = (name: string): string => fileSlug(name, 'kit')
 
 export const isMidiFile = (file: string): boolean => /\.midi?$/iv.test(file)
 

@@ -2,7 +2,7 @@ import path from 'node:path'
 import process from 'node:process'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
-import { hasNotes, listSongs, QUANTIZE_STEPS } from '../song/song.js'
+import { listSongs } from '../song/song.js'
 
 /**
 One line on the Song screen: a setting to change with ← → or an action to
@@ -13,6 +13,11 @@ export type SongItem = {
   value: (band: Band) => string
   change?: (band: Band, direction: 1 | -1, big: boolean) => void
   action?: (band: Band) => void
+  /**
+  What Enter opens on the Song screen instead of running an action: a line
+  to type the song's new name, or the list of saved songs.
+  */
+  opens?: 'rename' | 'browse'
 }
 
 export const timestamp = (): string =>
@@ -27,6 +32,12 @@ const exportBase = (band: Band) =>
     process.cwd(),
     `tband-${band.song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}-${timestamp()}`
   )
+
+/**
+Export and bounce write the scene playing: which, when there are others.
+*/
+const sceneNote = (band: Band): string =>
+  band.song.scenes.length > 1 ? `scene ${band.song.scene + 1}, ` : ''
 
 export const SONG_ITEMS: readonly SongItem[] = [
   {
@@ -71,11 +82,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
     label: 'Quantize',
     value: (band) => band.song.quantize,
     change(band, direction) {
-      const index = QUANTIZE_STEPS.indexOf(band.song.quantize)
-      band.song.quantize =
-        QUANTIZE_STEPS[
-          (index + direction + QUANTIZE_STEPS.length) % QUANTIZE_STEPS.length
-        ]!
+      band.cycleQuantize(direction)
     },
   },
   {
@@ -84,6 +91,11 @@ export const SONG_ITEMS: readonly SongItem[] = [
     change(band) {
       band.toggleMetronome()
     },
+  },
+  {
+    label: 'Name',
+    value: (band) => band.song.name,
+    opens: 'rename',
   },
   {
     label: 'Save song',
@@ -95,36 +107,16 @@ export const SONG_ITEMS: readonly SongItem[] = [
   {
     label: 'Open song',
     value() {
-      const songs = listSongs()
-      return songs.length === 0
+      const count = listSongs().length
+      return count === 0
         ? 'no saved songs yet'
-        : `${songs.length} saved (Enter opens the next)`
+        : `${count} saved (Enter lists them)`
     },
-    action(band) {
-      if (listSongs().length === 0) {
-        band.say('No saved songs yet')
-        return
-      }
-
-      // Keep what's been played: opening another song replaces this one.
-      const saved = hasNotes(band.song) ? band.save() : undefined
-      const songs = listSongs().toSorted()
-      const current = songs.indexOf(band.songPath())
-      const next = songs[(current + 1) % songs.length]!
-      if (next === saved) {
-        band.say(`Saved ${path.basename(saved)}; no other songs to open`)
-        return
-      }
-
-      band.load(next)
-      if (saved !== undefined) {
-        band.say(`Saved ${path.basename(saved)} and opened ${band.song.name}`)
-      }
-    },
+    opens: 'browse',
   },
   {
     label: 'Export MIDI',
-    value: () => 'one pass, a track per part',
+    value: (band) => `${sceneNote(band)}one pass, a track per part`,
     action(band) {
       if (band.song.loopTicks === 0) {
         band.say('Record a loop first')
@@ -136,7 +128,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
   },
   {
     label: 'Bounce WAV',
-    value: () => 'two passes with effects',
+    value: (band) => `${sceneNote(band)}two passes with effects`,
     action(band) {
       if (band.song.loopTicks === 0) {
         band.say('Record a loop first')

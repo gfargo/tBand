@@ -1,3 +1,4 @@
+import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
@@ -5,11 +6,28 @@ import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
 import { PADS, type PadId } from '../drums/pads.js'
+import {
+  filterSongs,
+  savedSongs,
+  type SongEntry,
+  type SongMatch,
+} from '../song/browser.js'
+import { MAX_SCENES } from '../song/song.js'
 import { parameterName, parametersFor, sectionStep } from './parameters.js'
 import { sharedAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
-export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers'
+export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers' | 'scenes'
+
+/**
+The Song screen's list of saved songs: what's typed into its filter and
+the match the arrows point at.
+*/
+export type SongBrowser = {
+  readonly songs: readonly SongEntry[]
+  readonly filter: string
+  readonly selected: number
+}
 
 export const VIEWS: readonly View[] = [
   'play',
@@ -17,7 +35,28 @@ export const VIEWS: readonly View[] = [
   'song',
   'convert',
   'layers',
+  'scenes',
 ]
+
+/**
+The rows of the Scenes screen: each scene, then adding an empty scene and
+copying the one playing, while the song has room for another.
+*/
+export type SceneRow =
+  { kind: 'scene'; index: number } | { kind: 'new' } | { kind: 'copy' }
+
+export const sceneRows = (band: Band): SceneRow[] => {
+  const { length } = band.song.scenes
+  const rows: SceneRow[] = Array.from({ length }, (_, index) => ({
+    kind: 'scene' as const,
+    index,
+  }))
+  if (length < MAX_SCENES) {
+    rows.push({ kind: 'new' }, { kind: 'copy' })
+  }
+
+  return rows
+}
 
 export type ControlsState = {
   readonly view: View
@@ -31,13 +70,25 @@ export type ControlsState = {
   */
   readonly layer: number
   /**
+  The row the Scenes screen points at: a scene, or adding one.
+  */
+  readonly sceneItem: number
+  /**
   The drum pad the Sound screen edits: the last one played.
   */
   readonly pad: PadId
   /**
   A clear or a delete waiting for a second press.
   */
-  readonly confirm: 'track' | 'all' | 'layer' | undefined
+  readonly confirm: 'track' | 'all' | 'layer' | 'scene' | undefined
+  /**
+  The list of saved songs, while it's open on the Song screen.
+  */
+  readonly browser: SongBrowser | undefined
+  /**
+  The song's new name as it's typed, while renaming.
+  */
+  readonly naming: string | undefined
 }
 
 /**
@@ -68,6 +119,134 @@ const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '='])
 
 const padKeys = new Map(PADS.map((pad) => [pad.key, pad.id]))
+
+/**
+What Shift makes of a key on a US keyboard, for terminals that send the
+key and Shift rather than the character (the kitty protocol, as tBand asks
+for it).
+*/
+const SHIFTED: Record<string, string> = {
+  '1': '!',
+  '2': '@',
+  '3': '#',
+  '4': '$',
+  '5': '%',
+  '6': '^',
+  '7': '&',
+  '8': '*',
+  '9': '(',
+  '0': ')',
+  '-': '_',
+  '=': '+',
+  '[': '{',
+  ']': '}',
+  '\\': '|',
+  ';': ':',
+  "'": '"',
+  ',': '<',
+  '.': '>',
+  '/': '?',
+  '`': '~',
+}
+
+const isText = (char: string): boolean => char >= ' ' && char !== '\u{7F}'
+
+/**
+One control character as the key Ink would report for it on its own.
+*/
+const controlKey = (char: string, plain: Key): [string, Key] => {
+  switch (char) {
+    case '\r':
+    case '\n': {
+      return ['\r', { ...plain, return: true }]
+    }
+
+    case '\t': {
+      return ['\t', { ...plain, tab: true }]
+    }
+
+    case '\u{7F}':
+    case '\b': {
+      return ['', { ...plain, backspace: true }]
+    }
+
+    default: {
+      // Ctrl+A to Ctrl+Z, as the letter with Ctrl.
+      const letter = String.fromCodePoint(char.codePointAt(0)! + 96)
+      return [letter, { ...plain, ctrl: true }]
+    }
+  }
+}
+
+/**
+Split a read that holds Enter, Tab, Backspace or a Ctrl key among other
+keys into one key each, with text between them kept together. Undefined
+when the read is one key, or holds none of those.
+*/
+export const splitKeys = (
+  input: string,
+  key: Key
+): Array<[string, Key]> | undefined => {
+  const chars = [...input]
+  // An escape sequence that Ink didn't parse is left alone.
+  if (
+    key.ctrl ||
+    key.meta ||
+    chars.length < 2 ||
+    input.includes('\u{1B}') ||
+    chars.every((char) => isText(char))
+  ) {
+    return undefined
+  }
+
+  const keys: Array<[string, Key]> = []
+  let text = ''
+  const plain = { ...key, return: false, tab: false, backspace: false }
+  for (const char of chars) {
+    if (isText(char)) {
+      text += char
+      continue
+    }
+
+    if (text !== '') {
+      keys.push([text, plain])
+      text = ''
+    }
+
+    keys.push(controlKey(char, plain))
+  }
+
+  if (text !== '') {
+    keys.push([text, plain])
+  }
+
+  return keys
+}
+
+/**
+The longest name the Song screen takes.
+*/
+export const MAX_NAME_LENGTH = 60
+
+/**
+The text a key press types: the character, shifted where the terminal sent
+Shift on its own, or nothing for a key that types nothing.
+*/
+export const typedText = (input: string, key: Key): string => {
+  // Control characters (Enter, Tab, Esc and the like) type nothing.
+  const text = [...input].filter((char) => char >= ' ' && char !== '\u{7F}')
+  if (text.length !== 1) {
+    return text.join('')
+  }
+
+  const char = text[0]!
+  const shifted = key.shift ? SHIFTED[char] : undefined
+  if (shifted !== undefined) {
+    return shifted
+  }
+
+  return key.shift === key.capsLock ? char : char.toUpperCase()
+}
 
 /**
 Is this character a play key on the current track?
@@ -117,8 +296,11 @@ export class Controls {
       songItem: 0,
       convertItem: 0,
       layer: Math.max(0, band.trackState.layers.length - 1),
+      sceneItem: band.song.scene,
       pad: 'kick',
       confirm: undefined,
+      browser: undefined,
+      naming: undefined,
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -153,6 +335,25 @@ export class Controls {
   }
 
   handleInput(input: string, key: Key): void {
+    // Keys pressed quickly can arrive in one read with Enter or a Ctrl key
+    // among them, as "\r\u0015" or "Night bus\r": take them one at a time.
+    const keys = splitKeys(input, key)
+    if (keys !== undefined) {
+      for (const [each, flags] of keys) {
+        this.handleInput(each, flags)
+      }
+
+      return
+    }
+
+    // Typing a filter or a name takes every key but Ctrl+C and Ctrl+Z.
+    if (
+      (this.state.browser !== undefined || this.state.naming !== undefined) &&
+      this.typing(input, key)
+    ) {
+      return
+    }
+
     // Keys pressed together can arrive in one read, as "zx".
     if (
       input.length > 1 &&
@@ -180,6 +381,177 @@ export class Controls {
 
     // Delete (not Backspace) takes back a whole layer, like Shift+Backspace.
     this.handle(normalizeKey(input, key.delete ? { ...key, shift: true } : key))
+  }
+
+  /**
+  A key while the song list or the name line is open. Returns false for the
+  keys that still work as usual: Ctrl+C quits and Ctrl+Z suspends.
+  */
+  private typing(input: string, key: Key): boolean {
+    if (key.eventType === 'release') {
+      return true
+    }
+
+    const { browser, naming } = this.state
+    if (key.ctrl && !key.meta) {
+      const letter = input.toLowerCase()
+      if (letter === 'c' || letter === 'z') {
+        return false
+      }
+
+      // Ctrl+U empties the line, as in a shell.
+      if (letter === 'u') {
+        this.edit('')
+      }
+
+      return true
+    }
+
+    if (key.escape) {
+      this.set({ browser: undefined, naming: undefined })
+      if (naming !== undefined) {
+        this.band.say(`Kept the name ${this.band.song.name}`)
+      }
+
+      return true
+    }
+
+    if (key.return) {
+      if (browser === undefined) {
+        this.finishRename()
+      } else {
+        this.openSelected()
+      }
+
+      return true
+    }
+
+    if (key.backspace || key.delete) {
+      const text = browser?.filter ?? naming ?? ''
+      this.edit([...text].slice(0, -1).join(''))
+      return true
+    }
+
+    if (browser !== undefined && (key.upArrow || key.downArrow)) {
+      this.moveInBrowser(key.upArrow ? -1 : 1, key.shift ? 5 : 1)
+      return true
+    }
+
+    if (browser !== undefined && (key.pageUp || key.pageDown)) {
+      this.moveInBrowser(key.pageUp ? -1 : 1, 5)
+      return true
+    }
+
+    if (key.meta || key.tab) {
+      return true
+    }
+
+    const typed = typedText(input, key)
+    if (typed !== '') {
+      const text = browser?.filter ?? naming ?? ''
+      this.edit([...(text + typed)].slice(0, MAX_NAME_LENGTH).join(''))
+    }
+
+    return true
+  }
+
+  /**
+  Put new text in the filter or the name line. A new filter goes back to its
+  best match.
+  */
+  private edit(text: string): void {
+    const { browser, naming } = this.state
+    if (browser !== undefined) {
+      if (text !== browser.filter) {
+        this.set({
+          browser: {
+            ...browser,
+            filter: text,
+            selected: this.firstToOpen(filterSongs(browser.songs, text)),
+          },
+        })
+      }
+    } else if (naming !== undefined && text !== naming) {
+      this.set({ naming: text })
+      // A name that couldn't be used: its word goes once the name changes.
+      if (this.band.message === this.confirmText) {
+        this.band.say(undefined)
+      }
+    }
+  }
+
+  /**
+  Where the song list starts: on the best match that isn't the song already
+  open.
+  */
+  private firstToOpen(matches: readonly SongMatch[]): number {
+    const open = path.resolve(this.band.songPath())
+    return Math.max(
+      0,
+      matches.findIndex(({ entry }) => path.resolve(entry.file) !== open)
+    )
+  }
+
+  private moveInBrowser(direction: 1 | -1, step: number): void {
+    const { browser } = this.state
+    if (browser === undefined) {
+      return
+    }
+
+    const count = filterSongs(browser.songs, browser.filter).length
+    const selected = Math.min(
+      Math.max(0, count - 1),
+      Math.max(0, browser.selected + direction * step)
+    )
+    if (selected !== browser.selected) {
+      this.set({ browser: { ...browser, selected } })
+    }
+  }
+
+  /**
+  The song list's Enter: open the chosen song.
+  */
+  private openSelected(): void {
+    const { browser } = this.state
+    if (browser === undefined) {
+      return
+    }
+
+    const match = filterSongs(browser.songs, browser.filter)[browser.selected]
+    if (match === undefined) {
+      this.band.say(
+        browser.songs.length === 0
+          ? 'No saved songs yet'
+          : `No song matches "${browser.filter}"`
+      )
+      return
+    }
+
+    this.set({ browser: undefined })
+    try {
+      this.band.open(match.entry.file)
+      this.set({ layer: this.newestLayer() })
+    } catch (error) {
+      this.band.say(
+        `Couldn't open ${match.entry.name}: ${(error as Error).message}`
+      )
+    }
+  }
+
+  /**
+  The name line's Enter: rename the song, or stay open to try another name.
+  */
+  private finishRename(): void {
+    const { naming } = this.state
+    if (naming === undefined) {
+      return
+    }
+
+    if (this.band.rename(naming)) {
+      this.set({ naming: undefined })
+    } else {
+      this.confirmText = this.band.message
+    }
   }
 
   handle(press: KeyPress): void {
@@ -243,10 +615,23 @@ export class Controls {
     this.set({
       view: this.state.view === view ? 'play' : view,
       showHelp: false,
+      browser: undefined,
+      naming: undefined,
       soundParameter: view === 'sound' ? 0 : this.state.soundParameter,
-      // The Layers screen starts on the newest take.
+      // The Layers screen starts on the newest take, and the Scenes screen
+      // on the scene playing.
       layer: view === 'layers' ? this.newestLayer() : this.state.layer,
+      sceneItem:
+        view === 'scenes' ? this.band.song.scene : this.state.sceneItem,
     })
+  }
+
+  /**
+  The row the Scenes screen points at, kept inside the rows as scenes come
+  and go.
+  */
+  selectedSceneRow(): number {
+    return Math.min(this.state.sceneItem, sceneRows(this.band).length - 1)
   }
 
   private newestLayer(): number {
@@ -339,6 +724,8 @@ export class Controls {
           this.convert.run(this.state.convertItem)
         } else if (this.state.view === 'layers') {
           band.muteLayer(this.selectedLayer())
+        } else if (this.state.view === 'scenes') {
+          this.sceneAction()
         } else {
           band.record()
         }
@@ -352,9 +739,13 @@ export class Controls {
       }
 
       case 'takeBackNote': {
-        // On the Song screen, Backspace takes back key changes.
+        // On the Song screen, Backspace takes back key changes, and on the
+        // Scenes screen, scene changes.
         if (this.state.view === 'song') {
           band.undoKey()
+        } else if (this.state.view === 'scenes') {
+          band.undoScene()
+          this.set({ sceneItem: this.selectedSceneRow() })
         } else {
           band.undo()
         }
@@ -365,6 +756,8 @@ export class Controls {
       case 'takeBackLayer': {
         if (this.state.view === 'layers') {
           this.deleteLayer(confirm)
+        } else if (this.state.view === 'scenes') {
+          this.deleteScene(confirm)
         } else {
           band.undoLayer()
         }
@@ -468,6 +861,54 @@ export class Controls {
   }
 
   /**
+  The Scenes screen's Enter: go to the chosen scene, or add one.
+  */
+  private sceneAction(): void {
+    const row = sceneRows(this.band)[this.selectedSceneRow()]
+    if (row === undefined) {
+      return
+    }
+
+    if (row.kind === 'scene') {
+      this.band.goToScene(row.index)
+      return
+    }
+
+    const added = this.band.addScene(row.kind === 'copy')
+    if (added !== undefined) {
+      // Point at the new scene, so Enter goes to it.
+      this.set({ sceneItem: added })
+    }
+  }
+
+  /**
+  The Scenes screen's Delete: delete the chosen scene, on a second press.
+  */
+  private deleteScene(confirm: ControlsState['confirm']): void {
+    const { band } = this
+    const row = sceneRows(band)[this.selectedSceneRow()]
+    if (row?.kind !== 'scene') {
+      band.say('Pick a scene to delete')
+      return
+    }
+
+    if (band.song.scenes.length === 1) {
+      band.say('A song keeps at least one scene')
+      return
+    }
+
+    if (confirm === 'scene') {
+      band.deleteScene(row.index)
+      this.set({ sceneItem: Math.min(row.index, band.song.scenes.length - 1) })
+      return
+    }
+
+    this.set({ confirm: 'scene' })
+    this.confirmText = `Press Delete again to delete scene ${row.index + 1}`
+    band.say(this.confirmText, { stay: true })
+  }
+
+  /**
   \ clears the track and | every track, each on a second press.
   */
   private clear(
@@ -488,7 +929,9 @@ export class Controls {
     this.set({ confirm: which })
     this.confirmText =
       which === 'all'
-        ? 'Press | again to clear every track and the loop length'
+        ? band.song.scenes.length > 1
+          ? `Press | again to clear every track and the loop length of scene ${band.song.scene + 1}`
+          : 'Press | again to clear every track and the loop length'
         : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
     // It stays while the clear waits for its second press.
     band.say(this.confirmText, { stay: true })
@@ -566,6 +1009,20 @@ export class Controls {
         break
       }
 
+      case "'": {
+        this.openView('scenes')
+        break
+      }
+
+      case '/': {
+        // Shift+/ is ? (the help): / picks the next scene.
+        if (!press.shift) {
+          band.stepScene()
+        }
+
+        break
+      }
+
       case '\\': {
         // Shift+\ is |: the shared \ clears one track, this clears them all.
         if (press.shift) {
@@ -621,6 +1078,14 @@ export class Controls {
     if (view === 'layers') {
       const layer = this.selectedLayer() + direction * (big ? 4 : 1)
       this.set({ layer: Math.min(this.newestLayer(), Math.max(0, layer)) })
+      return
+    }
+
+    if (view === 'scenes') {
+      const count = sceneRows(this.band).length
+      this.set({
+        sceneItem: (this.selectedSceneRow() + direction + count) % count,
+      })
       return
     }
 
@@ -715,6 +1180,10 @@ export class Controls {
       return
     }
 
+    if (view === 'scenes') {
+      return
+    }
+
     const state = this.band.trackState
     this.band.setMacro('tone', state.tone + direction * (big ? 0.2 : 0.05))
   }
@@ -742,6 +1211,28 @@ export class Controls {
 
   private songAction(): void {
     const item = SONG_ITEMS[this.state.songItem]
+    if (item?.opens === 'rename') {
+      this.set({ naming: this.band.song.name })
+      return
+    }
+
+    if (item?.opens === 'browse') {
+      const songs = savedSongs()
+      if (songs.length === 0) {
+        this.band.say('No saved songs yet')
+        return
+      }
+
+      this.set({
+        browser: {
+          songs,
+          filter: '',
+          selected: this.firstToOpen(filterSongs(songs, '')),
+        },
+      })
+      return
+    }
+
     if (item?.action) {
       try {
         item.action(this.band)

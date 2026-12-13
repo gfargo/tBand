@@ -15,9 +15,9 @@ import {
   loadSong,
   serializeSong,
   songFile,
+  writeFileAtomic,
   type Song,
 } from '../song/song.js'
-import { SONG_ITEMS } from '../ui/song-items.js'
 import { parseMidi } from './midi-file.js'
 
 const cMinor = {
@@ -213,8 +213,7 @@ test('opening another song saves the one being played first', (t) => {
     saveSong({ ...recorded(), name: 'Other' }, songFile('Other'))
     const band = new Band(44_100, { ...recorded(), name: 'Jam A' })
     band.selectTrack(2)
-    const open = SONG_ITEMS.find((item) => item.label === 'Open song')!
-    open.action!(band)
+    t.true(band.open(songFile('Other')))
     t.is(band.song.name, 'Other')
     t.is(band.looper.recordTrack, 0)
     t.is(loadSong(songFile('Jam A')).name, 'Jam A')
@@ -225,4 +224,31 @@ test('opening another song saves the one being played first', (t) => {
       process.env['XDG_CONFIG_HOME'] = before
     }
   }
+})
+
+test('songs named in another script get files of their own', (t) => {
+  const tokyo = songFile('東京')
+  const kyoto = songFile('京都')
+  t.not(tokyo, kyoto)
+  t.not(path.basename(tokyo), 'untitled.json')
+  t.is(songFile('東京'), tokyo)
+  t.is(path.basename(songFile('Morning Jam!')), 'morning-jam.json')
+  t.is(path.basename(songFile('  ')), 'untitled.json')
+})
+
+test('a save that fails leaves the old song whole', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const file = path.join(directory, 'song.json')
+  saveSong(recorded(), file)
+  const before = fs.readFileSync(file, 'utf8')
+  // A directory where the temporary file goes makes the write fail.
+  fs.mkdirSync(`${file}.${process.pid}.tmp`)
+  t.throws(() => {
+    writeFileAtomic(file, 'half a song')
+  })
+  t.is(fs.readFileSync(file, 'utf8'), before)
+  t.deepEqual(fs.readdirSync(directory).toSorted(), [
+    'song.json',
+    `song.json.${process.pid}.tmp`,
+  ])
 })
