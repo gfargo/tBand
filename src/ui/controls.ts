@@ -1,10 +1,12 @@
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
+import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { parameterName, parametersFor, sectionStep } from './parameters.js'
+import { sharedAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type View = 'play' | 'sound' | 'song' | 'convert'
@@ -249,72 +251,25 @@ export class Controls {
   }
 
   private command(press: KeyPress): void {
-    const { band } = this
     const { confirm } = this.state
     this.clearConfirm()
 
-    if (press.ctrl) {
-      if (press.char === 'c') {
-        this.onQuit?.()
-      } else if (press.char === 'z') {
-        this.suspend()
-      }
+    const action = sharedAction(press)
+    if (action !== undefined) {
+      this.shared(action, press, confirm)
+      return
+    }
 
+    if (press.ctrl) {
       return
     }
 
     switch (press.name) {
-      case 'space': {
-        band.playStop()
-        return
-      }
-
-      case 'return': {
-        if (this.state.view === 'song') {
-          this.songAction()
-          return
-        }
-
-        if (this.state.view === 'convert' && this.convert) {
-          this.convert.run(this.state.convertItem)
-          return
-        }
-
-        band.record()
-        return
-      }
-
-      case 'backspace': {
-        if (press.shift || press.meta) {
-          band.undoLayer()
-        } else {
-          band.undo()
-        }
-
-        return
-      }
-
       case 'tab': {
-        const count = band.song.tracks.length
-        band.selectTrack((band.track + (press.shift ? count - 1 : 1)) % count)
-        this.set({
-          soundParameter: Math.min(
-            this.state.soundParameter,
-            this.parameterCount() - 1
-          ),
-        })
-        return
-      }
-
-      case 'escape': {
-        if (this.state.showHelp || this.state.view !== 'play') {
-          this.set({ showHelp: false, view: 'play' })
-        } else {
-          band.releaseAll()
-          band.engine.now({ type: 'allOff', hard: true })
-          band.say('Silenced')
-        }
-
+        const count = this.band.song.tracks.length
+        this.selectTrack(
+          (this.band.track + (press.shift ? count - 1 : 1)) % count
+        )
         return
       }
 
@@ -330,12 +285,151 @@ export class Controls {
         return
       }
 
+      case 'backspace':
+      case 'escape':
+      case 'return':
+      case 'space':
       case undefined: {
         break
       }
     }
 
     this.character(press, confirm)
+  }
+
+  /**
+  The actions tBand shares with tPiano and tDrums, on the same keys.
+  */
+  private shared(
+    action: SharedAction,
+    press: KeyPress,
+    confirm: ControlsState['confirm']
+  ): void {
+    const { band } = this
+    switch (action) {
+      case 'record': {
+        if (this.state.view === 'song') {
+          this.songAction()
+        } else if (this.state.view === 'convert' && this.convert) {
+          this.convert.run(this.state.convertItem)
+        } else {
+          band.record()
+        }
+
+        break
+      }
+
+      case 'playStop': {
+        band.playStop()
+        break
+      }
+
+      case 'takeBackNote': {
+        band.undo()
+        break
+      }
+
+      case 'takeBackLayer': {
+        band.undoLayer()
+        break
+      }
+
+      case 'clear': {
+        this.clear('track', confirm)
+        break
+      }
+
+      case 'tempoDown':
+      case 'tempoUp': {
+        const step = press.shift ? 5 : 1
+        band.setTempo(band.song.tempo + (action === 'tempoDown' ? -step : step))
+        break
+      }
+
+      case 'tapTempo': {
+        band.tap()
+        break
+      }
+
+      case 'click': {
+        band.toggleMetronome()
+        break
+      }
+
+      case 'quantize': {
+        band.cycleQuantize()
+        break
+      }
+
+      case 'help': {
+        this.set({ showHelp: !this.state.showHelp })
+        break
+      }
+
+      case 'silence': {
+        if (this.state.showHelp || this.state.view !== 'play') {
+          this.set({ showHelp: false, view: 'play' })
+        } else {
+          band.releaseAll()
+          band.engine.now({ type: 'allOff', hard: true })
+          band.say('Silenced')
+        }
+
+        break
+      }
+
+      case 'suspend': {
+        this.suspend()
+        break
+      }
+
+      case 'quit': {
+        this.onQuit?.()
+        break
+      }
+
+      case 'exportMidi': {
+        // Saved from the Song screen: tBand's 9 changes the scale.
+        break
+      }
+    }
+  }
+
+  private selectTrack(index: number): void {
+    this.band.selectTrack(index)
+    this.set({
+      soundParameter: Math.min(
+        this.state.soundParameter,
+        this.parameterCount() - 1
+      ),
+    })
+  }
+
+  /**
+  \ clears the track and | every track, each on a second press.
+  */
+  private clear(
+    which: 'track' | 'all',
+    confirm: ControlsState['confirm']
+  ): void {
+    const { band } = this
+    if (confirm === which) {
+      if (which === 'all') {
+        band.clearAll()
+      } else {
+        band.clearTrack()
+      }
+
+      return
+    }
+
+    this.set({ confirm: which })
+    this.confirmText =
+      which === 'all'
+        ? 'Press | again to clear every track and the loop length'
+        : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
+    // It stays while the clear waits for its second press.
+    band.say(this.confirmText, { stay: true })
   }
 
   private character(press: KeyPress, confirm: ControlsState['confirm']): void {
@@ -345,30 +439,7 @@ export class Controls {
       case '2':
       case '3':
       case '4': {
-        band.selectTrack(Number(press.char) - 1)
-        this.set({
-          soundParameter: Math.min(
-            this.state.soundParameter,
-            this.parameterCount() - 1
-          ),
-        })
-        break
-      }
-
-      case '-':
-      case '=': {
-        const step = press.shift ? 5 : 1
-        band.setTempo(band.song.tempo + (press.char === '-' ? -step : step))
-        break
-      }
-
-      case '0': {
-        band.tap()
-        break
-      }
-
-      case '5': {
-        band.toggleMetronome()
+        this.selectTrack(Number(press.char) - 1)
         break
       }
 
@@ -379,11 +450,6 @@ export class Controls {
 
       case '7': {
         band.toggleSolo()
-        break
-      }
-
-      case '8': {
-        band.cycleQuantize()
         break
       }
 
@@ -433,35 +499,10 @@ export class Controls {
         break
       }
 
-      case '?': {
-        this.set({ showHelp: !this.state.showHelp })
-        break
-      }
-
-      case '/': {
-        if (press.shift) {
-          this.set({ showHelp: !this.state.showHelp })
-        }
-
-        break
-      }
-
       case '\\': {
-        const which = press.shift ? 'all' : 'track'
-        if (confirm === which) {
-          if (which === 'all') {
-            band.clearAll()
-          } else {
-            band.clearTrack()
-          }
-        } else {
-          this.set({ confirm: which })
-          this.confirmText =
-            which === 'all'
-              ? 'Press | again to clear every track and the loop length'
-              : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
-          // It stays while the clear waits for its second press.
-          band.say(this.confirmText, { stay: true })
+        // Shift+\ is |: the shared \ clears one track, this clears them all.
+        if (press.shift) {
+          this.clear('all', confirm)
         }
 
         break

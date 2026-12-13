@@ -1,6 +1,5 @@
-import { EventEmitter } from 'node:events'
 import test from 'ava'
-import { render, type Key } from 'ink'
+import { render } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
 import App, {
@@ -17,45 +16,7 @@ import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { PADS } from '../drums/pads.js'
 import { RATE } from './helpers.js'
-
-class Screen extends EventEmitter {
-  isTTY = true
-  last = ''
-  constructor(
-    readonly columns: number,
-    readonly rows: number
-  ) {
-    super()
-  }
-
-  write = (frame: string): boolean => {
-    this.last = frame
-    return true
-  }
-}
-
-class Keys extends EventEmitter {
-  isTTY = true
-  private pending: string | undefined
-  setEncoding(): void {}
-  setRawMode(): void {}
-  resume(): void {}
-  pause(): void {}
-  ref(): void {}
-  unref(): void {}
-  // Ink reads until the stream returns null, as Node's streams do.
-  // eslint-disable-next-line @typescript-eslint/no-restricted-types
-  read = (): string | null => {
-    const data = this.pending
-    this.pending = undefined
-    return data ?? null
-  }
-
-  press(data: string): void {
-    this.pending = data
-    this.emit('readable')
-  }
-}
+import { inkKey, Keys, Screen } from './terminal.js'
 
 const wait = async (ms: number) =>
   new Promise((resolve) => {
@@ -191,7 +152,7 @@ test.serial('Ctrl+Z stops the loop before suspending', (t) => {
   })
   band.playStop()
   t.true(band.looper.running)
-  controls.handleInput('z', { ctrl: true } as Key)
+  controls.handleInput('z', inkKey({ ctrl: true }))
   t.true(suspended)
 })
 
@@ -207,9 +168,9 @@ test.serial('Backspace takes back a note and Delete a layer', (t) => {
     taken.push('layer')
   }
 
-  controls.handleInput('\u{7F}', { backspace: true } as Key)
-  controls.handleInput('', { delete: true } as Key)
-  controls.handleInput('\u{7F}', { backspace: true, meta: true } as Key)
+  controls.handleInput('\u{7F}', inkKey({ backspace: true }))
+  controls.handleInput('', inkKey({ delete: true }))
+  controls.handleInput('\u{7F}', inkKey({ backspace: true, meta: true }))
   t.deepEqual(taken, ['note', 'layer', 'layer'])
 })
 
@@ -280,13 +241,13 @@ test.serial('chord keys show the chord name where it fits', async (t) => {
 test.serial('a clear question stays until the next key', async (t) => {
   const band = new Band(RATE, undefined, { messageTime: 20 })
   const controls = new Controls({ band })
-  controls.handleInput('\\', {} as Key)
+  controls.handleInput('\\', inkKey())
   t.regex(band.message ?? '', /again to clear the drums track/v)
   await wait(60)
   t.regex(band.message ?? '', /again to clear the drums track/v)
   t.is(controls.getState().confirm, 'track')
   // Another key drops the clear, and its question with it.
-  controls.handleInput('', { rightArrow: true } as Key)
+  controls.handleInput('', inkKey({ rightArrow: true }))
   t.is(controls.getState().confirm, undefined)
   t.is(band.message, undefined)
   controls.dispose()

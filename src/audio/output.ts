@@ -82,6 +82,15 @@ export class StreamOutput implements AudioOutput {
   }
 
   /**
+  Seconds on the stream's clock for the frame reaching the player now,
+  before the player's own delay. A sound sent at `t` is heard the player's
+  latency later, which is what a latency check measures.
+  */
+  sentTime(): number {
+    return this.stream.now() - this.stream.renderDelay / SAMPLE_RATE
+  }
+
+  /**
   Pass on news of the player: sound moved to `name`, or stopped for good.
   */
   playerChanged(name: string | undefined, message: string): void {

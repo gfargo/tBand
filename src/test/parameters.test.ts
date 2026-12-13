@@ -6,6 +6,7 @@ import { LIBRARY } from '../sounds/library.js'
 import { Controls } from '../ui/controls.js'
 import { parameterName, parametersFor, sectionStep } from '../ui/parameters.js'
 import { RATE } from './helpers.js'
+import { inkKey } from './terminal.js'
 
 const filterAttack = () => {
   const base = LIBRARY.bass.find((sound) => sound.name === 'Acid Squelch')!
@@ -68,7 +69,7 @@ test('settings are named in sentence case', (t) => {
 })
 
 const press = (controls: Controls, input: string, key: Partial<Key> = {}) => {
-  controls.handleInput(input, key as Key)
+  controls.handleInput(input, inkKey(key))
 }
 
 test('{ } and Page keys move between sections on the Sound screen', (t) => {

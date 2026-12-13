@@ -6,7 +6,7 @@ import path from 'node:path'
 import test from 'ava'
 import { Band } from '../band/band.js'
 import { loadSong, newSong, saveSong, songFile } from '../song/song.js'
-import { RATE } from './helpers.js'
+import { advance, RATE } from './helpers.js'
 
 test('a new jam saves to the songs folder', (t) => {
   const band = new Band(RATE, { ...newSong(), name: 'Morning' })
@@ -71,4 +71,46 @@ test('a message waiting to clear never keeps tBand running', (t) => {
   const started = Date.now()
   execFileSync(process.execPath, ['--input-type=module', '-e', script])
   t.true(Date.now() - started < 3000)
+})
+
+test('tapping the tempo follows the last few taps', (t) => {
+  const band = new Band(RATE)
+  band.tap()
+  t.is(band.message, 'Tap again to set the tempo')
+  for (let tap = 0; tap < 4; tap++) {
+    advance(band, 0.5)
+    band.tap()
+  }
+
+  t.is(band.song.tempo, 120)
+  t.is(band.message, 'Tempo 120')
+})
+
+test('a pause between taps starts the tempo over', (t) => {
+  const band = new Band(RATE)
+  band.tap()
+  advance(band, 0.5)
+  band.tap()
+  t.is(band.song.tempo, 120)
+  // Three seconds is too long to be a beat: this tap is a fresh first one.
+  advance(band, 3)
+  band.tap()
+  t.is(band.song.tempo, 120)
+  t.is(band.message, 'Tap again to set the tempo')
+  advance(band, 0.75)
+  band.tap()
+  t.is(band.song.tempo, 80)
+})
+
+test("tapped tempos stay in tBand's range", (t) => {
+  const fast = new Band(RATE)
+  fast.tap()
+  advance(fast, 0.1)
+  fast.tap()
+  t.is(fast.song.tempo, 240)
+  const slow = new Band(RATE)
+  slow.tap()
+  advance(slow, 2)
+  slow.tap()
+  t.is(slow.song.tempo, 40)
 })

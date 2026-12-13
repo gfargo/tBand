@@ -112,7 +112,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part, or bounce it to a WAV with every effect. Both leave out muted tracks, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
+Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
 ## Playing with tPiano and tDrums
 
@@ -175,11 +175,48 @@ tband kits                      List the sounds for every track
 --passes       With export: how many times to play the loop
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums or tBand running with --sync in another terminal
+--calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
 Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.
 
-Songs, your own sounds and mic recordings are kept in your config folder: `~/.config/tband`, or under `XDG_CONFIG_HOME` if you set it.
+Songs, your own sounds, mic recordings and your settings are kept in your config folder:
+
+| Platform | Folder                                                  |
+| -------- | ------------------------------------------------------- |
+| Linux    | `~/.config/tband`                                       |
+| macOS    | `~/Library/Application Support/tband`                   |
+| Windows  | `%APPDATA%\tband`                                       |
+| Any      | `$XDG_CONFIG_HOME/tband`, when `XDG_CONFIG_HOME` is set |
+
+tBand 0.6 and earlier used `~/.config/tband` on every platform. On macOS and Windows, tBand keeps using that folder for as long as it holds your files and the new one is empty, so nothing you saved goes missing. To move to the new folder, move everything in `~/.config/tband` there; tBand never moves or deletes your files itself.
+
+### Settings
+
+Options you use every time can go in `settings.json` in that folder, so you don't have to type them. Flags still win over the file, and `tband --help` shows where the file is on your machine.
+
+| Key          | What it sets                                                              |
+| ------------ | ------------------------------------------------------------------------- |
+| `output`     | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`   |
+| `stream`     | A custom player command, as `--stream`                                    |
+| `latency`    | How late the sound output plays, in seconds, as `--latency`               |
+| `micLatency` | How late the mic's audio arrives, in seconds, as `--mic-latency`          |
+| `mic`        | The command that records the mic, as `--mic`                              |
+| `tempo`      | The tempo a new song starts at (40-240)                                   |
+| `key`        | The key a new song starts in, such as `"A minor"`                         |
+| `scale`      | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic` |
+| `undo`       | Recorded notes Backspace can take back, as `--undo`                       |
+
+```json
+{
+  "output": "pacat",
+  "latency": 0.06,
+  "tempo": 96,
+  "key": "D minor"
+}
+```
+
+A saved song keeps its own tempo, key and scale; the file only sets where a new one starts. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone.
 
 ## Key releases and your terminal
 
@@ -215,6 +252,16 @@ tband --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
 
 For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how late the mic is with `--mic-latency 0.08`. `--latency` is for the sound output.
+
+### Measuring the latency
+
+Every player takes a moment to play what it's sent, and tBand allows for that when it places what you record. Its guess for each player is usually close, but Bluetooth headphones and some sound setups play later than that, so notes you played on the beat land a little late in the loop. To measure your own setup, start tBand with `--calibrate`:
+
+```bash
+tband --calibrate
+```
+
+It plays four bars of clicks. Find the beat during the first bar, then tap Space on each click of the other three. tBand shows how late your sound plays, saves it as `latency` in your settings file, and starts as usual when you press Enter. If too few taps landed near a click, or they were too uneven to trust, it says so and saves nothing; press `r` to try again. On later starts, `--latency` on the command line still wins over the saved value.
 
 ## Development
 

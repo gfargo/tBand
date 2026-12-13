@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeNewFile } from '@gfargo/tsoundkit/midi'
+import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { AudioOutput } from '../audio/output.js'
 import { PADS, type PadId } from '../drums/pads.js'
@@ -11,6 +13,8 @@ import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
 import { bounceSongInSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording } from '../song/looper.js'
 import {
+  MAX_TEMPO,
+  MIN_TEMPO,
   QUANTIZE_STEPS,
   loadSong,
   newSong,
@@ -78,7 +82,7 @@ export class Band {
   private readonly held = new Map<string, HeldKey>()
   private readonly watchers = new Set<() => void>()
   private previousChord: number[] | undefined
-  private taps: number[] = []
+  private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -478,21 +482,17 @@ export class Band {
   }
 
   /**
-  Tap the beat to set the tempo: the average of the last few taps.
+  Tap the beat to set the tempo: it follows the last few taps, and a pause
+  of a few seconds starts over, as in tPiano and tDrums.
   */
   tap(): void {
-    const now = this.heard() / this.sampleRate
-    this.taps = [...this.taps.filter((time) => now - time < 2.5), now].slice(-5)
-    if (this.taps.length < 2) {
+    const tempo = this.tapTempo.tap(this.heard() / this.sampleRate)
+    if (tempo === undefined) {
       this.say('Tap again to set the tempo')
       return
     }
 
-    const gaps = this.taps
-      .slice(1)
-      .map((time, index) => time - this.taps[index]!)
-    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
-    this.setTempo(60 / average)
+    this.setTempo(tempo)
     this.say(`Tempo ${this.song.tempo}`)
   }
 
@@ -631,11 +631,21 @@ export class Band {
     this.say(`Loaded ${song.name}`)
   }
 
+  /**
+  Write the loop as a MIDI file. A file already there is kept: the new one
+  gets a number on the end instead.
+  */
   exportMidi(file: string, passes = 1): string {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, songToMidi(this.song, passes))
-    this.say(`Wrote ${path.basename(file)}`)
-    return file
+    const directory = path.dirname(file)
+    fs.mkdirSync(directory, { recursive: true })
+    const written = writeNewFile(
+      directory,
+      path.basename(file, '.mid'),
+      '.mid',
+      songToMidi(this.song, passes)
+    )
+    this.say(`Wrote ${path.basename(written)}`)
+    return written
   }
 
   /**

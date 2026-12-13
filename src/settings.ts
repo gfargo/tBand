@@ -1,0 +1,128 @@
+import path from 'node:path'
+import process from 'node:process'
+import { commandProblem } from '@gfargo/tsoundkit/players'
+import {
+  loadSettings,
+  SETTINGS_FILE,
+  SHARED_SETTINGS,
+  type ConfigPlaceOptions,
+  type SettingValues,
+} from '@gfargo/tsoundkit/settings'
+import { undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import { outputNameProblem } from './audio/output.js'
+import { parseKey, SCALE_MODES, type ScaleMode } from './music/theory.js'
+import { configDirectory, MAX_TEMPO, MIN_TEMPO } from './song/song.js'
+
+/**
+What tBand reads from its settings file: the sound output and its latency,
+shared with tPiano and tDrums, and the starting tempo, key and scale for a
+new song. tBand has no `player` for WAV files, so it leaves that one alone.
+*/
+export const SETTINGS = {
+  output: SHARED_SETTINGS.output,
+  stream: SHARED_SETTINGS.stream,
+  latency: SHARED_SETTINGS.latency,
+  micLatency: 'number',
+  mic: 'string',
+  tempo: 'number',
+  key: 'string',
+  scale: 'string',
+  undo: 'number',
+} as const
+
+export type Settings = SettingValues<typeof SETTINGS>
+
+export type SettingName = keyof typeof SETTINGS
+
+/**
+The settings file: `settings.json` in tBand's config folder.
+*/
+export const settingsFile = (options?: ConfigPlaceOptions): string =>
+  path.join(configDirectory(options), SETTINGS_FILE)
+
+/**
+The flag that sets the same thing as a setting.
+*/
+export const flagName = (name: string): string =>
+  name.replaceAll(/[A-Z]/gv, (letter) => `-${letter.toLowerCase()}`)
+
+const range =
+  (min: number, max: number, integer = false) =>
+  (value: number): string | undefined =>
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max &&
+    (!integer || Number.isSafeInteger(value))
+      ? undefined
+      : `must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}`
+
+type Check<T> = (value: T, platform: NodeJS.Platform) => string | undefined
+
+/**
+Why a value can't be used, worded to follow the flag's or setting's name;
+nothing when it is fine.
+*/
+const CHECKS: { [K in SettingName]: Check<NonNullable<Settings[K]>> } = {
+  output: (value, platform) =>
+    outputNameProblem(value, platform)?.replace(/^--output /v, ''),
+  stream: (value) =>
+    commandProblem('--stream', value)?.replace(/^--stream /v, ''),
+  latency: range(0, 2),
+  micLatency: range(0, 2),
+  mic: (value) => commandProblem('--mic', value)?.replace(/^--mic /v, ''),
+  tempo: range(MIN_TEMPO, MAX_TEMPO),
+  key: (value) =>
+    parseKey(value) === undefined
+      ? 'must be a key such as "C minor", "F#" or "Bb major"'
+      : undefined,
+  scale: (value) =>
+    SCALE_MODES.includes(value as ScaleMode)
+      ? undefined
+      : `must be one of: ${SCALE_MODES.join(', ')}`,
+  undo: (value) => undoBudgetProblem(value)?.replace(/^--undo /v, ''),
+}
+
+/**
+Why a setting's value can't be used, or nothing when it can.
+*/
+export const settingProblem = <K extends SettingName>(
+  name: K,
+  value: NonNullable<Settings[K]>,
+  platform: NodeJS.Platform = process.platform
+): string | undefined => CHECKS[name](value, platform)
+
+export type ReadSettings = {
+  values: Settings
+  /**
+  One line for each thing in the file that was skipped.
+  */
+  problems: string[]
+}
+
+/**
+Read the settings file. A setting that can't be used is skipped with a
+problem to show, so tBand still starts with the rest; a missing file reads
+as no settings.
+*/
+export const readSettings = (
+  file = settingsFile(),
+  platform: NodeJS.Platform = process.platform
+): ReadSettings => {
+  const loaded = loadSettings(file, SETTINGS)
+  const values: Settings = {}
+  const problems = [...loaded.problems]
+  for (const [name, value] of Object.entries(loaded.values)) {
+    const problem = settingProblem(
+      name as SettingName,
+      value as never,
+      platform
+    )
+    if (problem === undefined) {
+      Object.assign(values, { [name]: value })
+    } else {
+      problems.push(`"${name}" in ${file} ${problem}, so it was skipped`)
+    }
+  }
+
+  return { values, problems }
+}

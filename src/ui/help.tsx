@@ -1,6 +1,12 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { keysFor } from './keys.js'
 
+/**
+Every key, in four groups. The keys tBand shares with tPiano and tDrums are
+written from the shared key map, so the help always names the keys that
+work.
+*/
 export const HELP_SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
 > = [
@@ -19,13 +25,16 @@ export const HELP_SECTIONS: ReadonlyArray<
   [
     'Loop',
     [
-      ['Enter', 'record / close / overdub'],
-      ['Space', 'play / stop'],
-      ['Backspace', 'take back the last note (Delete: layer)'],
-      ['\\  |', 'clear track / all (×2)'],
-      ['- =', 'tempo (Shift: ±5)'],
-      ['0', 'tap the tempo'],
-      ['5  8  9', 'click, quantize, scale'],
+      [keysFor('record'), 'record / close / overdub'],
+      [keysFor('playStop'), 'play / stop'],
+      [keysFor('takeBackNote'), 'take back the last note (Delete: layer)'],
+      [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
+      [keysFor('tempoDown', 'tempoUp'), 'tempo (Shift: ±5)'],
+      [keysFor('tapTempo'), 'tap the tempo'],
+      [
+        `${keysFor('click')}  ${keysFor('quantize')}  9`,
+        'click, quantize, scale',
+      ],
     ],
   ],
   [
@@ -36,10 +45,10 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['i', 'Convert: audio to notes'],
       ['p', 'hear the pad (Sound)'],
       ['{ }  l', 'section, reset (Sound)'],
-      ['Esc', 'back, or silence'],
-      ['?', 'this help'],
-      ['Ctrl+Z', 'suspend (fg comes back)'],
-      ['Ctrl+C', 'quit (it saves as you go)'],
+      [keysFor('silence'), 'back, or silence'],
+      [keysFor('help'), 'this help'],
+      [keysFor('suspend'), 'suspend (fg comes back)'],
+      [keysFor('quit'), 'quit (it saves as you go)'],
     ],
   ],
   [
