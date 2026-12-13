@@ -102,6 +102,11 @@ export type Song = {
   loopTicks: number
   quantize: Quantize
   metronome: boolean
+  /**
+  Whether recorded notes move with the key when it changes. Drums never
+  move.
+  */
+  followKey: boolean
   tracks: TrackState[]
 }
 
@@ -123,6 +128,7 @@ export const newSong = (): Song => ({
   loopTicks: 0,
   quantize: '1/16',
   metronome: true,
+  followKey: true,
   tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
 })
 
@@ -271,6 +277,11 @@ export const parseSong = (text: string): Song => {
 
   if (typeof data['metronome'] === 'boolean') {
     song.metronome = data['metronome']
+  }
+
+  // Songs saved before this setting follow the key, as new ones do.
+  if (typeof data['followKey'] === 'boolean') {
+    song.followKey = data['followKey']
   }
 
   const { tracks } = data

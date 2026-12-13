@@ -46,6 +46,14 @@ export const SONG_ITEMS: readonly SongItem[] = [
     },
   },
   {
+    label: 'Notes',
+    value: (band) =>
+      band.song.followKey ? 'move with the key' : 'stay as played',
+    change(band) {
+      band.toggleFollowKey()
+    },
+  },
+  {
     label: 'Scale',
     value: (band) => band.song.scale,
     change(band) {

@@ -2,16 +2,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
+import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { AudioOutput } from '../audio/output.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
-import { noteName, SCALE_MODES, type Key } from '../music/theory.js'
+import {
+  keyName,
+  moveToKey,
+  noteName,
+  SCALE_MODES,
+  type Key,
+} from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
 import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
 import { bounceSongInSlices, songToMidi } from '../song/export.js'
-import { Looper, type HeldRecording } from '../song/looper.js'
+import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
   MAX_TEMPO,
   MIN_TEMPO,
@@ -31,6 +38,15 @@ type HeldKey = {
   recording: HeldRecording | undefined
   // The frame each note starts on; a strum spreads them out.
   onFrames: number[]
+}
+
+/**
+A key change, kept so it can be taken back: the key before, and the notes
+it moved on each track.
+*/
+type KeyChange = {
+  key: Key
+  moved: Array<{ track: number; notes: MovedNotes[] }>
 }
 
 export const DEFAULT_VELOCITY = 0.8
@@ -84,6 +100,7 @@ export class Band {
   private previousChord: number[] | undefined
   private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: ReturnType<typeof setTimeout> | undefined
+  private readonly keyChanges = new UndoHistory<KeyChange>(DEFAULT_UNDO_STEPS)
 
   constructor(
     readonly sampleRate: number,
@@ -514,11 +531,73 @@ export class Band {
     this.say(`Scale ${this.song.scale}`)
   }
 
+  /**
+  Change the key. With the song's notes following the key, everything
+  recorded on bass, chords and lead moves to the same scale degrees in the
+  new one; drums stay as they are. Backspace on the Song screen takes the
+  change back.
+  */
   setKey(key: Key): void {
     this.releaseAll()
+    const before = this.song.key
+    const moved: KeyChange['moved'] = []
+    if (this.song.followKey) {
+      for (const [index, track] of this.song.tracks.entries()) {
+        if (track.sound.kind === 'drums') {
+          continue
+        }
+
+        const notes = this.looper.mapNotes(index, (each) =>
+          each.map((note) => moveToKey(note, before, key))
+        )
+        if (notes.length > 0) {
+          moved.push({ track: index, notes })
+        }
+      }
+    }
+
     this.song.key = key
     this.previousChord = undefined
-    this.changed()
+    this.keyChanges.add({ key: before, moved })
+    if (moved.length > 0) {
+      this.say(`Moved the notes to ${keyName(key)}; Backspace takes it back`)
+    } else {
+      this.changed()
+    }
+  }
+
+  /**
+  Take back the last key change: the key, and the notes it moved.
+  */
+  undoKey(): void {
+    const change = this.keyChanges.takeBack()
+    if (!change) {
+      this.say('No key change to take back')
+      return
+    }
+
+    this.releaseAll()
+    for (const { track, notes } of change.moved) {
+      this.looper.restoreNotes(track, notes)
+    }
+
+    this.song.key = change.key
+    this.previousChord = undefined
+    this.say(
+      `Back to ${keyName(change.key)}${change.moved.length > 0 ? ', notes and all' : ''}`
+    )
+  }
+
+  /**
+  Whether recorded notes move with the key.
+  */
+  toggleFollowKey(): void {
+    this.song.followKey = !this.song.followKey
+    this.say(
+      this.song.followKey
+        ? 'Notes move with the key'
+        : 'Notes stay as played when the key changes'
+    )
   }
 
   // Looper
@@ -659,6 +738,8 @@ export class Band {
     this.file = file
     this.looper.stop()
     this.releaseAll()
+    // Key changes belong to the song they were made in.
+    this.keyChanges.clear()
     Object.assign(this.song, song)
     this.engine.tempo = song.tempo
     this.onTempo?.(song.tempo)
