@@ -1,5 +1,12 @@
-import React from 'react'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import React, { useState } from 'react'
+import { type Key, useInput } from 'ink'
+import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
+import {
+  HelpScreen,
+  helpPageStep,
+  layoutHelp,
+  KEY_RELEASE_TEXT,
+} from '@gfargo/tsoundkit/ink'
 import { keysFor } from './keys.js'
 
 /**
@@ -69,9 +76,33 @@ export const HELP_SECTIONS: ReadonlyArray<
   ],
 ]
 
+/**
+The help's sections, with the grid recorded notes snap to now.
+*/
+export const helpSections = (
+  quantize?: string
+): ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> =>
+  HELP_SECTIONS.map(([title, rows]) => [
+    title,
+    rows.map(([keys, label]) => [
+      keys,
+      label === GRID_ENTRY ? gridEntry(quantize) : label,
+    ]),
+  ])
+
+/**
+The note under the keys while playing in time with other apps.
+*/
+export const SYNC_NOTE =
+  'Synced: play starts on the next bar, and tempo changes reach every app.'
+
 export type HelpProps = {
   readonly width: number
-  readonly modeText: string
+  readonly height: number
+  /**
+  How key releases are read, as `KeyTracker.mode`.
+  */
+  readonly mode: InputMode
   /**
   Playing in time with other apps (`--sync`).
   */
@@ -82,48 +113,72 @@ export type HelpProps = {
   readonly quantize?: string
 }
 
+const notesFor = (synced: boolean | undefined, mode: InputMode): string[] => [
+  ...(synced ? [SYNC_NOTE] : []),
+  KEY_RELEASE_TEXT[mode],
+]
+
 /**
-Every key, in four groups.
+How many pages the help takes at this size.
 */
-export default function Help({ width, modeText, synced, quantize }: HelpProps) {
-  // Each column ends in a space, so a full line never runs into the next.
-  // Too narrow for two, the one column takes what room there is.
-  const column =
-    width >= 114
-      ? Math.floor(width / 3)
-      : width >= 74
-        ? Math.min(44, Math.floor(width / 2))
-        : Math.min(44, width)
+export const helpPages = ({
+  width,
+  height,
+  mode,
+  synced,
+  quantize,
+}: HelpProps): number =>
+  layoutHelp(helpSections(quantize), {
+    width,
+    height,
+    notes: notesFor(synced, mode),
+  }).pages.length
+
+/**
+Which way a key turns the help's pages: Page Up back, Page Down on. ↑ ↓
+are left to echo and reverb, which still work while the help is open.
+*/
+export const helpPageKey = (key: Key): -1 | 0 | 1 =>
+  (key.pageUp || key.pageDown) && !key.ctrl && !key.meta ? helpPageStep(key) : 0
+
+/**
+The footer while the help is open.
+*/
+export const helpFooter = (props: HelpProps): string =>
+  helpPages(props) > 1
+    ? '? or Esc closes help  PgUp PgDn turn pages'
+    : '? or Esc closes help'
+
+/**
+Every key, in as many columns as fit, on as many pages as the height needs.
+↑ ↓ still shape the sound while the help is open, so it turns its pages on
+Page Up and Page Down only, and opens on the first page each time.
+*/
+export default function Help(props: HelpProps) {
+  const { width, height, mode, synced, quantize } = props
+  const pages = helpPages(props)
+  const [page, setPage] = useState(0)
+  useInput(
+    (_input, key) => {
+      const step = helpPageKey(key)
+      if (step !== 0) {
+        // The window may have grown since, leaving fewer pages.
+        setPage((previous) =>
+          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
+        )
+      }
+    },
+    { isActive: pages > 1 }
+  )
   return (
-    <Box flexDirection="column">
-      <Box flexWrap="wrap" width={width}>
-        {HELP_SECTIONS.map(([title, keys]) => (
-          <Box
-            key={title}
-            flexDirection="column"
-            width={column}
-            paddingRight={1}
-            marginBottom={1}
-          >
-            <Text bold>{title}</Text>
-            {keys.map(([key, what]) => (
-              <Text key={key} wrap="truncate-end">
-                <Text color="cyan">{key.padEnd(12)}</Text>
-                <Text> {what === GRID_ENTRY ? gridEntry(quantize) : what}</Text>
-              </Text>
-            ))}
-          </Box>
-        ))}
-      </Box>
-      {synced ? (
-        <Text dimColor wrap="truncate-end">
-          Synced: play starts on the next bar, and tempo changes reach every
-          app.
-        </Text>
-      ) : undefined}
-      <Text dimColor wrap="truncate-end">
-        Key releases: {modeText}
-      </Text>
-    </Box>
+    <HelpScreen
+      sections={helpSections(quantize)}
+      width={width}
+      height={height}
+      notes={synced ? [SYNC_NOTE] : []}
+      keyRelease={mode}
+      keyColor="cyan"
+      page={Math.min(page, pages - 1)}
+    />
   )
 }
