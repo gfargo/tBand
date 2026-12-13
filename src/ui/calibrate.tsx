@@ -118,6 +118,8 @@ export function Calibrate({
         return
       }
 
+      // Once: another tick can come before the screen has moved on.
+      clearInterval(timer)
       const result = check.result()
       setFinished({
         result,

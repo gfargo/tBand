@@ -222,6 +222,8 @@ test.serial(
     t.regex(screen.last, /Taps: 12/v)
     clock.time += 1
     await until(() => screen.last.includes('Your sound plays'))
+    // A few more ticks of the screen's timer: it saves once, not on each.
+    await wait(30)
     t.regex(screen.last, /Your sound plays 60 ms late\./v)
     t.regex(screen.last, /From 12 taps/v)
     t.regex(
