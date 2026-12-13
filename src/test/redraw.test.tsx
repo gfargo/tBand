@@ -218,6 +218,8 @@ const play = async (
     stderr: terminal as unknown as NodeJS.WriteStream,
     exitOnCtrlC: false,
     patchConsole: false,
+    // Draw as in a terminal, in CI too.
+    interactive: true,
   })
   try {
     await wait(100)
@@ -257,6 +259,8 @@ const drawOnce = async (
     stderr: terminal as unknown as NodeJS.WriteStream,
     exitOnCtrlC: false,
     patchConsole: false,
+    // Draw as in a terminal, in CI too.
+    interactive: true,
   })
   await wait(100)
   app.unmount()
