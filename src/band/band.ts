@@ -1015,11 +1015,14 @@ export class Band {
     this.song.name = next
     if (onDisk || hasNotes(this.song)) {
       try {
-        fs.mkdirSync(path.dirname(to), { recursive: true })
-        // `wx` fails rather than write over a file that turned up meanwhile.
-        fs.writeFileSync(to, serializeSong(this.song), {
-          flag: moving ? 'wx' : 'w',
-        })
+        if (moving) {
+          fs.mkdirSync(path.dirname(to), { recursive: true })
+          // `wx` fails rather than write over a file that turned up meanwhile.
+          fs.writeFileSync(to, serializeSong(this.song), { flag: 'wx' })
+        } else {
+          // Same file: write it whole or not at all, as every save does.
+          saveSong(this.song, to)
+        }
       } catch (error) {
         this.song.name = old
         this.say(`Couldn't rename: ${(error as Error).message}`, {
