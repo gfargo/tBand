@@ -18,12 +18,17 @@ so saving MIDI stays on the Song screen instead of the shared 9.
 export const BAND_KEYS = keyMap({ exportMidi: undefined })
 
 /**
+The shared actions tBand has keys for: every one but saving MIDI.
+*/
+export type BandAction = Exclude<SharedAction, 'exportMidi'>
+
+/**
 The shared action a key press stands for, if any.
 */
-export const sharedAction = (press: KeyPress): SharedAction | undefined => {
+export const sharedAction = (press: KeyPress): BandAction | undefined => {
   for (const [action, { keys }] of Object.entries(BAND_KEYS)) {
     if (keys.some((binding) => matchesBinding(binding, press))) {
-      return action as SharedAction
+      return action as BandAction
     }
   }
 

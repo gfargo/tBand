@@ -19,9 +19,6 @@ export const addSampleSet = (set: SoundSet): void => {
   sampleSets.set(set.name.toLowerCase(), set)
 }
 
-export const sampleSetNames = (): string[] =>
-  Array.from(sampleSets.values(), (set) => set.name)
-
 /**
 Load a folder of WAVs (kick.wav, snare.wav, …) as a drum kit.
 */
