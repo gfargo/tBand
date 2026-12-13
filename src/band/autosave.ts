@@ -18,20 +18,42 @@ recorded. The saving itself is tSoundKit's, shared with tPiano and tDrums;
 this ties it to the band.
 */
 export class Autosaver {
-  private readonly saver: SharedAutosaver
+  private saver: SharedAutosaver
+  /**
+  Saves made for songs open earlier.
+  */
+  private earlier = 0
   private readonly unwatch: () => void
+  private readonly unwatchLoads: () => void
 
-  constructor(band: Band, { delay = 1000 }: AutosaveOptions = {}) {
-    this.saver = new SharedAutosaver({
+  constructor(
+    private readonly band: Band,
+    private readonly options: AutosaveOptions = {}
+  ) {
+    this.saver = this.start()
+    this.unwatch = band.watch(() => {
+      this.poke()
+    })
+    // A song just opened is what's on disk: nothing to save until it changes.
+    this.unwatchLoads = band.watchLoads(() => {
+      this.earlier += this.saver.saves
+      this.saver.stop()
+      this.saver = this.start()
+    })
+  }
+
+  private start(): SharedAutosaver {
+    const { band } = this
+    return new SharedAutosaver({
       file: () => band.songPath(),
       content: () =>
         hasNotes(band.song) ? serializeSong(band.song) : undefined,
-      delay,
+      delay: this.options.delay ?? 1000,
       // What's on disk already needs no save.
       saved: band.file === undefined ? undefined : serializeSong(band.song),
-      onSave(file, saves) {
+      onSave: (file) => {
         // One quiet word the first time, so it's clear the work is kept.
-        if (saves === 1 && band.message === undefined) {
+        if (this.saves === 1 && band.message === undefined) {
           band.say(`Saved ${path.basename(file)} (it saves as you go)`)
         }
       },
@@ -41,16 +63,13 @@ export class Autosaver {
         this.stop()
       },
     })
-    this.unwatch = band.watch(() => {
-      this.poke()
-    })
   }
 
   /**
   How many times it has written the song.
   */
   get saves(): number {
-    return this.saver.saves
+    return this.earlier + this.saver.saves
   }
 
   /**
@@ -74,5 +93,6 @@ export class Autosaver {
   stop(): void {
     this.saver.stop()
     this.unwatch()
+    this.unwatchLoads()
   }
 }

@@ -88,3 +88,28 @@ test('after stop, nothing more is saved', async (t) => {
   await wait(40)
   t.false(fs.existsSync(band.file))
 })
+
+test('opening a song writes nothing until something in it changes', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const other = path.join(directory, 'other.json')
+  const song = { ...newSong(), name: 'Other', loopTicks: 384 }
+  song.tracks[0]!.layers.push({
+    events: [{ tick: 0, length: 0, velocity: 1, pad: 'kick', cycle: -1 }],
+  })
+  saveSong(song, other)
+  const written = fs.statSync(other).mtimeMs
+  const band = new Band(RATE, newSong())
+  band.file = path.join(directory, 'jam.json')
+  const autosaver = new Autosaver(band, { delay: 10 })
+  band.open(other)
+  await wait(60)
+  t.is(fs.statSync(other).mtimeMs, written)
+  t.is(autosaver.saves, 0)
+  // A change after opening is saved as before.
+  band.setTempo(101)
+  await wait(60)
+  t.is(autosaver.saves, 1)
+  t.is(loadSong(other).tempo, 101)
+  autosaver.stop()
+  fs.rmSync(directory, { recursive: true })
+})

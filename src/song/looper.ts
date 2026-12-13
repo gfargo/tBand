@@ -645,9 +645,12 @@ export class Looper {
       return this.undoLayer(track) ? { result: 'layer' } : { result: 'nothing' }
     }
 
+    // Notes recorded in another scene wait there for their own Backspace.
     const taken = this.notes.takeBack({
-      matches: (note) => note.track === track,
-      isGone: (note) => this.layerHolding(note) === undefined,
+      matches: (note) =>
+        note.track === track && this.layerHolding(note) !== undefined,
+      isGone: (note) =>
+        this.layerHolding(note) === undefined && !this.inOtherScene(note),
     })
     if (!taken) {
       return { result: 'used-up' }
@@ -751,6 +754,19 @@ export class Looper {
 
     return this.song.tracks[note.track]?.layers.find((layer) =>
       layer.events.includes(note.event)
+    )
+  }
+
+  /**
+  Whether a remembered note is in a scene other than the one playing.
+  */
+  private inOtherScene(note: RememberedNote): boolean {
+    return this.song.scenes.some(
+      (scene, index) =>
+        index !== this.song.scene &&
+        scene.layers[note.track]?.some((layer) =>
+          layer.events.includes(note.event)
+        )
     )
   }
 
