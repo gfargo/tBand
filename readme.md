@@ -14,6 +14,7 @@ Play drums, bass, chords and lead on your keyboard, locked to a key so nothing s
 - **Four tracks** of drums, bass, chords and lead, each with eight sounds to start from
 - **Locked to a key:** pentatonic, diatonic or chromatic, with a chord on every scale degree that moves smoothly to the next
 - **A smart looper** that starts on your first note, rounds to whole bars, and keeps every overdub as a layer you can undo
+- **Scenes:** up to eight loops in a song, such as a verse and a chorus, switched on the bar
 - **A full synth per track:** two oscillators with FM and unison, a filter, envelopes, two LFOs, six modulation slots and an effects chain
 - **Audio to music:** hum, sing or beatbox into the mic, or load a WAV, and get a bass line, a lead, chords, a beat or a new kit
 - **MIDI and WAV export**, and songs that save when you quit
@@ -61,12 +62,14 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `Space`                     | Play / stop                                       |
 | `Backspace`                 | Take back the last note recorded on this track    |
 | `Delete`, `Shift+Backspace` | Take back the last layer                          |
-| `\` / `\|`                  | Clear the track / clear everything (press twice)  |
+| `\` / `\|`                  | Clear the track / clear the scene (press twice)   |
 | `-` `=`                     | Tempo down / up (`Shift`: ±5)                     |
 | `0`                         | Tap the tempo                                     |
 | `5` `8` `9`                 | Metronome click, quantize, scale                  |
 | `o` `k` `i`                 | The Sound, Song and Convert screens               |
 | `;`                         | The Layers screen: mute or delete any take        |
+| `'`                         | The Scenes screen: add, copy and switch loops     |
+| `/`                         | Next scene, on the next bar                       |
 | `?`                         | Show every key                                    |
 | `Esc`                       | Back, or silence everything                       |
 | `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)        |
@@ -98,6 +101,19 @@ Press `;` for the Layers screen to see every layer on the track, oldest first, w
 Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to Off for your own timing. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
 ![Playing the drums track over the loop](media/tband-play-drums.png)
+
+## Scenes
+
+A song can hold up to eight scenes, each a loop of its own with its own layers on the four tracks: a verse, a chorus, a break. Press `'` for the Scenes screen. It lists every scene with its length and how many layers each track has in it, and marks the one playing and the one next.
+
+- `↑` `↓` pick a scene, and `Enter` goes to it. While the loop plays, the new scene starts on the next bar, from its top; stopped, it's there straight away.
+- The last two rows add a scene: `+ new scene` is empty and as long as the scene playing, and `+ copy of scene 1` copies the scene playing, so you can build the chorus on top of the verse.
+- `Delete` (or `Shift+Backspace`) deletes the chosen scene on a second press. The scene playing can only go while the loop is stopped.
+- `Backspace` takes back the last scene added, copied or deleted. A scene you've recorded into since it was added stays.
+
+`/` picks the next scene from any screen, and pressing it again while one waits moves on to the one after. The loop bar shows `scene 1/3 → 2` until it starts. Recording stops when the scene changes, and what you recorded stays in the scene you played it in. A key change moves the notes in every scene; `|` clears only the scene playing.
+
+Songs with more than one scene save every scene and open on the one that was playing. Songs from earlier versions open as one scene. Export and bounce write the scene playing, and `tband export --scene 2` picks another.
 
 ## Shaping the sound
 
@@ -167,7 +183,7 @@ tband kits                      List the sounds for every track
 --tempo, -t    Tempo in BPM (40-240)
 --key, -k      Key, such as "C minor", "F#" or "Bb major"
 --scale        pentatonic, diatonic or chromatic
---view         Screen to start on: play, sound, song, convert or layers
+--view         Screen to start on: play, sound, song, convert, layers or scenes
 --samples      A folder of your own drum WAVs (kick.wav, snare.wav, ...)
 --convert      A WAV file to offer on the Convert screen (repeatable)
 --mic          Command that records the mic as raw 16-bit mono 44.1 kHz audio
@@ -178,6 +194,7 @@ tband kits                      List the sounds for every track
 --track        With convert: drums, bass, chords or lead (default lead)
 --out          With convert: write the result to a .mid file
 --passes       With export: how many times to play the loop
+--scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums or tBand running with --sync in another terminal
 --calibrate    Measure how late the sound output plays, and save it, before you start

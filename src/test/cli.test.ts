@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +23,8 @@ for (const [flag, value] of [
   ['--passes', 'abc'],
   ['--passes', '0'],
   ['--passes', '1.5'],
+  ['--scene', '0'],
+  ['--scene', '9'],
   ['--output', 'bogus'],
   ['--view', 'mixer'],
   ['--key', 'H major'],
@@ -33,6 +37,34 @@ for (const [flag, value] of [
     t.regex(result.stderr, new RegExp(`^${flag} must be`, 'v'))
   })
 }
+
+test('export writes the scene picked with --scene', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-scenes-'))
+  const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
+  const song = path.join(directory, 'two.json')
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'Two',
+      scene: 1,
+      scenes: [
+        { loopTicks: 384, layers: [[{ events: [hit] }]] },
+        { loopTicks: 384, layers: [] },
+      ],
+    })
+  )
+  const out = path.join(directory, 'out.mid')
+  const playing = run('export', out, '--song', song)
+  t.is(playing.status, 1)
+  t.regex(playing.stderr, /^Scene 2 of Two has nothing recorded yet/v)
+  t.is(run('export', out, '--song', song, '--scene', '1').status, 0)
+  t.true(fs.existsSync(out))
+  const missing = run('export', out, '--song', song, '--scene', '3')
+  t.regex(missing.stderr, /^Two has 2 scenes; there's no scene 3/v)
+  fs.rmSync(directory, { recursive: true })
+})
 
 test('export names a song that was never saved', (t) => {
   const result = run('export', 'out.wav', '--song', 'never-saved')

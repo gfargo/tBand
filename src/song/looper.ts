@@ -2,6 +2,7 @@ import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
   BAR_TICKS,
+  enterScene,
   MAX_TEMPO,
   MIN_TEMPO,
   PPQ,
@@ -48,6 +49,16 @@ What taking back a note did:
 export type NoteUndo =
   | { result: 'note'; event: RecordedEvent }
   | { result: 'layer' | 'used-up' | 'nothing' }
+
+/**
+What picking a scene did:
+- `now`: it plays now (the loop was stopped or waiting for a first note).
+- `next-bar`: it starts on the next bar.
+- `stay`: it was the scene playing, so nothing waits to start.
+- `recording`: the first loop is still being recorded.
+- `missing`: there's no such scene.
+*/
+export type SceneChange = 'now' | 'next-bar' | 'stay' | 'recording' | 'missing'
 
 /**
 A recorded note or chord whose notes changed, with the notes it had.
@@ -127,6 +138,10 @@ export class Looper {
   next bar line: after a tempo change from elsewhere.
   */
   private alignNow = false
+  /**
+  The scene that starts on the next bar, picked while the loop plays.
+  */
+  nextScene: number | undefined
   /**
   With `--sync`: where bars start, so the loop plays in time with the other
   apps. Without it the looper keeps its own time.
@@ -306,6 +321,12 @@ export class Looper {
 
     this.finishHeld(heard)
     this.closeRecording()
+    // A scene that was to start on the next bar is the one that plays next.
+    if (this.nextScene !== undefined) {
+      enterScene(this.song, this.nextScene)
+      this.nextScene = undefined
+    }
+
     this.state = 'stopped'
     this.scheduledTick = undefined
     this.engine.cancel()
@@ -363,6 +384,80 @@ export class Looper {
         break
       }
     }
+  }
+
+  /**
+  Play another scene. While the loop plays it starts on the next bar, from
+  its top; stopped, or waiting for a first note, it's there right away.
+  Recording stops when the scene changes.
+  */
+  goToScene(index: number): SceneChange {
+    if (index < 0 || index >= this.song.scenes.length) {
+      return 'missing'
+    }
+
+    if (this.state === 'first') {
+      return 'recording'
+    }
+
+    if (index === this.song.scene) {
+      const waited = this.nextScene !== undefined
+      this.nextScene = undefined
+      if (waited) {
+        this.changed()
+      }
+
+      return 'stay'
+    }
+
+    if (
+      this.hasLoop &&
+      (this.state === 'playing' || this.state === 'overdub')
+    ) {
+      this.nextScene = index
+      this.changed()
+      return 'next-bar'
+    }
+
+    if (this.state === 'armed') {
+      this.stop()
+    }
+
+    this.nextScene = undefined
+    enterScene(this.song, index)
+    this.reschedule()
+    this.changed()
+    return 'now'
+  }
+
+  /**
+  At a bar line while the loop plays: the next scene takes over from its
+  top. What was being recorded stays in the scene it was recorded in.
+  */
+  private changeScene(barFrame: number): void {
+    const index = this.nextScene
+    this.nextScene = undefined
+    if (index === undefined) {
+      return
+    }
+
+    this.finishHeld(barFrame)
+    this.closeRecording()
+    enterScene(this.song, index)
+    this.anchor = barFrame
+    this.lastCycle = 0
+    this.checkedBar = undefined
+    for (const track of this.song.tracks) {
+      for (const layer of track.layers) {
+        for (const event of layer.events) {
+          event.cycle = -1
+        }
+      }
+    }
+
+    // A scene with no loop yet waits for its first note, the click going on.
+    this.state = this.hasLoop ? 'playing' : 'armed'
+    this.changed()
   }
 
   private startOverdub(): void {
@@ -665,7 +760,7 @@ export class Looper {
 
   /**
   Change the notes of every recorded note and chord (not drum hits) on a
-  track, the pass being recorded included. Returns what changed, with the
+  track, in every scene, the pass being recorded included. Returns what changed, with the
   notes each event had before, so the change can be taken back.
   */
   mapNotes(
@@ -681,6 +776,13 @@ export class Looper {
     const current = this.recording.get(track)
     if (current) {
       layers.push(current)
+    }
+
+    // The other scenes' notes move too, so every scene stays in one key.
+    for (const [index, scene] of this.song.scenes.entries()) {
+      if (index !== this.song.scene) {
+        layers.push(...(scene.layers[track] ?? []))
+      }
     }
 
     const moved: MovedNotes[] = []
@@ -736,9 +838,11 @@ export class Looper {
   }
 
   /**
-  Forget the loop entirely: every track and the loop length.
+  Forget the scene's loop entirely: every track and the loop length. Other
+  scenes stay as they are.
   */
   clearAll(): void {
+    this.nextScene = undefined
     this.stop()
     this.recording.clear()
     this.notes.clear()
@@ -800,10 +904,31 @@ export class Looper {
     }
 
     this.keepOnBars(start, to)
-    const fromTick = this.scheduledTick ?? this.tickAt(start)
-    const toTick = Math.max(fromTick, this.tickAt(to))
-    this.scheduledTick = toTick
+    let fromTick = this.scheduledTick ?? this.tickAt(start)
+    let toTick = Math.max(fromTick, this.tickAt(to))
+    if (
+      this.nextScene !== undefined &&
+      this.hasLoop &&
+      (this.state === 'playing' || this.state === 'overdub')
+    ) {
+      const bar = Math.ceil(fromTick / BAR_TICKS) * BAR_TICKS
+      if (bar < toTick) {
+        // Play this scene up to the bar, and the next one from its top.
+        this.playSpan(fromTick, bar)
+        this.changeScene(this.frameAt(bar))
+        fromTick = 0
+        toTick = Math.max(0, this.tickAt(to))
+      }
+    }
 
+    this.scheduledTick = toTick
+    this.playSpan(fromTick, toTick)
+  }
+
+  /**
+  Schedule the clicks and the notes from one tick to another.
+  */
+  private playSpan(fromTick: number, toTick: number): void {
     if (this.song.metronome || this.state === 'armed') {
       const firstBeat = Math.ceil(fromTick / PPQ)
       for (let beat = firstBeat; beat * PPQ < toTick; beat++) {
