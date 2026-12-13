@@ -133,7 +133,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
-`Open song` lists your saved songs, the most recently saved first, with each one's length and when it was saved. Type to filter the list, fzf style: letters can have others between them, case doesn't matter, every word you type has to match, and the count shows how many songs match. `↑` `↓` pick one, `Enter` opens it, `Backspace` deletes a letter and `Esc` closes the list. Opening another song saves the one you were playing first, if anything is recorded.
+`Open song` lists your saved songs, the most recently saved first, with each one's length and when it was saved. Type to filter the list, fzf style: letters can have others between them, case doesn't matter, every word you type has to match, and the count shows how many songs match. `↑` `↓` pick one, `Enter` opens it, `Backspace` deletes a letter and `Esc` closes the list. Opening another song stops the loop and saves the one you were playing first, if anything is recorded, a take you're still recording included. A song you open isn't written again until you change something in it.
 
 `Name` renames the song: type the new name (`Ctrl+U` clears the line), then `Enter`, or `Esc` to keep the old one. A song in the songs folder moves to the file for its new name, and saving as you go carries on there; a song you opened from a file elsewhere keeps its file. If another song is already saved under that name, nothing changes and tBand asks for another name.
 
@@ -164,7 +164,7 @@ Press `i` for the Convert screen and pick a source: the microphone, or a WAV or 
 - **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
 - **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
 
-With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
+With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. While the first take is still open, the Convert screen asks you to close the loop first, so the take decides its length. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
 
 ### MIDI files
 
@@ -251,7 +251,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 }
 ```
 
-A saved song keeps its own tempo, key, scale and grid; the file only sets where a new one starts. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone.
+A saved song keeps its own tempo, key, scale and grid; the file only sets where a new one starts. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
 
 ## Key releases and your terminal
 

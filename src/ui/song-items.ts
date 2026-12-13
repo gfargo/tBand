@@ -2,7 +2,7 @@ import path from 'node:path'
 import process from 'node:process'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
-import { listSongs } from '../song/song.js'
+import { fileSlug, listSongs } from '../song/song.js'
 
 /**
 One line on the Song screen: a setting to change with ← → or an action to
@@ -27,10 +27,14 @@ export const timestamp = (): string =>
     .replace('T', '-')
     .slice(0, 15)
 
-const exportBase = (band: Band) =>
+/**
+Where an export of the song goes, without its extension: the folder tBand
+was started in, named after the song as its saved file is.
+*/
+export const exportBase = (band: Band): string =>
   path.resolve(
     process.cwd(),
-    `tband-${band.song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}-${timestamp()}`
+    `tband-${fileSlug(band.song.name, 'untitled')}-${timestamp()}`
   )
 
 /**

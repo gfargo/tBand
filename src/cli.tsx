@@ -4,7 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
-import { mergeOptions, updateSettings } from '@gfargo/tsoundkit/settings'
+import { mergeOptions } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
@@ -35,6 +35,8 @@ import { TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
   flagName,
+  keepSettings,
+  keptBroken,
   readSettings,
   settingProblem,
   settingsFile,
@@ -563,7 +565,10 @@ band.defaultQuantize = parseQuantize(options.quantize) ?? band.defaultQuantize
 // The grid picked in the app is where the next new song starts.
 band.onQuantize = (quantize) => {
   try {
-    updateSettings(settingsFile(), { quantize })
+    const backup = keepSettings({ quantize })
+    if (backup !== undefined) {
+      band.say(`${keptBroken(backup)}; quantize ${quantize}`, { stay: true })
+    }
   } catch (error) {
     band.say(`Couldn't keep the grid: ${(error as Error).message}`)
   }

@@ -18,7 +18,7 @@ import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { APP_KEYS } from '../ui/keys.js'
 import { sceneLength, sceneTracks } from '../ui/scenes-panel.js'
-import { advance, RATE } from './helpers.js'
+import { advance, RATE, tap } from './helpers.js'
 import { inkKey, Keys, Screen } from './terminal.js'
 
 const hit = (tick: number, pad: RecordedEvent['pad']): RecordedEvent => ({
@@ -262,6 +262,40 @@ test('recording stays in the scene it was recorded in', (t) => {
   t.is(band.song.tracks[0]!.layers.length, 1)
   t.is(sceneAt(band.song, 0)!.layers[0]!.length, 2)
   band.looper.stop()
+})
+
+test('Backspace in one scene leaves the notes recorded in another', (t) => {
+  const band = twoScenes()
+  const recordHits = (count: number) => {
+    band.record()
+    for (let each = 0; each < count; each++) {
+      advance(band, 0.3)
+      tap(band, 'x')
+    }
+
+    band.playStop()
+  }
+
+  // One hit recorded in scene 2, then two newer ones in scene 1.
+  band.goToScene(1)
+  recordHits(1)
+  band.goToScene(0)
+  recordHits(2)
+  band.goToScene(1)
+  band.undo()
+  t.regex(band.message ?? '', /^Took back /v)
+  // Scene 2's own notes are used up; its converted layer goes whole.
+  band.undo()
+  t.is(band.message, 'Took back the last layer')
+  band.goToScene(0)
+  const { layers } = band.song.tracks[0]!
+  t.is(layers.at(-1)!.events.length, 2)
+  band.undo()
+  t.regex(band.message ?? '', /^Took back /v)
+  t.is(layers.at(-1)!.events.length, 1)
+  band.undo()
+  t.regex(band.message ?? '', /^Took back /v)
+  t.is(layers.length, 1)
 })
 
 test('a scene with no loop waits for a first note, and the first take can’t be left', (t) => {

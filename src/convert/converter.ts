@@ -256,6 +256,17 @@ export class Converter implements ConvertControls {
     }
 
     const source = this.sources()[this.sourceIndex]
+    // A file or a take sets the loop's length when there's none, and the
+    // first take sets it when it closes, so it waits.
+    if (this.band.looper.state === 'first') {
+      this.setStatus(
+        source === MICROPHONE
+          ? 'Close the loop first, then record'
+          : 'Close the loop first, then bring the file in'
+      )
+      return
+    }
+
     if (source === undefined) {
       this.setStatus(
         'No WAV or MIDI files in this folder and no microphone recorder found. Start tBand with --convert file.wav, or install SoX for the microphone.'
@@ -316,7 +327,12 @@ export class Converter implements ConvertControls {
     // Let the screen show the message before the work starts.
     setTimeout(() => {
       try {
-        this.setStatus(this.convert(audio, rate, startTick, name, track, kind))
+        this.setStatus(
+          // A first take started meanwhile has no loop length yet to fit.
+          band.looper.state === 'first'
+            ? 'Close the loop first, then bring it in'
+            : this.convert(audio, rate, startTick, name, track, kind)
+        )
       } catch (error) {
         this.setStatus(`Converting failed: ${(error as Error).message}`)
       } finally {

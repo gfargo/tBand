@@ -5,8 +5,15 @@ import process from 'node:process'
 import path from 'node:path'
 import test from 'ava'
 import { Band } from '../band/band.js'
-import { loadSong, newSong, saveSong, songFile } from '../song/song.js'
-import { advance, RATE } from './helpers.js'
+import {
+  hasNotes,
+  loadSong,
+  newSong,
+  saveSong,
+  songFile,
+  trackEvents,
+} from '../song/song.js'
+import { advance, RATE, tap as tapKey } from './helpers.js'
 
 test('a new jam saves to the songs folder', (t) => {
   const band = new Band(RATE, { ...newSong(), name: 'Morning' })
@@ -113,4 +120,51 @@ test("tapped tempos stay in tBand's range", (t) => {
   advance(slow, 2)
   slow.tap()
   t.is(slow.song.tempo, 40)
+})
+
+/**
+A band with its own song file and another song saved beside it.
+*/
+const bandWithAnother = () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const other = path.join(directory, 'other.json')
+  saveSong({ ...newSong(), name: 'Other' }, other)
+  const band = new Band(RATE, { ...newSong(), name: 'Take' })
+  band.file = path.join(directory, 'take.json')
+  band.setTempo(120)
+  band.song.metronome = false
+  return { band, other, directory }
+}
+
+test('opening another song during the first take keeps the take', (t) => {
+  const { band, other, directory } = bandWithAnother()
+  band.record()
+  advance(band, 0.2)
+  tapKey(band, 'x')
+  advance(band, 1.5)
+  t.is(band.looper.state, 'first')
+  t.true(band.open(other))
+  t.is(band.song.name, 'Other')
+  t.is(band.message, 'Saved take.json and opened Other')
+  const saved = loadSong(path.join(directory, 'take.json'))
+  t.true(hasNotes(saved))
+  t.is(trackEvents(saved.tracks[0]!).length, 1)
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('opening another song while overdubbing keeps the pass being recorded', (t) => {
+  const { band, other, directory } = bandWithAnother()
+  band.record()
+  advance(band, 0.2)
+  tapKey(band, 'x')
+  advance(band, 1.8)
+  // Closing the first loop keeps recording on top.
+  band.record()
+  t.is(band.looper.state, 'overdub')
+  advance(band, 0.3)
+  tapKey(band, 'x')
+  t.true(band.open(other))
+  const saved = loadSong(path.join(directory, 'take.json'))
+  t.is(trackEvents(saved.tracks[0]!).length, 2)
+  fs.rmSync(directory, { recursive: true })
 })

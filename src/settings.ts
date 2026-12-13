@@ -6,6 +6,7 @@ import {
   loadSettings,
   SETTINGS_FILE,
   SHARED_SETTINGS,
+  updateSettings,
   type ConfigPlaceOptions,
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
@@ -130,3 +131,21 @@ export const readSettings = (
 
   return { values, problems }
 }
+
+/**
+Change settings from inside tBand and keep the rest of the file. A file
+that can't be read, such as one with a typo, is copied aside before it is
+replaced: returns where the copy is, or nothing when there was no need.
+Throws when the file can't be written.
+*/
+export const keepSettings = (
+  changes: Settings,
+  file = settingsFile()
+): string | undefined => updateSettings(file, changes)
+
+/**
+The status line's word on a broken settings file kept aside, short enough
+that the copy's name shows in a narrow window.
+*/
+export const keptBroken = (backup: string): string =>
+  `Kept the broken ${path.basename(backup, '.bak')} as ${path.basename(backup)}`
