@@ -88,7 +88,7 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 
 `tband kits` lists them all with a short description, along with any you've saved.
 
-`--samples <folder>` plays a folder of your own drum WAVs (kick.wav, snare.wav, ...) as a drum kit. It sits in the kit list with the others, so `,` and `.` can get back to it, and the song remembers the folder, so it plays the same kit when you open it again. A song or kit file with a setting tBand can't use plays that setting as the built-in sound has it.
+`--samples <folder>` plays a folder of your own drum WAVs (kick.wav, snare.wav, ...) as a drum kit. It sits in the kit list with the others, so `,` and `.` can get back to it, and the song remembers the folder, so it plays the same kit when you open it again. Each file can last up to 20 seconds; a longer one, or one that isn't a WAV, is skipped with a message and its pad keeps the built-in sound. A song or kit file with a setting tBand can't use plays that setting as the built-in sound has it.
 
 ## Looping
 
@@ -214,7 +214,7 @@ tband kits                      List the sounds for every track
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
-Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files.
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files.
 
 Songs, your own sounds, mic recordings and your settings are kept in your config folder:
 
@@ -267,7 +267,7 @@ Terminals that report key releases:
 - Windows Terminal 1.25 or newer
 - VS Code's terminal 1.109 or newer
 
-Everywhere else every key still plays, and tBand estimates releases from your keyboard's auto-repeat. The help screen shows which mode you're in.
+Everywhere else every key still plays, and tBand estimates releases from your keyboard's auto-repeat. Keys that reach tBand together, such as a note and Space pressed at once, each still count. The help screen shows which mode you're in.
 
 tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18:
 
