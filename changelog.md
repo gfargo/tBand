@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.0](https://github.com/gfargo/tBand/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* bring a MIDI file onto a track from the Convert screen ([27120a5](https://github.com/gfargo/tBand/commit/27120a562d6236d37c4e64d3e3d99e803dd90eda))
+* keep the grid you pick and show it in the help ([f805961](https://github.com/gfargo/tBand/commit/f805961dcc983203e36d55722b1a886e22b42f4c))
+* list, filter and rename saved songs on the Song screen ([5b6f324](https://github.com/gfargo/tBand/commit/5b6f32452afa80a1820d9a42d3c94e0add82ea5a))
+* scenes, up to eight loops in a song ([bfd1796](https://github.com/gfargo/tBand/commit/bfd179667d1231897aad40cdb934863b66b8dea1))
+
+
+### 🐞 Bug Fixes
+
+* rename a song in place with the whole-file writer ([74b0d02](https://github.com/gfargo/tBand/commit/74b0d02f2cdce9686f3b3909b9f5b180d83c413e))
+* save songs and kits whole, give non-Latin names their own files, save on SIGINT ([3702862](https://github.com/gfargo/tBand/commit/37028622f29056b667c6bb026c26851e5bac6dd7))
+
 ## [0.7.0](https://github.com/gfargo/tBand/compare/v0.6.0...v0.7.0) (2026-12-13)
 
 
