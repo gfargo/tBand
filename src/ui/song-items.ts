@@ -2,7 +2,7 @@ import path from 'node:path'
 import process from 'node:process'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
-import { hasNotes, listSongs, QUANTIZE_STEPS } from '../song/song.js'
+import { hasNotes, listSongs } from '../song/song.js'
 
 /**
 One line on the Song screen: a setting to change with ← → or an action to
@@ -71,11 +71,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
     label: 'Quantize',
     value: (band) => band.song.quantize,
     change(band, direction) {
-      const index = QUANTIZE_STEPS.indexOf(band.song.quantize)
-      band.song.quantize =
-        QUANTIZE_STEPS[
-          (index + direction + QUANTIZE_STEPS.length) % QUANTIZE_STEPS.length
-        ]!
+      band.cycleQuantize(direction)
     },
   },
   {

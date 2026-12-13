@@ -95,7 +95,7 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 
 Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press. The track row shows `3/4 layers` while one of four is muted.
 
-Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to Off for your own timing. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
+Notes snap to the quantize grid: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
 ![Playing the drums track over the loop](media/tband-play-drums.png)
 
@@ -167,6 +167,7 @@ tband kits                      List the sounds for every track
 --tempo, -t    Tempo in BPM (40-240)
 --key, -k      Key, such as "C minor", "F#" or "Bb major"
 --scale        pentatonic, diatonic or chromatic
+--quantize     Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or 1/32 (default 1/16)
 --view         Screen to start on: play, sound, song, convert or layers
 --samples      A folder of your own drum WAVs (kick.wav, snare.wav, ...)
 --convert      A WAV file to offer on the Convert screen (repeatable)
@@ -210,6 +211,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 | `tempo`      | The tempo a new song starts at (40-240)                                   |
 | `key`        | The key a new song starts in, such as `"A minor"`                         |
 | `scale`      | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic` |
+| `quantize`   | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`      |
 | `undo`       | Recorded notes Backspace can take back, as `--undo`                       |
 
 ```json
@@ -221,7 +223,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 }
 ```
 
-A saved song keeps its own tempo, key and scale; the file only sets where a new one starts. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone.
+A saved song keeps its own tempo, key, scale and grid; the file only sets where a new one starts. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone.
 
 ## Key releases and your terminal
 

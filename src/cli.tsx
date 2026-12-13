@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
-import { mergeOptions } from '@gfargo/tsoundkit/settings'
+import { parseQuantize } from '@gfargo/tsoundkit/quantize'
+import { mergeOptions, updateSettings } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
@@ -69,6 +70,8 @@ const cli = meow(
     --tempo, -t      Tempo in BPM (40-240)
     --key, -k        Key, such as "C minor", "F#", "Bb major"
     --scale          pentatonic, diatonic or chromatic
+    --quantize       Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or
+                     1/32 (default 1/16)
     --view           Screen to start on: play, sound, song, convert or layers
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
                      added as a drum kit
@@ -95,7 +98,8 @@ const cli = meow(
   Settings
     Options you use every time can go in ${settingsFile()}
     as JSON: output, stream, latency, micLatency, mic, undo, and the tempo,
-    key and scale a new song starts with. Flags win over the file.
+    key, scale and quantize a new song starts with. Flags win over the
+    file. The grid you pick with 8 is kept there for the next new song.
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
@@ -117,6 +121,7 @@ const cli = meow(
       tempo: { type: 'number', shortFlag: 't' },
       key: { type: 'string', shortFlag: 'k' },
       scale: { type: 'string' },
+      quantize: { type: 'string' },
       view: { type: 'string' },
       samples: { type: 'string' },
       convert: { type: 'string', isMultiple: true },
@@ -178,6 +183,7 @@ const flags: Settings = {
   tempo: cli.flags.tempo,
   key: cli.flags.key,
   scale: cli.flags.scale,
+  quantize: cli.flags.quantize,
   undo: cli.flags.undo,
 }
 for (const [name, value] of Object.entries(flags)) {
@@ -246,7 +252,11 @@ const openSong = (
   }
 
   try {
-    return { song: loadSong(file), file, fresh: false }
+    return {
+      song: loadSong(file, { quantize: parseQuantize(options.quantize) }),
+      file,
+      fresh: false,
+    }
   } catch (error) {
     return fail(`Couldn't open the song ${name}: ${(error as Error).message}`)
   }
@@ -270,6 +280,11 @@ if (start.key !== undefined) {
 
 if (start.scale !== undefined) {
   song.scale = start.scale as ScaleMode
+}
+
+const startQuantize = parseQuantize(start.quantize)
+if (startQuantize !== undefined) {
+  song.quantize = startQuantize
 }
 
 if (cli.flags.samples !== undefined) {
@@ -455,6 +470,16 @@ if (cli.flags.calibrate) {
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song, { undoNotes: options.undo })
 band.file = opened?.file
+band.defaultQuantize = parseQuantize(options.quantize) ?? band.defaultQuantize
+// The grid picked in the app is where the next new song starts.
+band.onQuantize = (quantize) => {
+  try {
+    updateSettings(settingsFile(), { quantize })
+  } catch (error) {
+    band.say(`Couldn't keep the grid: ${(error as Error).message}`)
+  }
+}
+
 const autosaver = new Autosaver(band)
 const { output, problems } = await openOutput(band.engine, {
   prefer: options.output,
