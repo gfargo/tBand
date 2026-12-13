@@ -252,6 +252,11 @@ export type Sound = {
   Name of the drum kit this sound plays (drums only).
   */
   drumKit?: string
+  /**
+  The folder of WAVs a kit made with --samples came from (drums only), so a
+  song finds the kit again when it's opened.
+  */
+  samples?: string
   pads?: Partial<Record<string, DrumPadTweak>>
   lfo1: Lfo
   lfo2: Lfo

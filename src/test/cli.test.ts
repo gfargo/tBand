@@ -5,6 +5,7 @@ import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { parseMidi } from './midi-file.js'
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
 
@@ -136,5 +137,40 @@ test('export refuses a file that isn’t .wav or .mid', (t) => {
   )
   t.is(run('export', path.join(directory, 'ONE.MID'), '--song', song).status, 0)
   t.true(fs.existsSync(path.join(directory, 'ONE.MID')))
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('--key on a saved song moves its notes, as the app does', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-key-'))
+  const song = path.join(directory, 'bass.json')
+  // C and Eb on bass, in C minor.
+  const note = (tick: number, value: number) => ({
+    tick,
+    length: 90,
+    velocity: 0.8,
+    notes: [value],
+    cycle: -1,
+  })
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'Bass',
+      key: { root: 0, mode: 'minor' },
+      scenes: [
+        {
+          loopTicks: 384,
+          layers: [[], [{ events: [note(0, 36), note(192, 39)] }]],
+        },
+      ],
+    })
+  )
+  const out = path.join(directory, 'out.mid')
+  t.is(run('export', out, '--song', song, '--key', 'D minor').status, 0)
+  const notes = parseMidi(fs.readFileSync(out)).tracks.flatMap((track) =>
+    track.notes.map((each) => each.note)
+  )
+  t.deepEqual(notes, [38, 41])
   fs.rmSync(directory, { recursive: true })
 })

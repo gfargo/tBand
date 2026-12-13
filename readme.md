@@ -88,6 +88,8 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 
 `tband kits` lists them all with a short description, along with any you've saved.
 
+`--samples <folder>` plays a folder of your own drum WAVs (kick.wav, snare.wav, ...) as a drum kit. It sits in the kit list with the others, so `,` and `.` can get back to it, and the song remembers the folder, so it plays the same kit when you open it again. A song or kit file with a setting tBand can't use plays that setting as the built-in sound has it.
+
 ## Looping
 
 1. Press `Enter` to arm the looper. It waits for you, and `Enter` again cancels.
@@ -137,7 +139,7 @@ Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or
 
 `Name` renames the song: type the new name (`Ctrl+U` clears the line), then `Enter`, or `Esc` to keep the old one. A song in the songs folder moves to the file for its new name, and saving as you go carries on there; a song you opened from a file elsewhere keeps its file. If another song is already saved under that name, nothing changes and tBand asks for another name.
 
-When you change the key or mode with a loop recorded, the bass, chords and lead move with it, each note to the same scale degree in the new key: from C minor to D major, the 3rd of C minor becomes the 3rd of D major, and a chord on the 4th stays on the 4th. Drums stay as they are. `Backspace` on the Song screen takes back the last key change, notes and all, one change at a time (elsewhere it still takes back notes). To change the key and leave the notes where you played them, set `Notes` to `stay as played`; the song remembers that choice.
+When you change the key or mode with a loop recorded, the bass, chords and lead move with it, each note to the same scale degree in the new key: from C minor to D major, the 3rd of C minor becomes the 3rd of D major, and a chord on the 4th stays on the 4th. A note outside the scale moves to the note outside the new scale in the same place, so changing key and back always gives you the notes you had. Drums stay as they are. `Backspace` on the Song screen takes back the last key change, notes and all, one change at a time, and anything you recorded since goes back to the old key with it (elsewhere `Backspace` still takes back notes). `--key` on a saved song moves its notes the same way. To change the key and leave the notes where you played them, set `Notes` to `stay as played`; the song remembers that choice.
 
 ## Playing with tPiano and tDrums
 
@@ -192,7 +194,7 @@ tband kits                      List the sounds for every track
 
 --song, -s     A song to open: a name or a .json file (a new one starts a new song)
 --tempo, -t    Tempo in BPM (40-240)
---key, -k      Key, such as "C minor", "F#" or "Bb major"
+--key, -k      Key, such as "C minor", "F#" or "Bb major"; a saved song's notes move with it
 --scale        pentatonic, diatonic or chromatic
 --quantize     Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or 1/32 (default 1/16)
 --view         Screen to start on: play, sound, song, convert, layers or scenes
