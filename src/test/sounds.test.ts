@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { Band } from '../band/band.js'
 import { writeKit } from '../convert/kit.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
@@ -220,4 +221,30 @@ test('a song made with --samples plays its own kit when opened again', (t) => {
     /can't find its drum samples in \/no\/such\/kit/v
   )
   fs.rmSync(directory, { recursive: true })
+})
+
+test('a --samples file too long or not a WAV is skipped with a reason', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-samples-'))
+  try {
+    // 21 seconds at 8 kHz: past the 20 a one-shot may last.
+    fs.writeFileSync(
+      path.join(directory, 'kick.wav'),
+      encodeWav(new Float32Array(21 * 8000), 8000)
+    )
+    fs.writeFileSync(path.join(directory, 'snare.wav'), 'not a wav file')
+    fs.writeFileSync(
+      path.join(directory, 'hat.wav'),
+      encodeWav(new Float32Array(800).fill(0.5), 8000)
+    )
+    const loaded = loadDrumFolder(directory, 'Checked kit')
+    t.deepEqual(loaded.found, ['closedHat'])
+    t.is(loaded.problems.length, 2)
+    t.true(loaded.problems.includes('kick.wav: longer than 20 seconds'))
+    t.regex(
+      loaded.problems.find((problem) => problem.startsWith('snare.wav: '))!,
+      /^snare\.wav: \S/v
+    )
+  } finally {
+    fs.rmSync(directory, { recursive: true })
+  }
 })

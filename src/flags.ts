@@ -1,0 +1,26 @@
+/**
+The flags tband takes, as meow reads them. The launcher reads the yes/no
+ones from here too, so `--sync export` still finds the command.
+*/
+export const FLAGS = {
+  song: { type: 'string', shortFlag: 's' },
+  tempo: { type: 'number', shortFlag: 't' },
+  key: { type: 'string', shortFlag: 'k' },
+  scale: { type: 'string' },
+  quantize: { type: 'string' },
+  view: { type: 'string' },
+  samples: { type: 'string' },
+  convert: { type: 'string', isMultiple: true },
+  mic: { type: 'string' },
+  output: { type: 'string' },
+  stream: { type: 'string' },
+  latency: { type: 'number' },
+  micLatency: { type: 'number' },
+  track: { type: 'string', default: 'lead' },
+  out: { type: 'string' },
+  passes: { type: 'number' },
+  scene: { type: 'number' },
+  undo: { type: 'number' },
+  sync: { type: 'boolean', default: false },
+  calibrate: { type: 'boolean', default: false },
+} as const

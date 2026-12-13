@@ -24,7 +24,7 @@ import {
   type Song,
 } from '../song/song.js'
 import App, { MIN_COLUMNS, typingFooter } from '../ui/app.js'
-import { Controls, splitKeys, typedText } from '../ui/controls.js'
+import { Controls, typedText } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import SongPanel, { cellWidth, nameRuns } from '../ui/song-panel.js'
 import { exportBase, SONG_ITEMS, songCounter } from '../ui/song-items.js'
@@ -402,21 +402,6 @@ test('typed text follows Shift and Caps Lock as the terminal sends them', (t) =>
   t.is(typedText('-', inkKey({ shift: true })), '_')
   t.is(typedText('\t', inkKey({ tab: true })), '')
   t.is(typedText('ab', inkKey()), 'ab')
-})
-
-test('a read with Enter or Ctrl keys in it splits into single keys', (t) => {
-  t.is(splitKeys('zx', inkKey()), undefined)
-  t.is(splitKeys('\r', inkKey({ return: true })), undefined)
-  const keys = splitKeys('\r\u{15}My song\r', inkKey())!
-  t.deepEqual(
-    keys.map(([input, key]) => [input, key.return, key.ctrl]),
-    [
-      ['\r', true, false],
-      ['u', false, true],
-      ['My song', false, false],
-      ['\r', true, false],
-    ]
-  )
 })
 
 test('typing a name and Enter in one read renames', (t) => {

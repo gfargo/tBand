@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import process from 'node:process'
 import { launchProblem } from '@gfargo/tsoundkit/launch'
+import { FLAGS } from './flags.js'
 
 // React runs its development build unless told otherwise, which is slower and
 // warns on the terminal. Tests import the app directly and keep it.
@@ -12,8 +13,9 @@ const problem = launchProblem({
   stdinIsTerminal: process.stdin.isTTY === true,
   stdoutIsTerminal: process.stdout.isTTY === true,
   // These print or write files and exit, so they work in a pipe or a script.
-  // Every tband flag takes a value, so `--song export` names a song.
+  // `--song export` names a song, but `--sync export` exports.
   plainCommands: ['export', 'convert', 'kits'],
+  flags: FLAGS,
 })
 if (problem === undefined) {
   await import('./cli.js')

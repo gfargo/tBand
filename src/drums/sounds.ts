@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fadeEdges } from '@gfargo/tsoundkit/dsp'
-import { decodeWav, resample } from '@gfargo/tsoundkit/wav'
+import { loadOneShot, resample } from '@gfargo/tsoundkit/wav'
 import { KITS, type Kit } from './kits.js'
 import { PADS, type PadId } from './pads.js'
 import { SYNTH_RATE, synthesize } from './synth.js'
@@ -119,13 +118,8 @@ export const loadSampleDirectory = (
     }
 
     try {
-      const wav = decodeWav(fs.readFileSync(path.join(directory, file)))
-      sounds[pad.id] = fadeEdges(
-        resample(wav.data, wav.sampleRate, SYNTH_RATE),
-        SYNTH_RATE,
-        0.0005,
-        0.005
-      )
+      // The header is checked first, so a long file is refused at once.
+      sounds[pad.id] = loadOneShot(path.join(directory, file), SYNTH_RATE)
       found.push(pad.id)
     } catch (error) {
       problems.push(`${file}: ${(error as Error).message}`)
