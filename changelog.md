@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.7.0](https://github.com/gfargo/tBand/compare/v0.6.0...v0.7.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* measure the output latency with --calibrate ([abee88b](https://github.com/gfargo/tBand/commit/abee88bc7d3f6a7dde256b14257436b8229ea9d6))
+* move the loop's notes when the key changes ([f149da7](https://github.com/gfargo/tBand/commit/f149da7f8b9a06f7f76669b34c8c89af1b2855e3))
+* move the loop's notes when the key changes ([bc2e400](https://github.com/gfargo/tBand/commit/bc2e400276869a12a9f4bdd4136e312f7107ed3b))
+* read options from a settings file ([ed5877b](https://github.com/gfargo/tBand/commit/ed5877b2e95feb1faf725417e0bca956daa45ec9))
+* see and mute each layer of a track ([b8c0dd1](https://github.com/gfargo/tBand/commit/b8c0dd1c4639a2c29709a7c35edfa9af94219315))
+* see and mute each layer of a track ([f3acb50](https://github.com/gfargo/tBand/commit/f3acb504aa253bd4f87e008f1553c90258d07807))
+
+
+### 🐞 Bug Fixes
+
+* export MIDI with the shared tSoundKit writer ([f9af416](https://github.com/gfargo/tBand/commit/f9af416f0442d7aa0942e3065c2869cb1daa4ba3))
+* save a measured latency once ([2c40e97](https://github.com/gfargo/tBand/commit/2c40e9799521ac4f59c091db7dc2211a4ff3eecb))
+
+
+### 📦 Code Refactoring
+
+* read the shared keys from the tSoundKit key map ([ed3a4b5](https://github.com/gfargo/tBand/commit/ed3a4b5a564f58179d8a12ab2c5002f1af170450))
+* tap the tempo with the shared tSoundKit TapTempo ([e07d30a](https://github.com/gfargo/tBand/commit/e07d30a6622fb37c9dcecff1b2b904764e1f36a1))
+* use the shared tSoundKit tools ([f3aeb4c](https://github.com/gfargo/tBand/commit/f3aeb4cd69f61f4c8ace6bee9d0832f9c29eeadb))
+
 ## [0.6.0](https://github.com/gfargo/tBand/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
