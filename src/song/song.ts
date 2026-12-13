@@ -1,7 +1,14 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+import {
+  gridTicks,
+  isQuantize,
+  type Quantize,
+} from '@gfargo/tsoundkit/quantize'
 import {
   configDirectory as sharedConfigDirectory,
   type ConfigPlaceOptions,
@@ -98,18 +105,18 @@ How many scenes a song can hold.
 */
 export const MAX_SCENES = 8
 
-export type Quantize = 'off' | '1/4' | '1/8' | '1/16' | '1/32'
+export { QUANTIZE_STEPS, type Quantize } from '@gfargo/tsoundkit/quantize'
 
-export const QUANTIZE_STEPS: readonly Quantize[] = [
-  'off',
-  '1/4',
-  '1/8',
-  '1/16',
-  '1/32',
-]
+/**
+The grid new songs start on, unless the settings file names another.
+*/
+export const DEFAULT_QUANTIZE: Quantize = '1/16'
 
+/**
+How far apart the grid lines are, in ticks (0 when off).
+*/
 export const quantizeTicks = (quantize: Quantize): number =>
-  quantize === 'off' ? 0 : (PPQ * 4) / Number(quantize.split('/', 2)[1])
+  gridTicks(quantize, PPQ)
 
 export type Song = {
   name: string
@@ -157,7 +164,7 @@ export const newSong = (): Song => ({
   key: { root: 0, mode: 'minor' },
   scale: 'pentatonic',
   loopTicks: 0,
-  quantize: '1/16',
+  quantize: DEFAULT_QUANTIZE,
   metronome: true,
   followKey: true,
   tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
@@ -354,6 +361,13 @@ const numberOr = (value: unknown, fallback: number): number => {
   return number === 0 || Number.isNaN(number) ? fallback : number
 }
 
+export type SongDefaults = {
+  /**
+  The grid for a song that doesn't name its own.
+  */
+  quantize?: Quantize
+}
+
 /**
 Read a track's saved layers, keeping the notes that make sense.
 */
@@ -384,9 +398,10 @@ const parseLayers = (saved: unknown[]): Layer[] =>
 
 /**
 Read a saved song, keeping what makes sense and filling in the rest, so a
-hand-edited file loads as far as it can.
+hand-edited file loads as far as it can. A song's own grid wins over
+`defaults`.
 */
-export const parseSong = (text: string): Song => {
+export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
   const data: unknown = JSON.parse(text)
   if (!isObject(data) || data['app'] !== 'tband') {
     throw new Error("This isn't a tBand song")
@@ -422,8 +437,10 @@ export const parseSong = (text: string): Song => {
     song.loopTicks = Math.round(data['loopTicks'])
   }
 
-  if (QUANTIZE_STEPS.includes(data['quantize'] as Quantize)) {
-    song.quantize = data['quantize'] as Quantize
+  if (isQuantize(data['quantize'])) {
+    song.quantize = data['quantize']
+  } else if (defaults.quantize !== undefined) {
+    song.quantize = defaults.quantize
   }
 
   if (typeof data['metronome'] === 'boolean') {
@@ -526,23 +543,46 @@ export const parseSong = (text: string): Song => {
   return song
 }
 
+/**
+Write a file whole or not at all (temp file beside it, fsync, rename), with
+tSoundKit's writer. Kits use it too.
+*/
+export { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+
+/**
+Write a song in one step, as saving as you go does, so a crash or a closed
+terminal never leaves half a file.
+*/
 export const saveSong = (song: Song, file: string): void => {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, serializeSong(song))
+  writeFileAtomic(file, serializeSong(song))
 }
 
-export const loadSong = (file: string): Song =>
-  parseSong(fs.readFileSync(file, 'utf8'))
+export const loadSong = (file: string, defaults?: SongDefaults): Song =>
+  parseSong(fs.readFileSync(file, 'utf8'), defaults)
 
 /**
 A file name for the song in the songs folder.
 */
-export const songFile = (name: string): string => {
+export const songFile = (name: string): string =>
+  path.join(songsDirectory(), `${fileSlug(name, 'untitled')}.json`)
+
+/**
+A name for a file: lower case letters and digits joined by dashes. A name
+with none of those, such as one in another script, gets a short hash of
+itself, so two such names never share a file.
+*/
+export const fileSlug = (name: string, fallback: string): string => {
   const slug = name
     .toLowerCase()
     .replaceAll(/[^\da-z]+/gv, '-')
     .replaceAll(/^-|-$/gv, '')
-  return path.join(songsDirectory(), `${slug === '' ? 'untitled' : slug}.json`)
+  if (slug !== '') {
+    return slug
+  }
+
+  return name.trim() === ''
+    ? fallback
+    : `${fallback}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`
 }
 
 /**

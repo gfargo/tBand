@@ -1,20 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
-import { configDirectory } from '../song/song.js'
+import { configDirectory, fileSlug, writeFileAtomic } from '../song/song.js'
 import { loadDrumFolder } from './drums.js'
 import { LIBRARY } from './library.js'
 
 export const kitsDirectory = (kind: TrackKind): string =>
   path.join(configDirectory(), 'kits', kind)
 
-const slug = (name: string): string => {
-  const text = name
-    .toLowerCase()
-    .replaceAll(/[^\da-z]+/gv, '-')
-    .replaceAll(/^-|-$/gv, '')
-  return text === '' ? 'kit' : text
-}
+const slug = (name: string): string => fileSlug(name, 'kit')
 
 /**
 Save a track's sound as a kit of its own, so it shows up in the list next
@@ -22,9 +16,8 @@ time.
 */
 export const saveUserKit = (sound: Sound): string => {
   const directory = kitsDirectory(sound.kind)
-  fs.mkdirSync(directory, { recursive: true })
   const file = path.join(directory, `${slug(sound.name)}.json`)
-  fs.writeFileSync(
+  writeFileAtomic(
     file,
     JSON.stringify({ app: 'tband', ...sound, user: true }, undefined, 1)
   )

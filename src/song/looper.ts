@@ -1,12 +1,14 @@
+import { beatsBetween } from '@gfargo/tsoundkit/click'
+import { snapTick } from '@gfargo/tsoundkit/quantize'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
   BAR_TICKS,
+  BEATS_PER_BAR,
   enterScene,
   MAX_TEMPO,
   MIN_TEMPO,
   PPQ,
-  quantizeTicks,
   type Layer,
   type RecordedEvent,
   type Song,
@@ -515,8 +517,7 @@ export class Looper {
   }
 
   private snap(tick: number): number {
-    const grid = quantizeTicks(this.song.quantize)
-    return grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+    return snapTick(tick, this.song.quantize, PPQ)
   }
 
   /**
@@ -930,11 +931,13 @@ export class Looper {
   */
   private playSpan(fromTick: number, toTick: number): void {
     if (this.song.metronome || this.state === 'armed') {
-      const firstBeat = Math.ceil(fromTick / PPQ)
-      for (let beat = firstBeat; beat * PPQ < toTick; beat++) {
+      for (const { beat, accent } of beatsBetween(fromTick, toTick, {
+        beatsPerBar: BEATS_PER_BAR,
+        ticksPerBeat: PPQ,
+      })) {
         this.engine.schedule(Math.round(this.frameAt(beat * PPQ)), {
           type: 'click',
-          accent: ((beat % 4) + 4) % 4 === 0,
+          accent,
         })
       }
     }
