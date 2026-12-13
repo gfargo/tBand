@@ -33,6 +33,11 @@ export type Parameter = {
   */
   copy: (sound: Sound, from: Sound) => void
   /**
+  Put a value that can't be used (the wrong type, not a number, or not one
+  of the choices) back to the one in `from`, and keep a number in range.
+  */
+  clean: (sound: Sound, from: Sound) => void
+  /**
   0-1 for drawing a bar, when it's a number.
   */
   amount?: (sound: Sound) => number
@@ -132,6 +137,16 @@ const numeric = (
   copy(sound, from) {
     write(sound, read(from))
   },
+  clean(sound, from) {
+    const value: unknown = read(sound)
+    const kept =
+      typeof value === 'number' && Number.isFinite(value)
+        ? clamp(value, spec.min, spec.max)
+        : read(from)
+    if (kept !== value) {
+      write(sound, kept)
+    }
+  },
   amount: (sound) => clamp(amountOf(read(sound), spec), 0, 1),
 })
 
@@ -158,6 +173,11 @@ const choice = <T extends string>(
   copy(sound, from) {
     write(sound, read(from))
   },
+  clean(sound, from) {
+    if (!options.includes(read(sound))) {
+      write(sound, read(from))
+    }
+  },
 })
 
 const toggle = (
@@ -177,6 +197,11 @@ const toggle = (
   format: (sound) => (read(sound) ? 'on' : 'off'),
   copy(sound, from) {
     write(sound, read(from))
+  },
+  clean(sound, from) {
+    if (typeof read(sound) !== 'boolean') {
+      write(sound, read(from))
+    }
   },
 })
 
@@ -686,6 +711,23 @@ export const parametersFor = (
         ...lfoParameters('lfo1', 'LFO 1'),
         ...matrixParameters(0),
         ...matrixParameters(1),
+        ...effectParameters(),
+      ]
+    : [...synthParameters(), ...effectParameters()]
+
+/**
+Every setting a sound of this kind has, each pad and mod slot included, for
+checking a sound read from a file.
+*/
+export const everyParameter = (kind: Sound['kind']): Parameter[] =>
+  kind === 'drums'
+    ? [
+        ...PADS.flatMap((pad) => padParameters(pad.id)),
+        ...lfoParameters('lfo1', 'LFO 1'),
+        ...lfoParameters('lfo2', 'LFO 2'),
+        ...Array.from({ length: 6 }, (_, slot) =>
+          matrixParameters(slot)
+        ).flat(),
         ...effectParameters(),
       ]
     : [...synthParameters(), ...effectParameters()]
