@@ -8,7 +8,15 @@ import { Band } from '../band/band.js'
 import { playForKey } from '../band/layout.js'
 import type { EngineEvent } from '../engine/engine.js'
 import { moveToKey, rootShift, type Key } from '../music/theory.js'
-import { BAR_TICKS, parseSong, saveSong, serializeSong } from '../song/song.js'
+import {
+  allScenes,
+  BAR_TICKS,
+  type Layer,
+  moveSongToKey,
+  parseSong,
+  saveSong,
+  serializeSong,
+} from '../song/song.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { SONG_ITEMS } from '../ui/song-items.js'
@@ -340,3 +348,38 @@ for (const [columns, rows] of [
     t.regex(text, /⌫ undo key/v)
   })
 }
+
+test('a song changes key as the app does, in every scene', (t) => {
+  const song = parseSong(serializeSong(recorded().song))
+  song.scenes.push({
+    loopTicks: BAR_TICKS,
+    layers: [
+      [],
+      [
+        {
+          events: [
+            { tick: 0, length: 90, velocity: 0.8, notes: [43], cycle: -1 },
+          ],
+        },
+      ],
+    ],
+  })
+  moveSongToKey(song, dMinor)
+  t.deepEqual(song.key, dMinor)
+  const played = (layers: Layer[]) =>
+    layers.flatMap((layer) =>
+      layer.events.map((event) => event.notes ?? event.pad)
+    )
+  const scenes = allScenes(song).map((scene) =>
+    scene.layers.map((layers) => played(layers))
+  )
+  t.deepEqual(scenes[0]?.[0], ['kick'])
+  t.deepEqual(scenes[0]?.[1], [[38], [41]])
+  t.deepEqual(scenes[0]?.[2], [[50, 62, 65, 69]])
+  t.deepEqual(scenes[1]?.[1], [[45]])
+  // With notes staying as played, only the key changes.
+  song.followKey = false
+  moveSongToKey(song, cMinor)
+  t.deepEqual(song.key, cMinor)
+  t.deepEqual(song.scenes[1]?.layers[1]?.[0]?.events[0]?.notes, [45])
+})

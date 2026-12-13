@@ -56,6 +56,7 @@ import {
   sceneHasNotes,
   jamName,
   loadSong,
+  moveSongToKey,
   newSong,
   newTrack,
   quantizeTicks,
@@ -83,7 +84,8 @@ const cli = meow(
     --song, -s       A song to open: a name or a .json file. A new name
                      starts a new song, saved under that name
     --tempo, -t      Tempo in BPM (40-240)
-    --key, -k        Key, such as "C minor", "F#", "Bb major"
+    --key, -k        Key, such as "C minor", "F#", "Bb major". A saved
+                     song's notes move to the new key
     --scale          pentatonic, diatonic or chromatic
     --quantize       Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or
                      1/32 (default 1/16)
@@ -299,8 +301,9 @@ if (start.tempo !== undefined) {
   song.tempo = Math.round(start.tempo)
 }
 
+// On a saved song, --key moves the notes too, as changing key in the app does.
 if (start.key !== undefined) {
-  song.key = parseKey(start.key)!
+  moveSongToKey(song, parseKey(start.key)!)
 }
 
 if (start.scale !== undefined) {

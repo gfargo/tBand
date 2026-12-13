@@ -15,7 +15,12 @@ import {
 } from '@gfargo/tsoundkit/settings'
 import type { PadId } from '../drums/pads.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
-import { SCALE_MODES, type Key, type ScaleMode } from '../music/theory.js'
+import {
+  moveToKey,
+  SCALE_MODES,
+  type Key,
+  type ScaleMode,
+} from '../music/theory.js'
 import { LIBRARY } from '../sounds/library.js'
 
 /**
@@ -230,6 +235,30 @@ export const copyScene = (scene: Scene): Scene => ({
     }))
   ),
 })
+
+/**
+Change a song's key as the app does: with notes following the key, every
+note and chord (not drum hits) in every scene moves to the same scale degree
+in the new key.
+*/
+export const moveSongToKey = (song: Song, key: Key): void => {
+  if (song.followKey) {
+    const events = new Set(
+      allScenes(song).flatMap((scene) =>
+        scene.layers.flatMap((layers, track) =>
+          song.tracks[track]?.sound.kind === 'drums'
+            ? []
+            : layers.flatMap((layer) => layer.events)
+        )
+      )
+    )
+    for (const event of events) {
+      event.notes &&= event.notes.map((note) => moveToKey(note, song.key, key))
+    }
+  }
+
+  song.key = key
+}
 
 /**
 Whether a scene has anything recorded.
