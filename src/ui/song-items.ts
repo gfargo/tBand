@@ -66,12 +66,13 @@ export const timestamp = (): string =>
     .slice(0, 15)
 
 /**
-Where an export of the song goes, without its extension: the folder tBand
-was started in, named after the song as its saved file is.
+Where an export of the song goes, without its extension: the export folder
+setting, or else the folder tBand was started in, named after the song as
+its saved file is.
 */
 export const exportBase = (band: Band): string =>
   path.resolve(
-    process.cwd(),
+    band.exportFolder ?? process.cwd(),
     `tband-${fileSlug(band.song.name, 'untitled')}-${timestamp()}`
   )
 

@@ -233,18 +233,21 @@ tBand 0.6 and earlier used `~/.config/tband` on every platform. On macOS and Win
 
 Options you use every time can go in `settings.json` in that folder, so you don't have to type them. Flags still win over the file, and `tband --help` shows where the file is on your machine.
 
-| Key          | What it sets                                                              |
-| ------------ | ------------------------------------------------------------------------- |
-| `output`     | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`   |
-| `stream`     | A custom player command, as `--stream`                                    |
-| `latency`    | How late the sound output plays, in seconds, as `--latency`               |
-| `micLatency` | How late the mic's audio arrives, in seconds, as `--mic-latency`          |
-| `mic`        | The command that records the mic, as `--mic`                              |
-| `tempo`      | The tempo a new song starts at (40-240)                                   |
-| `key`        | The key a new song starts in, such as `"A minor"`                         |
-| `scale`      | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic` |
-| `quantize`   | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`      |
-| `undo`       | Recorded notes Backspace can take back, as `--undo`                       |
+| Key            | What it sets                                                                 |
+| -------------- | ---------------------------------------------------------------------------- |
+| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`      |
+| `stream`       | A custom player command, as `--stream`                                       |
+| `latency`      | How late the sound output plays, in seconds, as `--latency`                  |
+| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`             |
+| `mic`          | The command that records the mic, as `--mic`                                 |
+| `tempo`        | The tempo a new song starts at (40-240)                                      |
+| `key`          | The key a new song starts in, such as `"A minor"`                            |
+| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`    |
+| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`         |
+| `undo`         | Recorded notes Backspace can take back, as `--undo`                          |
+| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                        |
+| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                |
+| `exportFolder` | Where song exports go, as a full path (the folder you started in unless set) |
 
 ```json
 {

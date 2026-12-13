@@ -32,6 +32,9 @@ export const SETTINGS = {
   scale: 'string',
   quantize: QUANTIZE_SETTINGS.quantize,
   undo: 'number',
+  volume: 'number',
+  clickVolume: 'number',
+  exportFolder: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -85,6 +88,12 @@ const CHECKS: { [K in SettingName]: Check<NonNullable<Settings[K]>> } = {
       : `must be one of: ${SCALE_MODES.join(', ')}`,
   quantize: (value) => quantizeProblem(value)?.replace(/^--quantize /v, ''),
   undo: (value) => undoBudgetProblem(value)?.replace(/^--undo /v, ''),
+  volume: range(0, 1),
+  clickVolume: range(0, 1),
+  exportFolder: (value) =>
+    path.isAbsolute(value)
+      ? undefined
+      : 'must be a full path, starting from the top of the disk',
 }
 
 /**

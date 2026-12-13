@@ -589,6 +589,9 @@ test('exports are named after the song, in any script', (t) => {
   t.not(night.slice(0, 23), base('朝').slice(0, 23))
   const band = new Band(RATE)
   t.is(path.dirname(exportBase(band)), process.cwd())
+  // The export folder setting moves them.
+  band.exportFolder = path.join(os.tmpdir(), 'tband-exports')
+  t.is(path.dirname(exportBase(band)), band.exportFolder)
 })
 
 test('Open song counts the saved songs without reading the folder every draw', (t) => {
