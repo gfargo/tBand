@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import type { Key } from 'ink'
 
 /**
 A fake terminal screen for Ink: keeps the last frame drawn.
@@ -44,3 +45,30 @@ export class Keys extends EventEmitter {
     this.emit('readable')
   }
 }
+
+/**
+A key as Ink reports it: every flag off but the ones given.
+*/
+export const inkKey = (flags: Partial<Key> = {}): Key => ({
+  upArrow: false,
+  downArrow: false,
+  leftArrow: false,
+  rightArrow: false,
+  pageDown: false,
+  pageUp: false,
+  home: false,
+  end: false,
+  return: false,
+  escape: false,
+  ctrl: false,
+  shift: false,
+  tab: false,
+  backspace: false,
+  delete: false,
+  meta: false,
+  super: false,
+  hyper: false,
+  capsLock: false,
+  numLock: false,
+  ...flags,
+})

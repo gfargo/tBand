@@ -1,0 +1,77 @@
+import {
+  formatBinding,
+  keyMap,
+  matchesBinding,
+  type ActionKeys,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
+import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import { PLAY_ROWS } from '../band/layout.js'
+
+/**
+The keys tBand shares with tPiano and tDrums: Enter records, Space plays,
+Backspace and Delete take back, \ clears, - = change the tempo, 0 taps it,
+5 turns the click on and off, 8 snaps to a grid, ? shows the help, Esc
+silences, Ctrl+Z suspends and Ctrl+C quits. tBand's 9 changes the scale,
+so saving MIDI stays on the Song screen instead of the shared 9.
+*/
+export const BAND_KEYS = keyMap({ exportMidi: undefined })
+
+/**
+The shared action a key press stands for, if any.
+*/
+export const sharedAction = (press: KeyPress): SharedAction | undefined => {
+  for (const [action, { keys }] of Object.entries(BAND_KEYS)) {
+    if (keys.some((binding) => matchesBinding(binding, press))) {
+      return action as SharedAction
+    }
+  }
+
+  return undefined
+}
+
+/**
+How the help screen writes the keys for shared actions, one after another.
+*/
+export const keysFor = (...actions: SharedAction[]): string =>
+  actions
+    .flatMap((action) => BAND_KEYS[action]?.keys.slice(0, 1) ?? [])
+    .map((binding) => formatBinding(binding))
+    .join(' ')
+
+const chars = (text: string, shift?: boolean) =>
+  [...text].map((char) => ({ char, shift }))
+
+/**
+The keys only tBand has, for checking that none of them lands on a shared
+one.
+*/
+export const APP_KEYS: Record<string, ActionKeys> = {
+  play: {
+    keys: chars(PLAY_ROWS.join('')),
+    label: 'Play (Shift: accent)',
+  },
+  track: { keys: chars('1234'), label: 'Pick a track' },
+  nextTrack: { keys: [{ name: 'tab' }], label: 'Next track (Shift: back)' },
+  muteSolo: { keys: chars('67', false), label: 'Mute / solo' },
+  scale: { keys: chars('9', false), label: 'Change the scale' },
+  clearAll: {
+    keys: [{ char: '\\', shift: true }],
+    label: 'Clear every track (press twice)',
+  },
+  octave: { keys: chars('[]', false), label: 'Octave down / up' },
+  section: { keys: chars('[]', true), label: 'Section (Sound)' },
+  kit: { keys: chars(',.'), label: 'Change the kit' },
+  screens: { keys: chars('oki'), label: 'Sound, Song, Convert' },
+  pad: { keys: chars('p'), label: 'Hear the pad (Sound)' },
+  reset: { keys: chars('l'), label: 'Reset (Sound)' },
+  arrows: {
+    keys: [
+      { name: 'up' },
+      { name: 'down' },
+      { name: 'left' },
+      { name: 'right' },
+    ],
+    label: 'Tone, space, or move',
+  },
+}
