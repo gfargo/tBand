@@ -589,6 +589,7 @@ const saveAndStop = () => {
 // Closing the terminal window or a kill sends a signal: save first. Ink puts
 // the terminal back on the same signal.
 for (const [signal, code] of [
+  ['SIGINT', 130],
   ['SIGHUP', 129],
   ['SIGTERM', 143],
 ] as const) {
