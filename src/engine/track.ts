@@ -37,12 +37,29 @@ Seconds over which a drum hit dropped for room fades out.
 */
 const STEAL_FADE = 0.01
 
+/**
+How far the volume glides toward a new setting each frame.
+*/
+const VOLUME_GLIDE = 0.002
+
 const POLYPHONY: Record<Sound['kind'], number> = {
   drums: 24,
   bass: 4,
   chords: 16,
   lead: 8,
 }
+
+/**
+A level far below anything a player can sound (-160 dB, under the
+quietest step of 24-bit audio). A track or reverb whose tail has faded
+under it stops rendering until it plays again.
+*/
+export const SILENCE = 1e-8
+
+/**
+How often a quiet track looks whether its tails have faded, in seconds.
+*/
+const SETTLE_CHECK = 0.25
 
 const lfoIncrement = (lfo: Lfo, tempo: number, sampleRate: number) => {
   const hertz =
@@ -89,6 +106,23 @@ export class TrackChannel {
   private drumKey = ''
   private voiceSeed = 1
   private smoothedVolume: number
+  /**
+  Whether no voice sounded this block, frames rendered since one last did,
+  and when to next look at the tails.
+  */
+  private quiet = false
+  private quietFrames = 0
+  private nextSettleCheck = 0
+  /**
+  True once nothing sounds and every tail has faded: rendering then only
+  moves the LFOs and the chorus sweep on, so the track picks up where it
+  would have been.
+  */
+  resting = false
+  /**
+  Whether the track may rest at all.
+  */
+  rests = true
 
   constructor(
     sound: Sound,
@@ -315,8 +349,83 @@ export class TrackChannel {
   }
 
   /**
+  With no voice sounding and every tail faded, move on without rendering.
+  */
+  private restInstead(count: number, tempo: number): boolean {
+    this.quiet =
+      this.sampleVoices.length === 0 &&
+      this.synthVoices.every((voice) => !voice.active)
+    if (!this.quiet) {
+      this.resting = false
+      this.quietFrames = 0
+      this.nextSettleCheck = this.sampleRate * SETTLE_CHECK
+      return false
+    }
+
+    if (!this.resting || !this.rests) {
+      return false
+    }
+
+    this.rest(count, tempo)
+    return true
+  }
+
+  /**
+  After a quiet stretch, rest once the delay, chorus and filter have
+  nothing left to play.
+  */
+  private settle(count: number): void {
+    this.quietFrames += count
+    if (this.quietFrames < this.nextSettleCheck) {
+      return
+    }
+
+    this.nextSettleCheck = this.quietFrames + this.sampleRate * SETTLE_CHECK
+    this.resting =
+      this.rests &&
+      this.delay.peak() < SILENCE &&
+      this.chorus.peak() < SILENCE &&
+      this.filter[0].peak() < SILENCE &&
+      this.filter[1].peak() < SILENCE
+  }
+
+  /**
+  What rendering silence changes, without the audio: the LFOs, the chorus
+  sweep, the volume's glide and the meter.
+  */
+  private rest(count: number, tempo: number): void {
+    const { sound } = this
+    for (let start = 0; start < count; start += CONTROL_RATE) {
+      this.stepLfos(Math.min(CONTROL_RATE, count - start), tempo)
+    }
+
+    this.chorus.advance(
+      count,
+      sound.effects.chorusMix,
+      sound.effects.chorusRate
+    )
+    const target = sound.volume * (sound.trim ?? 1)
+    this.smoothedVolume =
+      target + (this.smoothedVolume - target) * (1 - VOLUME_GLIDE) ** count
+    this.meter *= 0.85
+  }
+
+  private stepLfos(size: number, tempo: number): void {
+    const { sound, modulation } = this
+    modulation.lfo1 = this.lfo1.next(
+      sound.lfo1.wave,
+      (lfoIncrement(sound.lfo1, tempo, this.sampleRate) * size) / CONTROL_RATE
+    )
+    modulation.lfo2 = this.lfo2.next(
+      sound.lfo2.wave,
+      (lfoIncrement(sound.lfo2, tempo, this.sampleRate) * size) / CONTROL_RATE
+    )
+  }
+
+  /**
   Render `count` frames of this track and add them to the output and the
-  reverb send buffers, starting at `offset`.
+  reverb send buffers, starting at `offset`. Returns false while the track
+  rests and adds nothing.
   */
   render(
     out: [Float32Array, Float32Array],
@@ -325,7 +434,11 @@ export class TrackChannel {
     count: number,
     tempo: number,
     audible: boolean
-  ): void {
+  ): boolean {
+    if (this.restInstead(count, tempo)) {
+      return false
+    }
+
     this.ensureBuffers(count)
     const { dryLeft } = this
     const { dryRight } = this
@@ -339,14 +452,7 @@ export class TrackChannel {
       const size = Math.min(CONTROL_RATE, count - start)
       // Track-wide modulation, once per control block.
       const { modulation } = this
-      modulation.lfo1 = this.lfo1.next(
-        sound.lfo1.wave,
-        (lfoIncrement(sound.lfo1, tempo, this.sampleRate) * size) / CONTROL_RATE
-      )
-      modulation.lfo2 = this.lfo2.next(
-        sound.lfo2.wave,
-        (lfoIncrement(sound.lfo2, tempo, this.sampleRate) * size) / CONTROL_RATE
-      )
+      this.stepLfos(size, tempo)
       modulation.tone = (this.tone - 0.5) * 2
       modulation.space = (this.space - 0.5) * 2
       const sums = this.trackSums
@@ -441,7 +547,8 @@ export class TrackChannel {
           effects.pingPong
         )
         this.smoothedVolume +=
-          (sound.volume * (sound.trim ?? 1) - this.smoothedVolume) * 0.002
+          (sound.volume * (sound.trim ?? 1) - this.smoothedVolume) *
+          VOLUME_GLIDE
         const gain = audible ? this.smoothedVolume : 0
         left = frame[0] * gain
         right = frame[1] * gain
@@ -460,5 +567,10 @@ export class TrackChannel {
     this.sampleVoices = this.sampleVoices.filter((voice) => !voice.done)
     // Meters fall back slowly so a hit is visible.
     this.meter = Math.max(peak, this.meter * 0.85)
+    if (this.quiet) {
+      this.settle(count)
+    }
+
+    return true
   }
 }

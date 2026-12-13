@@ -2,13 +2,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { render } from 'ink'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
 import { mergeOptions } from '@gfargo/tsoundkit/settings'
-import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
-import React from 'react'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
@@ -71,8 +68,6 @@ import {
   songsDirectory,
   type Song,
 } from './song/song.js'
-import App from './ui/app.js'
-import { calibrateLatency } from './ui/calibrate.js'
 import { VIEWS } from './ui/controls.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
@@ -550,8 +545,14 @@ switch (command) {
   }
 }
 
+// Ink, React and the screens load only now, to play: the commands above
+// print and quit without them, so they start in a fraction of the time.
+const [{ render }, { default: React }, { default: App, RENDER_OPTIONS }] =
+  await Promise.all([import('ink'), import('react'), import('./ui/app.js')])
+
 let { latency } = options
 if (cli.flags.calibrate) {
+  const { calibrateLatency } = await import('./ui/calibrate.js')
   const outcome = await calibrateLatency(settingsFile(), {
     prefer: options.output,
     streamCommand: options.stream,
@@ -634,10 +635,7 @@ const app = render(
     initialView={initialView}
     sync={sync}
   />,
-  {
-    alternateScreen: true,
-    kittyKeyboard: KITTY_KEYBOARD,
-  }
+  RENDER_OPTIONS
 )
 
 /**

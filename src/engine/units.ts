@@ -6,6 +6,21 @@ import type { Envelope, FilterMode, LfoWave, Wave } from './patch.js'
 
 const TAU = Math.PI * 2
 
+/**
+The loudest sample in a buffer.
+*/
+const bufferPeak = (buffer: Float32Array): number => {
+  let peak = 0
+  for (const value of buffer) {
+    const level = Math.abs(value)
+    if (level > peak) {
+      peak = level
+    }
+  }
+
+  return peak
+}
+
 export type EnvelopeStage = 'idle' | 'attack' | 'decay' | 'sustain' | 'release'
 
 /**
@@ -243,6 +258,13 @@ export class Svf {
     this.ic1 = 0
     this.ic2 = 0
   }
+
+  /**
+  The largest value the filter still holds, 0 once it has settled.
+  */
+  peak(): number {
+    return Math.max(Math.abs(this.ic1), Math.abs(this.ic2))
+  }
 }
 
 /**
@@ -336,6 +358,13 @@ export class DelayLine {
   clear(): void {
     this.buffer.fill(0)
   }
+
+  /**
+  The loudest sample in the line.
+  */
+  peak(): number {
+    return bufferPeak(this.buffer)
+  }
 }
 
 /**
@@ -376,6 +405,25 @@ export class Chorus {
     )
     input[0] = input[0] * (1 - mix * 0.5) + left * mix * 0.7
     input[1] = input[1] * (1 - mix * 0.5) + right * mix * 0.7
+  }
+
+  /**
+  Move the sweep on by `frames`, as `process` would, without any audio.
+  */
+  advance(frames: number, mix: number, rate: number): void {
+    if (mix <= 0) {
+      return
+    }
+
+    this.phase += (rate * frames) / this.sampleRate
+    this.phase -= Math.floor(this.phase)
+  }
+
+  /**
+  The loudest sample still in the chorus.
+  */
+  peak(): number {
+    return Math.max(this.left.peak(), this.right.peak())
   }
 }
 
@@ -422,6 +470,18 @@ export class StereoDelay {
     this.left.clear()
     this.right.clear()
   }
+
+  /**
+  The loudest echo still to come back.
+  */
+  peak(): number {
+    return Math.max(
+      this.left.peak(),
+      this.right.peak(),
+      Math.abs(this.damp[0]!),
+      Math.abs(this.damp[1]!)
+    )
+  }
 }
 
 class Comb {
@@ -440,6 +500,10 @@ class Comb {
     this.index = (this.index + 1) % this.buffer.length
     return output
   }
+
+  peak(): number {
+    return Math.max(bufferPeak(this.buffer), Math.abs(this.store))
+  }
 }
 
 class Allpass {
@@ -455,6 +519,10 @@ class Allpass {
     this.buffer[this.index] = input + buffered * 0.5
     this.index = (this.index + 1) % this.buffer.length
     return buffered - input
+  }
+
+  peak(): number {
+    return bufferPeak(this.buffer)
   }
 }
 
@@ -504,6 +572,18 @@ export class Reverb {
       input[side as 0 | 1] = sum
     }
   }
+
+  /**
+  The loudest sample still ringing in the reverb.
+  */
+  peak(): number {
+    let peak = 0
+    for (const unit of [...this.combs.flat(), ...this.allpasses.flat()]) {
+      peak = Math.max(peak, unit.peak())
+    }
+
+    return peak
+  }
 }
 
 /**
@@ -542,5 +622,17 @@ export class MasterBus {
     this.reduction = gain
     input[0] *= gain
     input[1] *= gain
+  }
+
+  /**
+  Let `frames` of silence through: the level it follows falls as `process`
+  would let it.
+  */
+  rest(frames: number): void {
+    this.envelope *= this.release ** frames
+    this.reduction =
+      this.envelope > this.threshold
+        ? (this.envelope / this.threshold) ** (1 / this.ratio - 1)
+        : 1
   }
 }

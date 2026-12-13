@@ -3,7 +3,7 @@ import { Limiter } from '@gfargo/tsoundkit/dsp'
 import { SYNTH_RATE } from '../drums/synth.js'
 import type { PadId } from '../drums/pads.js'
 import type { Sound } from './patch.js'
-import { TrackChannel, type DrumSounds } from './track.js'
+import { SILENCE, TrackChannel, type DrumSounds } from './track.js'
 import { MasterBus, Reverb } from './units.js'
 import { SampleVoice } from './voice.js'
 
@@ -51,6 +51,16 @@ export class Engine {
   private out: [Float32Array, Float32Array]
   private send: [Float32Array, Float32Array]
   private readonly frameBuffer: [number, number] = [0, 0]
+  /**
+  Whether anything was added to the mix this block, frames since the mix
+  was last silent, when to next look at the reverb, and whether the reverb
+  has faded so the mix can be skipped.
+  */
+  private mixed = false
+  private quietFrames = 0
+  private nextSettleCheck = 0
+  private resting = false
+  private canRest = true
 
   constructor(
     sounds: readonly Sound[],
@@ -66,6 +76,22 @@ export class Engine {
     this.limiter = new Limiter({ sampleRate })
     this.out = [new Float32Array(2048), new Float32Array(2048)]
     this.send = [new Float32Array(2048), new Float32Array(2048)]
+  }
+
+  /**
+  Whether silent tracks, and the reverb once it has faded, skip their work.
+  Off, every frame is mixed in full, to compare against.
+  */
+  get rests(): boolean {
+    return this.canRest
+  }
+
+  set rests(value: boolean) {
+    this.canRest = value
+    this.resting &&= value
+    for (const track of this.tracks) {
+      track.rests = value
+    }
   }
 
   /**
@@ -166,12 +192,58 @@ export class Engine {
     const anySolo = this.tracks.some((track) => track.soloed)
     for (const track of this.tracks) {
       const audible = !track.muted && (!anySolo || track.soloed)
-      track.render(this.out, this.send, offset, count, this.tempo, audible)
+      if (
+        track.render(this.out, this.send, offset, count, this.tempo, audible)
+      ) {
+        this.mixed = true
+      }
     }
 
     const [left, right] = this.out
     for (const voice of this.clickVoices) {
       voice.render(left, right, offset, count)
+      this.mixed = true
+    }
+  }
+
+  /**
+  With every track resting, check now and then whether the reverb has
+  faded too; until something plays, the mix is then silence.
+  */
+  private settle(frames: number): void {
+    if (this.mixed) {
+      this.resting = false
+      this.quietFrames = 0
+      this.nextSettleCheck = 0
+      return
+    }
+
+    this.quietFrames += frames
+    if (this.resting || this.quietFrames < this.nextSettleCheck) {
+      return
+    }
+
+    this.nextSettleCheck = this.quietFrames + this.sampleRate / 4
+    this.resting = this.canRest && this.reverb.peak() < SILENCE
+  }
+
+  /**
+  Run the tracks and the reverb through the master bus into `output`.
+  */
+  private mix(output: Float32Array, frames: number): void {
+    const [left, right] = this.out
+    const [sendLeft, sendRight] = this.send
+    const buffer = this.frameBuffer
+    const gain = this.masterVolume
+    for (let index = 0; index < frames; index++) {
+      buffer[0] = sendLeft[index]!
+      buffer[1] = sendRight[index]!
+      this.reverb.process(buffer)
+      buffer[0] = (left[index]! + buffer[0]) * gain
+      buffer[1] = (right[index]! + buffer[1]) * gain
+      this.master.process(buffer)
+      output[index * 2] = buffer[0]
+      output[index * 2 + 1] = buffer[1]
     }
   }
 
@@ -194,6 +266,7 @@ export class Engine {
     sendLeft.fill(0, 0, frames)
     sendRight.fill(0, 0, frames)
 
+    this.mixed = false
     let cursor = from
     while (this.queue.length > 0 && this.queue[0]!.frame < to) {
       const { frame, event } = this.queue.shift()!
@@ -205,18 +278,12 @@ export class Engine {
     this.renderSegment(cursor - from, to - cursor)
     this.clickVoices = this.clickVoices.filter((voice) => !voice.done)
 
+    this.settle(frames)
     const output = new Float32Array(frames * 2)
-    const buffer = this.frameBuffer
-    const gain = this.masterVolume
-    for (let index = 0; index < frames; index++) {
-      buffer[0] = sendLeft[index]!
-      buffer[1] = sendRight[index]!
-      this.reverb.process(buffer)
-      buffer[0] = (left[index]! + buffer[0]) * gain
-      buffer[1] = (right[index]! + buffer[1]) * gain
-      this.master.process(buffer)
-      output[index * 2] = buffer[0]
-      output[index * 2 + 1] = buffer[1]
+    if (this.resting) {
+      this.master.rest(frames)
+    } else {
+      this.mix(output, frames)
     }
 
     this.limiter.process(output)
