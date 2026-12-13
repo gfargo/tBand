@@ -26,7 +26,7 @@ import App, { MIN_COLUMNS, typingFooter } from '../ui/app.js'
 import { Controls, splitKeys, typedText } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import SongPanel from '../ui/song-panel.js'
-import { SONG_ITEMS } from '../ui/song-items.js'
+import { exportBase, SONG_ITEMS } from '../ui/song-items.js'
 import { RATE } from './helpers.js'
 import { inkKey } from './terminal.js'
 
@@ -530,4 +530,19 @@ test('the help says the Song screen names and opens songs', (t) => {
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1]
   )
   t.is(screens.get('k'), 'Song: name, open, export')
+})
+
+test('exports are named after the song, in any script', (t) => {
+  const base = (name: string) => {
+    const band = new Band(RATE, { ...newSong(), name })
+    return path.basename(exportBase(band))
+  }
+
+  t.regex(base('Morning Jam!'), /^tband-morning-jam-\d{8}-\d{6}$/v)
+  const night = base('夜曲')
+  t.regex(night, /^tband-untitled-[\da-f]{8}-\d{8}-\d{6}$/v)
+  // Two names in another script don't share a file.
+  t.not(night.slice(0, 23), base('朝').slice(0, 23))
+  const band = new Band(RATE)
+  t.is(path.dirname(exportBase(band)), process.cwd())
 })
