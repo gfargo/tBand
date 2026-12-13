@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
+import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
@@ -22,12 +23,13 @@ import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
   MAX_TEMPO,
   MIN_TEMPO,
-  QUANTIZE_STEPS,
+  DEFAULT_QUANTIZE,
   loadSong,
   newSong,
   newTrack,
   saveSong,
   songFile,
+  type Quantize,
   type Song,
 } from '../song/song.js'
 import { playForKey, type Played } from './layout.js'
@@ -95,6 +97,15 @@ export class Band {
   another app changed it: with `--sync`, it goes to the other apps.
   */
   onTempo?: (tempo: number) => void
+  /**
+  Called when the player picks a grid, so new songs can start on it.
+  */
+  onQuantize?: (quantize: Quantize) => void
+  /**
+  The grid for a song opened here that doesn't name its own: the one in the
+  settings file.
+  */
+  defaultQuantize: Quantize = DEFAULT_QUANTIZE
   private readonly held = new Map<string, HeldKey>()
   private readonly watchers = new Set<() => void>()
   private previousChord: number[] | undefined
@@ -518,10 +529,15 @@ export class Band {
     this.say(`Metronome ${this.song.metronome ? 'on' : 'off'}`)
   }
 
-  cycleQuantize(): void {
-    const index = QUANTIZE_STEPS.indexOf(this.song.quantize)
-    this.song.quantize = QUANTIZE_STEPS[(index + 1) % QUANTIZE_STEPS.length]!
+  /**
+  Snap what's recorded from now on to the next grid (`step` -1: the one
+  before). The choice is kept for new songs too.
+  */
+  cycleQuantize(step = 1): void {
+    this.song.quantize = nextQuantize(this.song.quantize, step)
+    this.defaultQuantize = this.song.quantize
     this.say(`Quantize ${this.song.quantize}`)
+    this.onQuantize?.(this.song.quantize)
   }
 
   cycleScale(): void {
@@ -734,7 +750,7 @@ export class Band {
   sound output carries on.
   */
   load(file: string): void {
-    const song = loadSong(file)
+    const song = loadSong(file, { quantize: this.defaultQuantize })
     this.file = file
     this.looper.stop()
     this.releaseAll()

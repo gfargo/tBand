@@ -3,6 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import {
+  gridTicks,
+  isQuantize,
+  type Quantize,
+} from '@gfargo/tsoundkit/quantize'
+import {
   configDirectory as sharedConfigDirectory,
   type ConfigPlaceOptions,
 } from '@gfargo/tsoundkit/settings'
@@ -78,18 +83,18 @@ export type TrackState = {
   octave: number
 }
 
-export type Quantize = 'off' | '1/4' | '1/8' | '1/16' | '1/32'
+export { QUANTIZE_STEPS, type Quantize } from '@gfargo/tsoundkit/quantize'
 
-export const QUANTIZE_STEPS: readonly Quantize[] = [
-  'off',
-  '1/4',
-  '1/8',
-  '1/16',
-  '1/32',
-]
+/**
+The grid new songs start on, unless the settings file names another.
+*/
+export const DEFAULT_QUANTIZE: Quantize = '1/16'
 
+/**
+How far apart the grid lines are, in ticks (0 when off).
+*/
 export const quantizeTicks = (quantize: Quantize): number =>
-  quantize === 'off' ? 0 : (PPQ * 4) / Number(quantize.split('/', 2)[1])
+  gridTicks(quantize, PPQ)
 
 export type Song = {
   name: string
@@ -126,7 +131,7 @@ export const newSong = (): Song => ({
   key: { root: 0, mode: 'minor' },
   scale: 'pentatonic',
   loopTicks: 0,
-  quantize: '1/16',
+  quantize: DEFAULT_QUANTIZE,
   metronome: true,
   followKey: true,
   tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
@@ -231,11 +236,19 @@ const numberOr = (value: unknown, fallback: number): number => {
   return number === 0 || Number.isNaN(number) ? fallback : number
 }
 
+export type SongDefaults = {
+  /**
+  The grid for a song that doesn't name its own.
+  */
+  quantize?: Quantize
+}
+
 /**
 Read a saved song, keeping what makes sense and filling in the rest, so a
-hand-edited file loads as far as it can.
+hand-edited file loads as far as it can. A song's own grid wins over
+`defaults`.
 */
-export const parseSong = (text: string): Song => {
+export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
   const data: unknown = JSON.parse(text)
   if (!isObject(data) || data['app'] !== 'tband') {
     throw new Error("This isn't a tBand song")
@@ -271,8 +284,10 @@ export const parseSong = (text: string): Song => {
     song.loopTicks = Math.round(data['loopTicks'])
   }
 
-  if (QUANTIZE_STEPS.includes(data['quantize'] as Quantize)) {
-    song.quantize = data['quantize'] as Quantize
+  if (isQuantize(data['quantize'])) {
+    song.quantize = data['quantize']
+  } else if (defaults.quantize !== undefined) {
+    song.quantize = defaults.quantize
   }
 
   if (typeof data['metronome'] === 'boolean') {
@@ -372,8 +387,8 @@ export const saveSong = (song: Song, file: string): void => {
   fs.writeFileSync(file, serializeSong(song))
 }
 
-export const loadSong = (file: string): Song =>
-  parseSong(fs.readFileSync(file, 'utf8'))
+export const loadSong = (file: string, defaults?: SongDefaults): Song =>
+  parseSong(fs.readFileSync(file, 'utf8'), defaults)
 
 /**
 A file name for the song in the songs folder.

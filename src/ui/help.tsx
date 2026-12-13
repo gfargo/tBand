@@ -3,6 +3,15 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { keysFor } from './keys.js'
 
 /**
+The help line for the click, grid and scale keys. The help screen adds the
+grid recorded notes snap to now.
+*/
+const GRID_ENTRY = 'click, grid, scale'
+
+const gridEntry = (quantize: string | undefined): string =>
+  quantize === undefined ? GRID_ENTRY : `click, grid ${quantize}, scale`
+
+/**
 Every key, in four groups. The keys tBand shares with tPiano and tDrums are
 written from the shared key map, so the help always names the keys that
 work.
@@ -31,10 +40,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
       [keysFor('tempoDown', 'tempoUp'), 'tempo (Shift: ±5)'],
       [keysFor('tapTempo'), 'tap the tempo'],
-      [
-        `${keysFor('click')}  ${keysFor('quantize')}  9`,
-        'click, quantize, scale',
-      ],
+      [`${keysFor('click')}  ${keysFor('quantize')}  9`, GRID_ENTRY],
     ],
   ],
   [
@@ -70,12 +76,16 @@ export type HelpProps = {
   Playing in time with other apps (`--sync`).
   */
   readonly synced?: boolean
+  /**
+  The grid recorded notes snap to now.
+  */
+  readonly quantize?: string
 }
 
 /**
 Every key, in four groups.
 */
-export default function Help({ width, modeText, synced }: HelpProps) {
+export default function Help({ width, modeText, synced, quantize }: HelpProps) {
   const column =
     width >= 114
       ? Math.floor(width / 3)
@@ -94,7 +104,7 @@ export default function Help({ width, modeText, synced }: HelpProps) {
             {keys.map(([key, what]) => (
               <Text key={key} wrap="truncate-end">
                 <Text color="cyan">{key.padEnd(12)}</Text>
-                <Text> {what}</Text>
+                <Text> {what === GRID_ENTRY ? gridEntry(quantize) : what}</Text>
               </Text>
             ))}
           </Box>

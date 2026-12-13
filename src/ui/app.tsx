@@ -250,6 +250,7 @@ export default function App({
         width={width - 2}
         modeText={modeText[state.mode]}
         synced={sync !== undefined}
+        quantize={song.quantize}
       />
     )
   } else {

@@ -1,3 +1,4 @@
+import { snapTick } from '@gfargo/tsoundkit/quantize'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
@@ -5,7 +6,6 @@ import {
   MAX_TEMPO,
   MIN_TEMPO,
   PPQ,
-  quantizeTicks,
   type Layer,
   type RecordedEvent,
   type Song,
@@ -420,8 +420,7 @@ export class Looper {
   }
 
   private snap(tick: number): number {
-    const grid = quantizeTicks(this.song.quantize)
-    return grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+    return snapTick(tick, this.song.quantize, PPQ)
   }
 
   /**
