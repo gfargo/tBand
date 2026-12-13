@@ -1,7 +1,6 @@
 import { render, useApp, useInput } from 'ink'
 import React, { useEffect, useReducer, useState } from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
-import { updateSettings } from '@gfargo/tsoundkit/settings'
 import type { LatencyMeasurement } from '@gfargo/tsoundkit/calibrate'
 import {
   openOutput,
@@ -18,6 +17,7 @@ import {
   type CalibrationClock,
 } from '../calibrate.js'
 import { Engine } from '../engine/engine.js'
+import { keepSettings } from '../settings.js'
 import { drumSounds } from '../sounds/drums.js'
 
 /**
@@ -26,6 +26,15 @@ is one, or quit.
 */
 export type CalibrationOutcome =
   { readonly quit: false; readonly latency?: number } | { readonly quit: true }
+
+/**
+How saving the latency went: a problem when it couldn't be saved, or a
+note to show when it was.
+*/
+export type SaveOutcome = {
+  readonly problem?: string
+  readonly note?: string
+}
 
 export type CalibrateProps = {
   /**
@@ -39,9 +48,10 @@ export type CalibrateProps = {
   readonly unavailable?: string
   readonly file: string
   /**
-  Save the latency. Returns why it couldn't be saved, if it couldn't.
+  Save the latency. Returns why it couldn't be saved, if it couldn't, or a
+  note to show beside it, such as where a broken file's copy went.
   */
-  readonly save: (latency: number) => string | undefined
+  readonly save: (latency: number) => SaveOutcome | undefined
   readonly onFinish: (outcome: CalibrationOutcome) => void
   /**
   How often the screen redraws, in milliseconds.
@@ -101,7 +111,7 @@ export function Calibrate({
   const [finished, setFinished] = useState<
     | {
         readonly result: LatencyMeasurement
-        readonly saveProblem: string | undefined
+        readonly saved: SaveOutcome | undefined
       }
     | undefined
   >()
@@ -123,7 +133,7 @@ export function Calibrate({
       const result = check.result()
       setFinished({
         result,
-        saveProblem: result.ok ? save(result.latency) : undefined,
+        saved: result.ok ? save(result.latency) : undefined,
       })
     }, tick)
     return () => {
@@ -208,13 +218,16 @@ export function Calibrate({
         <Text>
           From {taps} taps, most within {describeLatency(spread)} of each other.
         </Text>
-        {finished.saveProblem === undefined ? (
+        {finished.saved?.problem === undefined ? (
           <Text>Saved as the latency in {file}</Text>
         ) : (
           <Text color="yellow">
-            Couldn&apos;t save it: {finished.saveProblem}. tBand uses it until
+            Couldn&apos;t save it: {finished.saved.problem}. tBand uses it until
             you quit.
           </Text>
+        )}
+        {finished.saved?.note === undefined ? undefined : (
+          <Text color="yellow">{finished.saved.note}</Text>
         )}
       </>
     )
@@ -286,10 +299,14 @@ export const calibrateLatency = async (
       file={file}
       save={(latency) => {
         try {
-          updateSettings(file, { latency })
-          return undefined
+          const backup = keepSettings({ latency }, file)
+          return backup === undefined
+            ? undefined
+            : {
+                note: `It had a mistake in it, so the old one is kept as ${backup}`,
+              }
         } catch (error) {
-          return (error as Error).message
+          return { problem: (error as Error).message }
         }
       }}
       onFinish={(finished) => {

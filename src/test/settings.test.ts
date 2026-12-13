@@ -6,7 +6,12 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
-import { readSettings, settingsFile } from '../settings.js'
+import {
+  keepSettings,
+  keptBroken,
+  readSettings,
+  settingsFile,
+} from '../settings.js'
 import { configDirectory, legacyConfigDirectory } from '../song/song.js'
 import { hum } from './helpers.js'
 
@@ -143,6 +148,26 @@ test('a broken or missing settings file reads as no settings', (t) => {
   const read = readSettings(broken)
   t.deepEqual(read.values, {})
   t.deepEqual(read.problems, [`${broken} isn't valid JSON, so it was skipped`])
+})
+
+test('a setting kept in a broken file keeps a copy of it and says where', (t) => {
+  const directory = temporary()
+  const file = path.join(directory, 'settings.json')
+  write(file, '{"tempo": 90, "latency": 0.08,}')
+  const backup = keepSettings({ quantize: '1/32' }, file)
+  t.is(backup, `${file}.bak`)
+  t.is(
+    keptBroken(backup!),
+    'Kept the broken settings.json as settings.json.bak'
+  )
+  t.is(
+    fs.readFileSync(`${file}.bak`, 'utf8'),
+    '{"tempo": 90, "latency": 0.08,}'
+  )
+  t.deepEqual(readSettings(file).values, { quantize: '1/32' })
+  // A file that reads fine is changed in place, with nothing to say.
+  t.is(keepSettings({ quantize: '1/16' }, file), undefined)
+  t.deepEqual(readSettings(file).values, { quantize: '1/16' })
 })
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')

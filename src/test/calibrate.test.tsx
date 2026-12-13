@@ -238,6 +238,42 @@ test.serial(
   }
 )
 
+test.serial(
+  'a settings file that had to be copied first is said, with where the copy is',
+  async (t) => {
+    const clock = new FakeClock()
+    let check: Calibration | undefined
+    const { screen, keys, app } = showCalibrate({
+      start() {
+        check = new Calibration(clock)
+        return check
+      },
+      save: () => ({
+        note: 'It had a mistake in it, so the old one is kept as /c/settings.json.bak',
+      }),
+    })
+    await until(() => screen.last.includes('Taps: 0'))
+    for (const [index, click] of check!.counted.entries()) {
+      clock.time = click + 0.06
+      keys.press(' ')
+      // eslint-disable-next-line no-await-in-loop
+      await until(() => screen.last.includes(`Taps: ${index + 1}`))
+    }
+
+    clock.time += 1
+    await until(() => screen.last.includes('Your sound plays'))
+    t.regex(
+      screen.last,
+      /Saved as the latency in \/config\/tband\/settings\.json/v
+    )
+    t.regex(
+      screen.last,
+      /It had a mistake in it, so the old one is kept as\s+\/c\/settings\.json\.bak/v
+    )
+    app.unmount()
+  }
+)
+
 test.serial('too few taps are said plainly, and r tries again', async (t) => {
   const clock = new FakeClock()
   let checks = 0
