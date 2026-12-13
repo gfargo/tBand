@@ -114,6 +114,8 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
+When you change the key or mode with a loop recorded, the bass, chords and lead move with it, each note to the same scale degree in the new key: from C minor to D major, the 3rd of C minor becomes the 3rd of D major, and a chord on the 4th stays on the 4th. Drums stay as they are. `Backspace` on the Song screen takes back the last key change, notes and all, one change at a time (elsewhere it still takes back notes). To change the key and leave the notes where you played them, set `Notes` to `stay as played`; the song remembers that choice.
+
 ## Playing with tPiano and tDrums
 
 Start tBand with `--sync` to play in time with [tPiano](https://github.com/gfargo/tPiano), [tDrums](https://github.com/gfargo/tDrums) or another tBand running with `--sync` in another terminal:

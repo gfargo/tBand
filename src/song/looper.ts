@@ -50,6 +50,14 @@ export type NoteUndo =
   | { result: 'layer' | 'used-up' | 'nothing' }
 
 /**
+A recorded note or chord whose notes changed, with the notes it had.
+*/
+export type MovedNotes = {
+  event: RecordedEvent
+  notes: readonly number[]
+}
+
+/**
 Where bars should start, in engine frames, when the looper plays in time
 with something else (`--sync`).
 */
@@ -613,6 +621,65 @@ export class Looper {
   private forgetLayer(track: number, layer: Layer): void {
     const gone = new Set(layer.events)
     this.notes.forget((note) => note.track === track && gone.has(note.event))
+  }
+
+  /**
+  Change the notes of every recorded note and chord (not drum hits) on a
+  track, the pass being recorded included. Returns what changed, with the
+  notes each event had before, so the change can be taken back.
+  */
+  mapNotes(
+    track: number,
+    change: (notes: readonly number[]) => number[]
+  ): MovedNotes[] {
+    const state = this.song.tracks[track]
+    if (!state) {
+      return []
+    }
+
+    const layers = [...state.layers]
+    const current = this.recording.get(track)
+    if (current) {
+      layers.push(current)
+    }
+
+    const moved: MovedNotes[] = []
+    for (const layer of layers) {
+      for (const event of layer.events) {
+        if (event.notes === undefined) {
+          continue
+        }
+
+        const notes = change(event.notes)
+        if (notes.every((note, index) => note === event.notes![index])) {
+          continue
+        }
+
+        moved.push({ event, notes: event.notes })
+        event.notes = notes
+      }
+    }
+
+    if (moved.length > 0) {
+      this.reschedule()
+      this.engine.now({ type: 'allOff', track })
+      this.changed()
+    }
+
+    return moved
+  }
+
+  /**
+  Put notes changed by `mapNotes` back as they were.
+  */
+  restoreNotes(track: number, moved: readonly MovedNotes[]): void {
+    for (const { event, notes } of moved) {
+      event.notes = [...notes]
+    }
+
+    this.reschedule()
+    this.engine.now({ type: 'allOff', track })
+    this.changed()
   }
 
   clearTrack(track: number): void {

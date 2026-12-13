@@ -84,7 +84,7 @@ const FOOTER: Record<View, string> = {
   play: 'Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ? help',
   sound:
     '↑↓ choose  ←→ change (⇧ more)  { } section  l reset  , . kit  Tab track  Esc back',
-  song: '↑↓ choose  ←→ change  Enter run  Esc back',
+  song: '↑↓ choose  ←→ change  Enter run  ⌫ undo key  Esc back',
   convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
 }
 

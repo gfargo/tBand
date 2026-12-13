@@ -330,3 +330,26 @@ export const midiToFrequency = (note: number): number =>
 
 export const frequencyToMidi = (frequency: number): number =>
   69 + 12 * Math.log2(frequency / 440)
+
+/**
+How far the tonic moves from one key to another, the short way round:
+-6 to +5 semitones.
+*/
+export const rootShift = (from: Key, to: Key): number =>
+  ((((to.root - from.root + 6) % 12) + 12) % 12) - 6
+
+/**
+Move a note from one key to another by scale degree: a note on a step of
+the key's scale lands on the same step of the new one, so the 3rd of C minor
+becomes the 3rd of D major. A note outside the scale keeps its distance from
+the tonic. The tonic moves the short way round.
+*/
+export const moveToKey = (note: number, from: Key, to: Key): number => {
+  const relative = note - from.root
+  const octave = Math.floor(relative / 12)
+  const step = relative - octave * 12
+  const degree = DIATONIC[from.mode].indexOf(step)
+  const target = degree === -1 ? step : DIATONIC[to.mode][degree]!
+  const moved = from.root + rootShift(from, to) + octave * 12 + target
+  return Math.min(127, Math.max(0, moved))
+}

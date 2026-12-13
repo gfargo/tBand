@@ -325,7 +325,13 @@ export class Controls {
       }
 
       case 'takeBackNote': {
-        band.undo()
+        // On the Song screen, Backspace takes back key changes.
+        if (this.state.view === 'song') {
+          band.undoKey()
+        } else {
+          band.undo()
+        }
+
         break
       }
 
