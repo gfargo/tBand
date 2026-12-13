@@ -5,13 +5,27 @@ import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import type { Band } from '../band/band.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
-import { keyName, noteName, usesFlats } from '../music/theory.js'
+import {
+  keyName,
+  noteName,
+  usesFlats,
+  type Key,
+  type ScaleMode,
+} from '../music/theory.js'
 import { LIBRARY } from '../sounds/library.js'
 import { loadDrumFolder } from '../sounds/drums.js'
 import { kitsDirectory, saveUserKit } from '../sounds/user-kits.js'
 import { BAR_TICKS, configDirectory, quantizeTicks } from '../song/song.js'
 import type { ConvertControls } from '../ui/controls.js'
 import { analyse } from './analyse.js'
+import {
+  defaultPart,
+  midiParts,
+  midiToEvents,
+  partsFor,
+  type MidiPart,
+} from './from-midi.js'
+import { readMidi, type MidiFile } from './midi-file.js'
 import { makeKit, writeKit } from './kit.js'
 import {
   RECORD_RATE,
@@ -28,7 +42,7 @@ import {
 } from './to-song.js'
 
 export type ConvertItem = {
-  id: 'source' | 'length' | 'target' | 'snap' | 'go'
+  id: 'source' | 'part' | 'length' | 'target' | 'snap' | 'go'
   label: string
   value: string
 }
@@ -83,11 +97,19 @@ const slug = (name: string): string => {
   return text === '' ? 'kit' : text
 }
 
-const wavFiles = (directory: string): string[] => {
+export const isMidiFile = (file: string): boolean => /\.midi?$/iv.test(file)
+
+/**
+The WAV files in a folder, and with `midi`, its MIDI files too.
+*/
+const sourceFiles = (directory: string, midi = true): string[] => {
   try {
     return fs
       .readdirSync(directory)
-      .filter((file) => file.toLowerCase().endsWith('.wav'))
+      .filter(
+        (file) =>
+          file.toLowerCase().endsWith('.wav') || (midi && isMidiFile(file))
+      )
       .map((file) => path.join(directory, file))
   } catch {
     return []
@@ -103,7 +125,8 @@ const PAD_WORD: Partial<Record<PadId, string>> = {
 
 /**
 The Convert screen: pick a WAV file or the microphone, and turn what it
-hears into notes, chords, a beat or a drum kit for the selected track.
+hears into notes, chords, a beat or a drum kit for the selected track; or
+pick a MIDI file and bring its notes onto the track.
 */
 export class Converter implements ConvertControls {
   private sourceIndex = 0
@@ -116,6 +139,16 @@ export class Converter implements ConvertControls {
   private finishRecording: (() => void) | undefined
   private snapshot: ConvertState = { items: [], status: undefined, busy: false }
   private files: string[] = []
+  /**
+  The part of a MIDI file to bring in, among the ones that fit the track;
+  undefined starts on the one named for the track. One past the last
+  brings in every part.
+  */
+  private part: number | undefined
+  private partFor = ''
+  private midi:
+    { file: string; modified: number; read: MidiFile | Error } | undefined
+
   private readonly listeners = new Set<() => void>()
 
   constructor(
@@ -170,6 +203,17 @@ export class Converter implements ConvertControls {
         break
       }
 
+      case 'part': {
+        // One part, or every part as the last choice.
+        const { parts } = this.midiChoice()
+        const count = parts.length + 1
+        if (parts.length > 1) {
+          this.part = (this.partIndex(parts) + direction + count) % count
+        }
+
+        break
+      }
+
       case 'length': {
         const index = BAR_CHOICES.indexOf(this.bars)
         this.bars =
@@ -215,13 +259,18 @@ export class Converter implements ConvertControls {
     const source = this.sources()[this.sourceIndex]
     if (source === undefined) {
       this.setStatus(
-        'No WAV files in this folder and no microphone recorder found. Start tBand with --convert file.wav, or install SoX for the microphone.'
+        'No WAV or MIDI files in this folder and no microphone recorder found. Start tBand with --convert file.wav, or install SoX for the microphone.'
       )
       return
     }
 
     if (source === MICROPHONE) {
       this.recordMicrophone()
+      return
+    }
+
+    if (isMidiFile(source)) {
+      this.setStatus(this.importMidi(source))
       return
     }
 
@@ -532,6 +581,152 @@ export class Converter implements ConvertControls {
     }, 100)
   }
 
+  /**
+  The MIDI file at `file`, read once until it changes, or why it can't be
+  read.
+  */
+  private readMidiFile(file: string): MidiFile | Error {
+    let modified: number
+    try {
+      modified = fs.statSync(file).mtimeMs
+    } catch (error) {
+      return error as Error
+    }
+
+    if (this.midi?.file !== file || this.midi.modified !== modified) {
+      let read: MidiFile | Error
+      try {
+        read = readMidi(fs.readFileSync(file))
+      } catch (error) {
+        read = error as Error
+      }
+
+      this.midi = { file, modified, read }
+    }
+
+    return this.midi.read
+  }
+
+  /**
+  The MIDI file the Convert screen points at and the parts of it that fit
+  the selected track.
+  */
+  private midiChoice(): {
+    file: MidiFile | Error | undefined
+    parts: MidiPart[]
+  } {
+    const source = this.sources()[this.sourceIndex]
+    if (source === undefined || !isMidiFile(source)) {
+      return { file: undefined, parts: [] }
+    }
+
+    const { kind } = this.band.trackState.sound
+    // Another file or another kind of track starts on its own best part.
+    const choice = `${source}\u0000${kind}`
+    if (choice !== this.partFor) {
+      this.partFor = choice
+      this.part = undefined
+    }
+
+    const file = this.readMidiFile(source)
+    return {
+      file,
+      parts: file instanceof Error ? [] : partsFor(midiParts(file), kind),
+    }
+  }
+
+  private partIndex(parts: readonly MidiPart[]): number {
+    return Math.min(
+      parts.length,
+      this.part ?? defaultPart(parts, this.band.trackState.sound.kind)
+    )
+  }
+
+  /**
+  Bring the chosen part of a MIDI file onto the selected track as a new
+  layer. Returns what happened, for the status line.
+  */
+  private importMidi(source: string): string {
+    const { band } = this
+    const { song, track } = band
+    const { kind } = band.trackState.sound
+    const name = path.basename(source)
+    const { file, parts } = this.midiChoice()
+    if (file === undefined) {
+      return `Couldn't read ${name}`
+    }
+
+    if (file instanceof Error) {
+      return `Couldn't read ${name}: ${file.message}`
+    }
+
+    if (parts.length === 0) {
+      return file.notes.length === 0
+        ? `${name} has no notes in it.`
+        : kind === 'drums'
+          ? `${name} has no drums (channel 10) for the drums track. Tab to another track to bring its notes in.`
+          : `${name} only has drums (channel 10). Tab to the drums track to bring them in.`
+    }
+
+    const index = this.partIndex(parts)
+    const notes =
+      index === parts.length
+        ? parts.flatMap((part) => part.notes)
+        : parts[index]!.notes
+    const imported = midiToEvents(file, notes, kind, {
+      key: song.key,
+      scale: song.scale,
+      snap: this.snap,
+      loopTicks: song.loopTicks,
+      grid: quantizeTicks(song.quantize),
+    })
+    if (imported.events.length === 0) {
+      return imported.unknown > 0
+        ? `None of the ${plural(imported.unknown, 'drum note')} in ${name} is one of tBand's pads.`
+        : `Nothing in ${name} falls inside the loop's ${plural(song.loopTicks / BAR_TICKS, 'bar')}.`
+    }
+
+    const label = band.trackLabel(track)
+    const word = kind === 'drums' ? 'hit' : kind === 'chords' ? 'chord' : 'note'
+    const hadLoop = song.loopTicks > 0
+    band.looper.addLayer(track, imported.events, imported.loopTicks)
+    band.changed()
+    const said: string[] = []
+    const flats = usesFlats(song.key)
+    const all = imported.events.flatMap((event) => event.notes ?? [])
+    const range =
+      all.length > 0
+        ? ` (${noteName(Math.min(...all), flats)} to ${noteName(Math.max(...all), flats)})`
+        : ''
+    said.push(
+      `Added ${plural(imported.events.length, word)}${range} to ${label} as a new layer; Backspace undoes it.`
+    )
+    const bars = plural(imported.loopTicks / BAR_TICKS, 'bar')
+    if (!hadLoop) {
+      said.push(`The loop is ${bars}, as in the file.`)
+    }
+
+    if (imported.dropped > 0) {
+      said.push(
+        `Left out ${plural(imported.dropped, 'note')} past the loop's ${bars}.`
+      )
+    }
+
+    if (imported.unknown > 0) {
+      said.push(
+        `Left out ${plural(imported.unknown, 'drum note')} with no pad here.`
+      )
+    }
+
+    if (file.tempo !== undefined && Math.abs(file.tempo - song.tempo) >= 0.5) {
+      said.push(
+        `The file is at ${Math.round(file.tempo)} BPM; the song stays at ${song.tempo}.`
+      )
+    }
+
+    return said.join(' ')
+  }
+
   private uniqueKitName(base: string): string {
     const taken = new Set(
       this.band.sounds().map((sound) => sound.name.toLowerCase())
@@ -551,10 +746,12 @@ export class Converter implements ConvertControls {
   private refreshFiles(): void {
     const current = this.sources()[this.sourceIndex]
     const seen = new Set<string>()
-    const recordings = wavFiles(recordingsDirectory()).toSorted().toReversed()
+    const recordings = sourceFiles(recordingsDirectory(), false)
+      .toSorted()
+      .toReversed()
     this.files = [
       ...(this.options.files ?? []).map((file) => path.resolve(file)),
-      ...wavFiles(this.options.directory ?? process.cwd()).toSorted(),
+      ...sourceFiles(this.options.directory ?? process.cwd()).toSorted(),
       ...recordings,
     ].filter((file) => {
       if (seen.has(file)) {
@@ -575,7 +772,7 @@ export class Converter implements ConvertControls {
     const items: ConvertItem[] = []
     let sourceText: string
     if (source === undefined) {
-      sourceText = 'no WAV files here (try --convert file.wav)'
+      sourceText = 'no WAV or MIDI files here (try --convert file.wav)'
     } else if (source === MICROPHONE) {
       sourceText = `microphone (${this.options.recorder!.name})`
     } else {
@@ -594,6 +791,10 @@ export class Converter implements ConvertControls {
           ? `${sourceText}  (${this.sourceIndex + 1}/${count}, ← → for more)`
           : sourceText,
     })
+    if (source !== undefined && isMidiFile(source)) {
+      return [...items, ...this.midiItems(kind, band.song.key, band.song.scale)]
+    }
+
     if (source === MICROPHONE) {
       items.push({
         id: 'length',
@@ -634,6 +835,55 @@ export class Converter implements ConvertControls {
       id: 'go',
       label: 'Go',
       value: `${go} (onto ${band.trackLabel(band.track)})`,
+    })
+    return items
+  }
+
+  /**
+  The Convert screen's lines for a MIDI file: which part, the snap, and Go.
+  */
+  private midiItems(
+    kind: TrackKind,
+    key: Key,
+    scale: ScaleMode
+  ): ConvertItem[] {
+    const { file, parts } = this.midiChoice()
+    const items: ConvertItem[] = []
+    let part: string
+    if (file instanceof Error) {
+      part = `can't read it: ${file.message}`
+    } else if (parts.length === 0) {
+      part =
+        kind === 'drums' ? 'no drums in this file' : 'only drums in this file'
+    } else {
+      const index = this.partIndex(parts)
+      const chosen = parts[index]
+      const what =
+        chosen === undefined
+          ? `every part (${plural(parts.length, 'part')})`
+          : `${chosen.name}, ${plural(chosen.notes.length, kind === 'drums' ? 'hit' : 'note')}`
+      part =
+        parts.length > 1
+          ? `${what}  (${index + 1}/${parts.length + 1}, ← → for more)`
+          : what
+    }
+
+    items.push({ id: 'part', label: 'Part', value: part })
+    if (kind !== 'drums') {
+      items.push({
+        id: 'snap',
+        label: 'Snap notes',
+        value:
+          this.snap === 'scale'
+            ? `to ${keyName(key)} ${scale}`
+            : 'off: as in the file',
+      })
+    }
+
+    items.push({
+      id: 'go',
+      label: 'Go',
+      value: `press Enter to bring it in (onto ${this.band.trackLabel(this.band.track)})`,
     })
     return items
   }

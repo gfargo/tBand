@@ -69,5 +69,5 @@ test('export and convert run without a terminal', (t) => {
     runBin('export', 'out.wav', '--song', 'never-saved').stderr,
     /^There's no saved song/v
   )
-  t.regex(runBin('convert').stderr, /^Name a WAV file/v)
+  t.regex(runBin('convert').stderr, /^Name a WAV or MIDI file/v)
 })

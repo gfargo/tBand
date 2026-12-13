@@ -139,12 +139,18 @@ tBand plays from 40 to 240 BPM. If another app goes faster or slower than that, 
 
 ## Turning audio into music
 
-Press `i` for the Convert screen and pick a source: the microphone, or a WAV file from the current folder or from `--convert`.
+Press `i` for the Convert screen and pick a source: the microphone, or a WAV or MIDI file from the current folder or from `--convert`.
 
 - **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
 - **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
 
 With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop, you get a bar of clicks to count you in. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
+
+### MIDI files
+
+A `.mid` file, such as a loop saved from [tPiano](https://github.com/gfargo/tPiano) or [tDrums](https://github.com/gfargo/tDrums), or a part from your DAW, comes onto the track as a new layer, note for note. On bass, chords or lead, `Snap notes` moves each note into the song's scale, or set it to off to keep the notes as in the file; notes that start together and last as long as each other become one chord. On drums, the file's General MIDI drum notes (channel 10) play the pads they name, and notes with no pad here are left out. Drum parts only go on the drums track and the other parts only on the others. When a file has more than one part that fits the track, `Part` picks one (← →), or every part at once; tBand starts on a part named for the track, so its own exports come back where they were.
+
+With no loop yet, the file sets the loop's length, rounded up to whole bars (up to 32). With a loop, the file's notes start at its top, and any past its end are left out. Notes snap to the song's quantize grid, and the song keeps its tempo; the Convert screen says when the file was saved at another.
 
 ![Converting a hummed melody into a lead line](media/tband-convert.png)
 
@@ -153,6 +159,7 @@ The same works from the command line:
 ```bash
 tband convert hum.wav --track bass                       # show the notes
 tband convert beatbox.wav --track drums --out beat.mid   # write them as MIDI
+tband convert tpiano-loop.mid --track lead               # a MIDI file's notes, snapped to the key
 ```
 
 ## Options
@@ -160,7 +167,7 @@ tband convert beatbox.wav --track drums --out beat.mid   # write them as MIDI
 ```text
 tband                           Play
 tband export <file.wav|.mid>    Write a saved song (--song) to a file
-tband convert <file.wav>        Show the notes or hits in a recording; --out writes MIDI
+tband convert <file.wav|.mid>   Show the notes or hits in a recording or MIDI file; --out writes MIDI
 tband kits                      List the sounds for every track
 
 --song, -s     A song to open: a name or a .json file (a new one starts a new song)
@@ -169,7 +176,7 @@ tband kits                      List the sounds for every track
 --scale        pentatonic, diatonic or chromatic
 --view         Screen to start on: play, sound, song, convert or layers
 --samples      A folder of your own drum WAVs (kick.wav, snare.wav, ...)
---convert      A WAV file to offer on the Convert screen (repeatable)
+--convert      A WAV or MIDI file to offer on the Convert screen (repeatable)
 --mic          Command that records the mic as raw 16-bit mono 44.1 kHz audio
 --output       Sound output: pacat, aplay, sox, ffplay, ... or none
 --stream       Custom command that plays raw audio from stdin
