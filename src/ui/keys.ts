@@ -63,6 +63,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   section: { keys: chars('[]', true), label: 'Section (Sound)' },
   kit: { keys: chars(',.'), label: 'Change the kit' },
   screens: { keys: chars('oki'), label: 'Sound, Song, Convert' },
+  layers: { keys: chars(';'), label: 'The Layers screen' },
   pad: { keys: chars('p'), label: 'Hear the pad (Sound)' },
   reset: { keys: chars('l'), label: 'Reset (Sound)' },
   arrows: {

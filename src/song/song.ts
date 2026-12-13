@@ -56,6 +56,10 @@ One pass of recording on a track. Undo removes the newest layer.
 */
 export type Layer = {
   events: RecordedEvent[]
+  /**
+  Kept in the song but not played, exported or bounced.
+  */
+  muted?: boolean
 }
 
 export type TrackState = {
@@ -122,8 +126,17 @@ export const newSong = (): Song => ({
   tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
 })
 
+/**
+Every note recorded on a track, muted layers too.
+*/
 export const trackEvents = (track: TrackState): RecordedEvent[] =>
   track.layers.flatMap((layer) => layer.events)
+
+/**
+The notes a track plays: its layers that aren't muted.
+*/
+export const heardEvents = (track: TrackState): RecordedEvent[] =>
+  track.layers.flatMap((layer) => (layer.muted ? [] : layer.events))
 
 export const hasNotes = (song: Song): boolean =>
   song.tracks.some((track) => trackEvents(track).length > 0)
@@ -193,6 +206,8 @@ export const serializeSong = (song: Song): string => {
         .filter((layer) => layer.events.length > 0)
         .map((layer) => ({
           events: layer.events.map((event) => ({ ...event, cycle: -1 })),
+          // Left out unless set, so songs read the same in older versions.
+          ...(layer.muted && { muted: true }),
         })),
     })),
   }
@@ -332,6 +347,7 @@ export const parseSong = (text: string): Song => {
                   : { pad: event['pad'] as PadId }),
                 cycle: -1,
               })),
+            ...(layer['muted'] === true && { muted: true }),
           }))
       }
     }

@@ -17,6 +17,7 @@ import ConvertPanel from './convert-panel.js'
 import { Controls, type View } from './controls.js'
 import Help from './help.js'
 import Keyboard from './keyboard.js'
+import LayersPanel from './layers-panel.js'
 import SongPanel from './song-panel.js'
 import SoundPanel from './sound-panel.js'
 import Tracks from './tracks.js'
@@ -81,11 +82,25 @@ export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
 }
 
 const FOOTER: Record<View, string> = {
-  play: 'Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ? help',
+  play: 'Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ; layers  ? help',
   sound:
     '↑↓ choose  ←→ change (⇧ more)  { } section  l reset  , . kit  Tab track  Esc back',
   song: '↑↓ choose  ←→ change  Enter run  Esc back',
   convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
+  layers:
+    '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab track  Esc back',
+}
+
+/**
+The Layers screen's footer for a line `room` wide.
+*/
+export const layersFooter = (room: number): string => {
+  const choices = [
+    FOOTER.layers,
+    FOOTER.layers.replace('  ← → off, on', ''),
+    '↑↓ choose  Enter mute  Delete remove  Esc back',
+  ]
+  return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
 
 /**
@@ -217,8 +232,9 @@ export default function App({
   const looperText = STATE_TEXT[looper.state]
   // Header, loop bar, gap, 4 lanes, gap, (panel), gap, message, footer.
   const panelHeight = height - 11
+  // Name, gap, kit, lane, meter, mute and solo, layers ("3/4 layers").
   const laneSpace =
-    width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 9) - 2
+    width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 11) - 2
   const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
   const head = `tBand ${looperText.text} ${song.tempo} BPM`
   // Who's leading goes after the tempo, as long as still leaves the key in
@@ -275,6 +291,18 @@ export default function App({
           />
         ) : (
           <Text>Converting needs the analysis module.</Text>
+        )
+        break
+      }
+
+      case 'layers': {
+        panel = (
+          <LayersPanel
+            band={band}
+            selected={controls.selectedLayer()}
+            height={panelHeight}
+            width={width - 2}
+          />
         )
         break
       }
@@ -349,7 +377,9 @@ export default function App({
             ? soundFooter(band.trackState.sound.kind === 'drums', width - 2)
             : state.view === 'play'
               ? playFooter(looper, width - 2)
-              : FOOTER[state.view]}
+              : state.view === 'layers'
+                ? layersFooter(width - 2)
+                : FOOTER[state.view]}
       </Text>
     </Box>
   )

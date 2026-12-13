@@ -1,7 +1,7 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
-import { trackEvents } from '../song/song.js'
+import { heardEvents, type TrackState } from '../song/song.js'
 import { block, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
 
 export type TracksProps = {
@@ -33,6 +33,20 @@ export const laneCells = (
 }
 
 /**
+How many layers a track has, and how many of them play when some are
+muted: `4 layers`, `3/4 layers`.
+*/
+export const layerCount = (track: Pick<TrackState, 'layers'>): string => {
+  const { length } = track.layers
+  if (length === 0) {
+    return ''
+  }
+
+  const heard = track.layers.filter((layer) => !layer.muted).length
+  return `${heard === length ? '' : `${heard}/`}${length} layer${length === 1 ? '' : 's'}`
+}
+
+/**
 The four tracks: name, kit, a timeline of the loop with its notes, a meter
 and mute / solo.
 */
@@ -54,7 +68,7 @@ export default function Tracks({
         const selected = index === band.track
         const channel = band.engine.tracks[index]!
         const cells = laneCells(
-          trackEvents(track).map((event) => event.tick),
+          heardEvents(track).map((event) => event.tick),
           loop,
           laneWidth
         )
@@ -109,14 +123,7 @@ export default function Tracks({
                 {track.soloed ? 'S' : ' '}
               </Text>
             </Text>
-            {narrow ? null : (
-              <Text dimColor>
-                {' '}
-                {track.layers.length > 0
-                  ? `${track.layers.length} layer${track.layers.length === 1 ? '' : 's'}`
-                  : ''}
-              </Text>
-            )}
+            {narrow ? null : <Text dimColor> {layerCount(track)}</Text>}
             {recordingHere ? <Text color="red"> ●</Text> : null}
           </Box>
         )
