@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
 import {
   configDirectory as sharedConfigDirectory,
   type ConfigPlaceOptions,
@@ -369,28 +370,15 @@ export const parseSong = (text: string): Song => {
 }
 
 /**
-Write a file whole or not at all: into a file beside it first, then a
-rename. A full disk or a crash mid-write leaves the old file as it was.
+Write a file whole or not at all (temp file beside it, fsync, rename), with
+tSoundKit's writer. Kits use it too.
 */
-export const writeFileAtomic = (file: string, data: string): void => {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const temporary = `${file}.${process.pid}.tmp`
-  try {
-    const handle = fs.openSync(temporary, 'w')
-    try {
-      fs.writeFileSync(handle, data)
-      fs.fsyncSync(handle)
-    } finally {
-      fs.closeSync(handle)
-    }
+export { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
 
-    fs.renameSync(temporary, file)
-  } catch (error) {
-    fs.rmSync(temporary, { force: true })
-    throw error
-  }
-}
-
+/**
+Write a song in one step, as saving as you go does, so a crash or a closed
+terminal never leaves half a file.
+*/
 export const saveSong = (song: Song, file: string): void => {
   writeFileAtomic(file, serializeSong(song))
 }
