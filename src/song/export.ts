@@ -10,7 +10,7 @@ import { PADS } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
 import { Looper } from './looper.js'
-import { isAudible, PPQ, trackEvents, type Song } from './song.js'
+import { heardEvents, isAudible, PPQ, type Song } from './song.js'
 
 const PROGRAMS = { bass: 38, chords: 4, lead: 80 } as const
 
@@ -18,8 +18,8 @@ const PROGRAMS = { bass: 38, chords: 4, lead: 80 } as const
 The loop as a MIDI file: a tempo track, then one track per part, with drums
 on channel 10 and the other tracks on their own channels, `passes` times
 through. The file is as long as the loop, so a sequencer loops it in time
-even when the last bar is quiet. Muted tracks, and the others while one is
-soloed, are left out, as they are from the WAV.
+even when the last bar is quiet. Muted tracks and layers, and the other
+tracks while one is soloed, are left out, as they are from the WAV.
 */
 export const songToMidi = (song: Song, passes = 1): Uint8Array => {
   const loop = song.loopTicks
@@ -27,7 +27,7 @@ export const songToMidi = (song: Song, passes = 1): Uint8Array => {
   const tracks: MidiTrack[] = song.tracks.map((track, index) => {
     const notes: MidiNote[] = []
     for (let pass = 0; pass < passes; pass++) {
-      for (const event of trackEvents(track)) {
+      for (const event of heardEvents(track)) {
         const tick = Math.round((pass * loop + event.tick) * scale)
         const velocity = Math.round(event.velocity * 127)
         if (event.pad === undefined) {

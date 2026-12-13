@@ -43,6 +43,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['o', 'Sound: shape the sound'],
       ['k', 'Song: save, open, export'],
       ['i', 'Convert: audio to notes'],
+      [';', 'Layers: mute, delete'],
       ['p', 'hear the pad (Sound)'],
       ['{ }  l', 'section, reset (Sound)'],
       [keysFor('silence'), 'back, or silence'],

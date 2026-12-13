@@ -66,6 +66,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `0`                         | Tap the tempo                                     |
 | `5` `8` `9`                 | Metronome click, quantize, scale                  |
 | `o` `k` `i`                 | The Sound, Song and Convert screens               |
+| `;`                         | The Layers screen: mute or delete any take        |
 | `?`                         | Show every key                                    |
 | `Esc`                       | Back, or silence everything                       |
 | `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)        |
@@ -92,6 +93,8 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 4. Pick another track with `1`–`4` or `Tab` and play: recording follows the track you pick. Press `Enter` to stop recording while the loop plays on, and `Enter` again to record more. The footer always says what `Enter` does next.
 5. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer. `Space` stops the loop, and starts it again without recording.
 
+Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press. The track row shows `3/4 layers` while one of four is muted.
+
 Notes snap to the quantize grid: 1/16 to start with, and `8` changes it, down to Off for your own timing. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
 ![Playing the drums track over the loop](media/tband-play-drums.png)
@@ -112,7 +115,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
+Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
 ## Playing with tPiano and tDrums
 
@@ -162,7 +165,7 @@ tband kits                      List the sounds for every track
 --tempo, -t    Tempo in BPM (40-240)
 --key, -k      Key, such as "C minor", "F#" or "Bb major"
 --scale        pentatonic, diatonic or chromatic
---view         Screen to start on: play, sound, song or convert
+--view         Screen to start on: play, sound, song, convert or layers
 --samples      A folder of your own drum WAVs (kick.wav, snare.wav, ...)
 --convert      A WAV file to offer on the Convert screen (repeatable)
 --mic          Command that records the mic as raw 16-bit mono 44.1 kHz audio

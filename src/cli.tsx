@@ -69,7 +69,7 @@ const cli = meow(
     --tempo, -t      Tempo in BPM (40-240)
     --key, -k        Key, such as "C minor", "F#", "Bb major"
     --scale          pentatonic, diatonic or chromatic
-    --view           Screen to start on: play, sound, song or convert
+    --view           Screen to start on: play, sound, song, convert or layers
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
                      added as a drum kit
     --convert        A WAV file to offer on the Convert screen (repeatable)
