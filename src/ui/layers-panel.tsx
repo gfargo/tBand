@@ -1,0 +1,107 @@
+import React from 'react'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
+import type { Band } from '../band/band.js'
+import { TRACK_COLOR } from './theme.js'
+import { laneCells } from './tracks.js'
+
+export type LayersPanelProps = {
+  readonly band: Band
+  readonly selected: number
+  readonly height: number
+  readonly width: number
+}
+
+/**
+How a layer's size reads: notes on a melodic track, hits on drums.
+*/
+export const layerSize = (count: number, drums: boolean): string => {
+  const noun = drums ? 'hit' : 'note'
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
+
+/**
+The current track's layers, oldest first: whether each plays, how much is
+in it and where its notes fall in the loop.
+*/
+export default function LayersPanel({
+  band,
+  selected,
+  height,
+  width,
+}: LayersPanelProps) {
+  const { song, looper } = band
+  const track = band.trackState
+  const { kind } = track.sound
+  const drums = kind === 'drums'
+  const { layers } = track
+  const muted = layers.filter((layer) => layer.muted).length
+  const recording = looper.recordingNow && looper.recordTrack === band.track
+  const label = band.trackLabel(band.track)
+  const summary =
+    layers.length === 0
+      ? 'no layers'
+      : `${layers.length} layer${layers.length === 1 ? '' : 's'}${muted > 0 ? `, ${muted} muted` : ''}`
+
+  // Marker, number, state and size, then a lane of the loop.
+  const prefix = 2 + 3 + 2 + 5 + 2 + 9 + 1
+  const cells = Math.max(0, Math.min(32, width - prefix))
+  const visible = Math.max(1, height - 1 - (recording ? 1 : 0))
+  const start = Math.max(
+    0,
+    Math.min(layers.length - visible, selected - Math.floor(visible / 2))
+  )
+  return (
+    <Box flexDirection="column">
+      <Text bold wrap="truncate-end">
+        Layers{' '}
+        <Text dimColor>
+          {label}: {summary}
+        </Text>
+      </Text>
+      {!recording && layers.length === 0 ? (
+        <Text dimColor wrap="truncate-end">
+          Nothing recorded on this track yet. Each pass you record is a layer.
+        </Text>
+      ) : null}
+      {layers.slice(start, start + visible).map((layer, offset) => {
+        const index = start + offset
+        const isSelected = index === selected
+        const lane = laneCells(
+          layer.events.map((event) => event.tick),
+          song.loopTicks,
+          cells
+        )
+        return (
+          <Text key={index} wrap="truncate-end">
+            <Text inverse={isSelected} bold={isSelected}>
+              {isSelected ? '▶ ' : '  '}
+              {String(index + 1).padStart(3)}
+            </Text>
+            <Text>{'  '}</Text>
+            <Text
+              color={layer.muted ? 'red' : 'green'}
+              bold={Boolean(layer.muted)}
+            >
+              {(layer.muted ? 'muted' : 'on').padEnd(5)}
+            </Text>
+            <Text dimColor={layer.muted}>
+              {'  '}
+              {layerSize(layer.events.length, drums).padEnd(9)}{' '}
+            </Text>
+            <Text
+              color={layer.muted ? undefined : TRACK_COLOR[kind]}
+              dimColor={layer.muted}
+            >
+              {lane.map((count) => ['·', '•', '●'][count]).join('')}
+            </Text>
+          </Text>
+        )
+      })}
+      {recording ? (
+        <Text color="red" wrap="truncate-end">
+          {'  ● '}recording: this pass becomes layer {layers.length + 1}
+        </Text>
+      ) : null}
+    </Box>
+  )
+}

@@ -605,6 +605,46 @@ export class Looper {
   }
 
   /**
+  Mute or unmute one of a track's layers, counted from the oldest. A muted
+  layer stays in the song and can be turned back on.
+  */
+  setLayerMuted(track: number, index: number, muted: boolean): boolean {
+    const layer = this.song.tracks[track]?.layers[index]
+    if (!layer) {
+      return false
+    }
+
+    if (muted) {
+      layer.muted = true
+    } else {
+      delete layer.muted
+    }
+
+    this.reschedule()
+    this.engine.now({ type: 'allOff', track })
+    this.changed()
+    return true
+  }
+
+  /**
+  Remove one of a track's layers, counted from the oldest, whichever it is.
+  */
+  deleteLayer(track: number, index: number): boolean {
+    const layers = this.song.tracks[track]?.layers
+    const layer = layers?.[index]
+    if (!layers || !layer) {
+      return false
+    }
+
+    layers.splice(index, 1)
+    this.forgetLayer(track, layer)
+    this.reschedule()
+    this.engine.now({ type: 'allOff', track })
+    this.changed()
+    return true
+  }
+
+  /**
   The layer a remembered note is still in, if any.
   */
   private layerHolding(note: RememberedNote): Layer | undefined {
@@ -788,7 +828,7 @@ export class Looper {
     this.lastCycle = cycle
 
     for (const [index, track] of this.song.tracks.entries()) {
-      const layers = [...track.layers]
+      const layers = track.layers.filter((layer) => !layer.muted)
       const current = this.recording.get(index)
       if (current) {
         layers.push(current)

@@ -663,6 +663,47 @@ export class Band {
     )
   }
 
+  /**
+  Mute a layer of this track, or turn it back on, counted from the oldest.
+  Leave `muted` out to flip it.
+  */
+  muteLayer(index: number, muted?: boolean): void {
+    const { layers } = this.trackState
+    const layer = layers[index]
+    if (!layer) {
+      this.say('Nothing recorded on this track yet')
+      return
+    }
+
+    const mute = muted ?? !layer.muted
+    const which = `layer ${index + 1} of ${layers.length}`
+    if (mute === Boolean(layer.muted)) {
+      this.say(
+        `${which[0]!.toUpperCase()}${which.slice(1)} is already ${mute ? 'muted' : 'on'}`
+      )
+      return
+    }
+
+    this.looper.setLayerMuted(this.track, index, mute)
+    this.say(`${mute ? 'Muted' : 'Unmuted'} ${which}`)
+  }
+
+  /**
+  Delete one layer of this track, counted from the oldest, wherever it is.
+  */
+  deleteLayer(index: number): void {
+    const { length } = this.trackState.layers
+    if (!this.looper.deleteLayer(this.track, index)) {
+      this.say('Nothing recorded on this track yet')
+      return
+    }
+
+    const left = length - 1
+    this.say(
+      `Deleted layer ${index + 1} of ${length}; ${left > 0 ? left : 'none'} left`
+    )
+  }
+
   clearTrack(): void {
     this.looper.clearTrack(this.track)
     this.say(`Cleared ${this.trackLabel(this.track).toLowerCase()}`)

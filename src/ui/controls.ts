@@ -9,9 +9,15 @@ import { parameterName, parametersFor, sectionStep } from './parameters.js'
 import { sharedAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
-export type View = 'play' | 'sound' | 'song' | 'convert'
+export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers'
 
-export const VIEWS: readonly View[] = ['play', 'sound', 'song', 'convert']
+export const VIEWS: readonly View[] = [
+  'play',
+  'sound',
+  'song',
+  'convert',
+  'layers',
+]
 
 export type ControlsState = {
   readonly view: View
@@ -21,13 +27,17 @@ export type ControlsState = {
   readonly songItem: number
   readonly convertItem: number
   /**
+  The layer the Layers screen points at, counted from the oldest.
+  */
+  readonly layer: number
+  /**
   The drum pad the Sound screen edits: the last one played.
   */
   readonly pad: PadId
   /**
-  A clear waiting for a second press.
+  A clear or a delete waiting for a second press.
   */
-  readonly confirm: 'track' | 'all' | undefined
+  readonly confirm: 'track' | 'all' | 'layer' | undefined
 }
 
 /**
@@ -106,6 +116,7 @@ export class Controls {
       soundParameter: 0,
       songItem: 0,
       convertItem: 0,
+      layer: Math.max(0, band.trackState.layers.length - 1),
       pad: 'kick',
       confirm: undefined,
     }
@@ -233,7 +244,21 @@ export class Controls {
       view: this.state.view === view ? 'play' : view,
       showHelp: false,
       soundParameter: view === 'sound' ? 0 : this.state.soundParameter,
+      // The Layers screen starts on the newest take.
+      layer: view === 'layers' ? this.newestLayer() : this.state.layer,
     })
+  }
+
+  private newestLayer(): number {
+    return Math.max(0, this.band.trackState.layers.length - 1)
+  }
+
+  /**
+  The layer the Layers screen points at, kept inside the track's layers as
+  takes come and go.
+  */
+  selectedLayer(): number {
+    return Math.min(this.state.layer, this.newestLayer())
   }
 
   /**
@@ -312,6 +337,8 @@ export class Controls {
           this.songAction()
         } else if (this.state.view === 'convert' && this.convert) {
           this.convert.run(this.state.convertItem)
+        } else if (this.state.view === 'layers') {
+          band.muteLayer(this.selectedLayer())
         } else {
           band.record()
         }
@@ -336,7 +363,12 @@ export class Controls {
       }
 
       case 'takeBackLayer': {
-        band.undoLayer()
+        if (this.state.view === 'layers') {
+          this.deleteLayer(confirm)
+        } else {
+          band.undoLayer()
+        }
+
         break
       }
 
@@ -408,7 +440,31 @@ export class Controls {
         this.state.soundParameter,
         this.parameterCount() - 1
       ),
+      layer: this.newestLayer(),
     })
+  }
+
+  /**
+  The Layers screen's Delete: remove the chosen layer, on a second press.
+  */
+  private deleteLayer(confirm: ControlsState['confirm']): void {
+    const { band } = this
+    const { length } = band.trackState.layers
+    if (length === 0) {
+      band.say('Nothing recorded on this track yet')
+      return
+    }
+
+    const index = this.selectedLayer()
+    if (confirm === 'layer') {
+      band.deleteLayer(index)
+      this.set({ layer: Math.min(index, this.newestLayer()) })
+      return
+    }
+
+    this.set({ confirm: 'layer' })
+    this.confirmText = `Press Delete again to delete layer ${index + 1} of ${length}`
+    band.say(this.confirmText, { stay: true })
   }
 
   /**
@@ -505,6 +561,11 @@ export class Controls {
         break
       }
 
+      case ';': {
+        this.openView('layers')
+        break
+      }
+
       case '\\': {
         // Shift+\ is |: the shared \ clears one track, this clears them all.
         if (press.shift) {
@@ -554,6 +615,12 @@ export class Controls {
       this.set({
         convertItem: (this.state.convertItem + direction + count) % count,
       })
+      return
+    }
+
+    if (view === 'layers') {
+      const layer = this.selectedLayer() + direction * (big ? 4 : 1)
+      this.set({ layer: Math.min(this.newestLayer(), Math.max(0, layer)) })
       return
     }
 
@@ -640,6 +707,11 @@ export class Controls {
 
     if (view === 'convert') {
       this.convert?.change(this.state.convertItem, direction)
+      return
+    }
+
+    if (view === 'layers') {
+      this.band.muteLayer(this.selectedLayer())
       return
     }
 
