@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.1](https://github.com/gfargo/tBand/compare/v0.8.0...v0.8.1) (2026-12-13)
+
+
+### 🐞 Bug Fixes
+
+* close the first take before bringing a file in ([f5d3c78](https://github.com/gfargo/tBand/commit/f5d3c78294c33a0f465570185d3dd17cc791dc49))
+* don't rewrite a song just opened ([cafff63](https://github.com/gfargo/tBand/commit/cafff6328db4b5decd30b4ede517fd0782f02f15))
+* keep a space between the help's columns at 80x24 ([7cfbb94](https://github.com/gfargo/tBand/commit/7cfbb94afc1dafd13980bf8cca52b468c2848729))
+* keep note-by-note undo in other scenes ([3410ba4](https://github.com/gfargo/tBand/commit/3410ba459c98352c01efdae97a3291704f65256c))
+* keep the take being recorded when another song opens ([1a2ee31](https://github.com/gfargo/tBand/commit/1a2ee31dca5bbfa284934877a65fbdc05d9a1cfb))
+* mark the right letters in the song filter with accents or emoji ([e5410f1](https://github.com/gfargo/tBand/commit/e5410f127135039bdeba762d60474805b298288f))
+* name exports of songs in any script ([0ee6d90](https://github.com/gfargo/tBand/commit/0ee6d90877ba0aa26085711996e33d8bcb8aa66b))
+* opening, importing and undo with scenes ([bc94fad](https://github.com/gfargo/tBand/commit/bc94fad2fcbae44d275ead887dac9885c4fcd011))
+* say where a broken settings file was kept ([23591a4](https://github.com/gfargo/tBand/commit/23591a41acd5405ed1f0a762a399c4a1b7fbafe4))
+* song filter with accents, help columns at 80x24, dead code ([8ee1b4c](https://github.com/gfargo/tBand/commit/8ee1b4cd22d5c04d0dd8ac7bfd74d5e5f78e72fc))
+
+
+### 📝 Documentation
+
+* opening mid-take, importing during the first take, settings backup ([509fa51](https://github.com/gfargo/tBand/commit/509fa5113cc8aa919d9c5bc453741674b2a9391c))
+
 ## [0.8.0](https://github.com/gfargo/tBand/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
