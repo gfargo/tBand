@@ -2,6 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import {
+  configDirectory as sharedConfigDirectory,
+  type ConfigPlaceOptions,
+} from '@gfargo/tsoundkit/settings'
 import type { PadId } from '../drums/pads.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
 import { SCALE_MODES, type Key, type ScaleMode } from '../music/theory.js'
@@ -131,13 +135,44 @@ export const isAudible = (song: Song, track: TrackState): boolean =>
   !track.muted && (track.soloed || song.tracks.every((each) => !each.soloed))
 
 /**
-Where songs and user kits live: `$XDG_CONFIG_HOME/tband`, or
-`~/.config/tband`.
+Where tBand 0.6 and earlier kept its files, on every platform:
+`$XDG_CONFIG_HOME/tband`, or `~/.config/tband`.
 */
-export const configDirectory = (): string => {
-  const base =
-    process.env['XDG_CONFIG_HOME'] ?? path.join(os.homedir(), '.config')
-  return path.join(base, 'tband')
+export const legacyConfigDirectory = ({
+  environment = process.env,
+  platform = process.platform,
+  home = os.homedir(),
+}: ConfigPlaceOptions = {}): string => {
+  const join = platform === 'win32' ? path.win32.join : path.posix.join
+  const xdg = environment['XDG_CONFIG_HOME']
+  return join(
+    xdg === undefined || xdg === '' ? join(home, '.config') : xdg,
+    'tband'
+  )
+}
+
+const holdsFiles = (directory: string): boolean => {
+  try {
+    return fs.readdirSync(directory).length > 0
+  } catch {
+    return false
+  }
+}
+
+/**
+Where songs, kits, recordings and settings live: the platform's config
+folder (`$XDG_CONFIG_HOME/tband` where that is set, otherwise
+`~/.config/tband` on Linux, `~/Library/Application Support/tband` on macOS
+and `%APPDATA%\tband` on Windows). On macOS and Windows tBand used to use
+`~/.config/tband`; while that folder holds files and the new one doesn't,
+tBand keeps using it, so nothing saved there goes missing.
+*/
+export const configDirectory = (options: ConfigPlaceOptions = {}): string => {
+  const current = sharedConfigDirectory('tband', options)
+  const legacy = legacyConfigDirectory(options)
+  return legacy !== current && !holdsFiles(current) && holdsFiles(legacy)
+    ? legacy
+    : current
 }
 
 export const songsDirectory = (): string =>

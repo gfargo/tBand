@@ -3,19 +3,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
-import { commandProblem } from '@gfargo/tsoundkit/players'
-import {
-  DEFAULT_UNDO_STEPS,
-  MAX_UNDO_STEPS,
-  undoBudgetProblem,
-} from '@gfargo/tsoundkit/undo'
+import { mergeOptions } from '@gfargo/tsoundkit/settings'
+import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { BandSync, joinOthers } from './band/sync.js'
-import { openOutput, outputNameProblem, SAMPLE_RATE } from './audio/output.js'
+import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter } from './convert/converter.js'
 import { findRecorder } from './convert/recorder.js'
@@ -27,12 +23,15 @@ import {
 } from './convert/to-song.js'
 import { PADS } from './drums/pads.js'
 import { TRACK_KINDS, type TrackKind } from './engine/patch.js'
+import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
-  noteName,
-  parseKey,
-  SCALE_MODES,
-  type ScaleMode,
-} from './music/theory.js'
+  flagName,
+  readSettings,
+  settingProblem,
+  settingsFile,
+  type SettingName,
+  type Settings,
+} from './settings.js'
 import { loadDrumFolder } from './sounds/drums.js'
 import { LIBRARY } from './sounds/library.js'
 import { soundsFor } from './sounds/user-kits.js'
@@ -42,8 +41,6 @@ import {
   hasNotes,
   jamName,
   loadSong,
-  MAX_TEMPO,
-  MIN_TEMPO,
   newSong,
   newTrack,
   quantizeTicks,
@@ -91,6 +88,11 @@ const cli = meow(
     --sync           Play in time with tPiano, tDrums or tBand running with
                      --sync in another terminal
 
+  Settings
+    Options you use every time can go in ${settingsFile()}
+    as JSON: output, stream, latency, micLatency, mic, undo, and the tempo,
+    key and scale a new song starts with. Flags win over the file.
+
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
     Tab changes track, ? shows every key, Ctrl+Z suspends to the shell. Once
@@ -122,7 +124,7 @@ const cli = meow(
       track: { type: 'string', default: 'lead' },
       out: { type: 'string' },
       passes: { type: 'number' },
-      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
+      undo: { type: 'number' },
       sync: { type: 'boolean', default: false },
     },
   }
@@ -161,21 +163,26 @@ const numberFlag = (
   return value
 }
 
-const tempoFlag = numberFlag('tempo', cli.flags.tempo, {
-  min: MIN_TEMPO,
-  max: MAX_TEMPO,
-})
-const latencyFlag = numberFlag('latency', cli.flags.latency, {
-  min: 0,
-  max: 2,
-})
-const micLatencyFlag = numberFlag('mic-latency', cli.flags.micLatency, {
-  min: 0,
-  max: 2,
-})
-const undoProblem = undoBudgetProblem(cli.flags.undo)
-if (undoProblem !== undefined) {
-  fail(undoProblem)
+// Flags typed now, checked: a flag that can't be used stops tBand.
+const flags: Settings = {
+  output: cli.flags.output,
+  stream: cli.flags.stream,
+  latency: cli.flags.latency,
+  micLatency: cli.flags.micLatency,
+  mic: cli.flags.mic,
+  tempo: cli.flags.tempo,
+  key: cli.flags.key,
+  scale: cli.flags.scale,
+  undo: cli.flags.undo,
+}
+for (const [name, value] of Object.entries(flags)) {
+  const problem =
+    value === undefined
+      ? undefined
+      : settingProblem(name as SettingName, value as never)
+  if (problem !== undefined) {
+    fail(`--${flagName(name)} ${problem}.`)
+  }
 }
 
 const passesFlag = numberFlag('passes', cli.flags.passes, {
@@ -191,18 +198,31 @@ if (
   fail(`--view must be one of: ${VIEWS.join(', ')}`)
 }
 
-const outputProblem =
-  outputNameProblem(cli.flags.output) ??
-  commandProblem('--stream', cli.flags.stream)
-if (outputProblem !== undefined) {
-  fail(outputProblem)
+// The settings file, then the flags: a setting that can't be used is
+// skipped with a notice, and a flag wins over the file. A player picked
+// with a flag replaces the file's player, whichever way the file names it.
+const notices: string[] = []
+const settings = readSettings()
+notices.push(...settings.problems)
+const fromFile = { ...settings.values }
+if (flags.output !== undefined || flags.stream !== undefined) {
+  delete fromFile.output
+  delete fromFile.stream
 }
+
+const options = mergeOptions<Settings>(
+  { undo: DEFAULT_UNDO_STEPS },
+  fromFile,
+  flags
+)
 
 /**
 Open --song: a name in the songs folder or a .json file. One that doesn't exist
 yet starts a new song that saves there, except for export, which needs a song.
 */
-const openSong = (name: string): { song: Song; file: string } => {
+const openSong = (
+  name: string
+): { song: Song; file: string; fresh: boolean } => {
   const json = name.toLowerCase().endsWith('.json')
   const file = json ? path.resolve(name) : songFile(name)
   if (!fs.existsSync(file)) {
@@ -216,11 +236,12 @@ const openSong = (name: string): { song: Song; file: string } => {
         name: json ? path.basename(name).slice(0, -5) : name,
       },
       file,
+      fresh: true,
     }
   }
 
   try {
-    return { song: loadSong(file), file }
+    return { song: loadSong(file), file, fresh: false }
   } catch (error) {
     return fail(`Couldn't open the song ${name}: ${(error as Error).message}`)
   }
@@ -231,30 +252,21 @@ const opened =
     ? undefined
     : openSong(cli.flags.song)
 const song: Song = opened?.song ?? { ...newSong(), name: jamName() }
-if (tempoFlag !== undefined) {
-  song.tempo = Math.round(tempoFlag)
+// A new song starts at the tempo, key and scale in the settings file; a
+// saved song keeps its own unless a flag says otherwise.
+const start = opened?.fresh === false ? flags : options
+if (start.tempo !== undefined) {
+  song.tempo = Math.round(start.tempo)
 }
 
-if (cli.flags.key !== undefined) {
-  const key = parseKey(cli.flags.key)
-  if (!key) {
-    fail(`Unknown key "${cli.flags.key}". Try "C minor", "F#" or "Bb major".`)
-  }
-
-  song.key = key!
+if (start.key !== undefined) {
+  song.key = parseKey(start.key)!
 }
 
-if (cli.flags.scale !== undefined) {
-  if (!SCALE_MODES.includes(cli.flags.scale as ScaleMode)) {
-    fail(
-      `Unknown scale "${cli.flags.scale}". Scales: ${SCALE_MODES.join(', ')}`
-    )
-  }
-
-  song.scale = cli.flags.scale as ScaleMode
+if (start.scale !== undefined) {
+  song.scale = start.scale as ScaleMode
 }
 
-const notices: string[] = []
 if (cli.flags.samples !== undefined) {
   const directory = path.resolve(cli.flags.samples)
   const loaded = loadDrumFolder(directory, path.basename(directory))
@@ -276,6 +288,13 @@ if (cli.flags.samples !== undefined) {
 }
 
 const [command, ...rest] = cli.input
+// The commands print and quit, so a problem with the settings goes to the
+// terminal; the app shows it on screen.
+if (command !== undefined) {
+  for (const problem of settings.problems) {
+    console.error(problem)
+  }
+}
 
 switch (command) {
   case 'kits': {
@@ -414,13 +433,13 @@ switch (command) {
 }
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
-const band = new Band(SAMPLE_RATE, song, { undoNotes: cli.flags.undo })
+const band = new Band(SAMPLE_RATE, song, { undoNotes: options.undo })
 band.file = opened?.file
 const autosaver = new Autosaver(band)
 const { output, problems } = await openOutput(band.engine, {
-  prefer: cli.flags.output,
-  streamCommand: cli.flags.stream,
-  latency: latencyFlag,
+  prefer: options.output,
+  streamCommand: options.stream,
+  latency: options.latency,
 })
 band.output = output
 if (problems.length > 0 && output.kind !== 'stream') {
@@ -450,9 +469,9 @@ if (notices.length > 0) {
 }
 
 const converter = new Converter(band, {
-  recorder: findRecorder(cli.flags.mic),
+  recorder: findRecorder(options.mic),
   files: cli.flags.convert,
-  inputLatency: micLatencyFlag,
+  inputLatency: options.micLatency,
 })
 
 // Ink asks the terminal about key-release support as soon as it starts,
