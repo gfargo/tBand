@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
-import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
+import { normalizeKey, splitKeys, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
 import { PADS, type PadId } from '../drums/pads.js'
@@ -148,80 +148,6 @@ const SHIFTED: Record<string, string> = {
   '`': '~',
 }
 
-const isText = (char: string): boolean => char >= ' ' && char !== '\u{7F}'
-
-/**
-One control character as the key Ink would report for it on its own.
-*/
-const controlKey = (char: string, plain: Key): [string, Key] => {
-  switch (char) {
-    case '\r':
-    case '\n': {
-      return ['\r', { ...plain, return: true }]
-    }
-
-    case '\t': {
-      return ['\t', { ...plain, tab: true }]
-    }
-
-    case '\u{7F}':
-    case '\b': {
-      return ['', { ...plain, backspace: true }]
-    }
-
-    default: {
-      // Ctrl+A to Ctrl+Z, as the letter with Ctrl.
-      const letter = String.fromCodePoint(char.codePointAt(0)! + 96)
-      return [letter, { ...plain, ctrl: true }]
-    }
-  }
-}
-
-/**
-Split a read that holds Enter, Tab, Backspace or a Ctrl key among other
-keys into one key each, with text between them kept together. Undefined
-when the read is one key, or holds none of those.
-*/
-export const splitKeys = (
-  input: string,
-  key: Key
-): Array<[string, Key]> | undefined => {
-  const chars = [...input]
-  // An escape sequence that Ink didn't parse is left alone.
-  if (
-    key.ctrl ||
-    key.meta ||
-    chars.length < 2 ||
-    input.includes('\u{1B}') ||
-    chars.every((char) => isText(char))
-  ) {
-    return undefined
-  }
-
-  const keys: Array<[string, Key]> = []
-  let text = ''
-  const plain = { ...key, return: false, tab: false, backspace: false }
-  for (const char of chars) {
-    if (isText(char)) {
-      text += char
-      continue
-    }
-
-    if (text !== '') {
-      keys.push([text, plain])
-      text = ''
-    }
-
-    keys.push(controlKey(char, plain))
-  }
-
-  if (text !== '') {
-    keys.push([text, plain])
-  }
-
-  return keys
-}
-
 /**
 The longest name the Song screen takes.
 */
@@ -334,10 +260,10 @@ export class Controls {
   }
 
   handleInput(input: string, key: Key): void {
-    // Keys pressed quickly can arrive in one read with Enter or a Ctrl key
-    // among them, as "\r\u0015" or "Night bus\r": take them one at a time.
+    // Keys pressed together or quickly can arrive in one read, as "zx",
+    // "z " or "Night bus\r": take them one at a time.
     const keys = splitKeys(input, key)
-    if (keys !== undefined) {
+    if (keys.length > 1) {
       for (const [each, flags] of keys) {
         this.handleInput(each, flags)
       }
@@ -350,21 +276,6 @@ export class Controls {
       (this.state.browser !== undefined || this.state.naming !== undefined) &&
       this.typing(input, key)
     ) {
-      return
-    }
-
-    // Keys pressed together can arrive in one read, as "zx".
-    if (
-      input.length > 1 &&
-      !key.ctrl &&
-      !key.meta &&
-      /^[\u{21}-\u{7E}]+$/v.test(input)
-    ) {
-      for (const char of input) {
-        const shift = char !== char.toLowerCase()
-        this.handle(normalizeKey(char, { ...key, shift }))
-      }
-
       return
     }
 

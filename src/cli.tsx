@@ -5,6 +5,7 @@ import process from 'node:process'
 import { render } from 'ink'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
 import { mergeOptions } from '@gfargo/tsoundkit/settings'
+import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
@@ -655,15 +656,7 @@ const app = render(
   />,
   {
     alternateScreen: true,
-    kittyKeyboard: {
-      mode: 'auto',
-      // Letters only report releases when every key is sent as an escape code.
-      flags: [
-        'disambiguateEscapeCodes',
-        'reportEventTypes',
-        'reportAllKeysAsEscapeCodes',
-      ],
-    },
+    kittyKeyboard: KITTY_KEYBOARD,
   }
 )
 
