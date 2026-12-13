@@ -76,26 +76,38 @@ export const savedSongs = (files: readonly string[] = listSongs()) =>
     )
 
 /**
-A song the filter matches, with the characters of its name that matched.
+A song the filter matches, with the characters of its name that matched,
+counted as `characters` counts them.
 */
 export type SongMatch = {
   entry: SongEntry
   positions: number[]
 }
 
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+/**
+The characters of a name as they show on screen, in the composed form a
+keyboard types: an accent stays with its letter and an emoji stays whole.
+Match positions count these.
+*/
+export const characters = (text: string): string[] =>
+  Array.from(segmenter.segment(text.normalize('NFC')), ({ segment }) => segment)
+
 /**
 Where `term` falls in `name`: as one run of characters if it can, otherwise
 letter by letter in order, as fzf matches. Undefined when it doesn't.
 */
 const findTerm = (
-  name: string,
-  term: string
+  name: readonly string[],
+  term: readonly string[]
 ): { positions: number[]; together: boolean } | undefined => {
-  const at = name.indexOf(term)
-  if (at !== -1) {
-    return {
-      positions: [...term].map((_, offset) => at + offset),
-      together: true,
+  for (let at = 0; at + term.length <= name.length; at++) {
+    if (term.every((char, offset) => name[at + offset] === char)) {
+      return {
+        positions: term.map((_, offset) => at + offset),
+        together: true,
+      }
     }
   }
 
@@ -115,6 +127,12 @@ const findTerm = (
 }
 
 /**
+A name or a term as lower-case characters, so case doesn't matter.
+*/
+const lowered = (text: string): string[] =>
+  characters(text).map((char) => char.toLowerCase())
+
+/**
 The songs whose names hold every word of the filter, fzf style: case
 doesn't matter and a word's letters may have others between them. Names
 that hold each word as it was typed come first; otherwise the order stays
@@ -124,10 +142,13 @@ export const filterSongs = (
   entries: readonly SongEntry[],
   filter: string
 ): SongMatch[] => {
-  const terms = filter.toLowerCase().split(/\s+/v).filter(Boolean)
+  const terms = filter
+    .split(/\s+/v)
+    .filter(Boolean)
+    .map((term) => lowered(term))
   const matches: Array<SongMatch & { together: boolean }> = []
   for (const entry of entries) {
-    const found = matchName(entry.name.toLowerCase(), terms)
+    const found = matchName(lowered(entry.name), terms)
     if (found !== undefined) {
       matches.push({ entry, ...found })
     }
@@ -142,8 +163,8 @@ export const filterSongs = (
 Where every term falls in `name`, or undefined when one doesn't.
 */
 const matchName = (
-  name: string,
-  terms: readonly string[]
+  name: readonly string[],
+  terms: ReadonlyArray<readonly string[]>
 ): { positions: number[]; together: boolean } | undefined => {
   const positions = new Set<number>()
   let together = true

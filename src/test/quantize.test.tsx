@@ -150,3 +150,17 @@ test('help shows the grid', (t) => {
   const off = render(<Help width={80} modeText="real" quantize="off" />)
   t.regex(off.lastFrame() ?? '', /click, grid off, scale/v)
 })
+
+test('at 80 columns the help keeps a space between its two columns', (t) => {
+  // The app gives the help its width less a cell on each side.
+  const { lastFrame } = render(<Help width={78} modeText="real" />)
+  const lines = (lastFrame() ?? '').split('\n')
+  const second = lines[0]!.indexOf('Loop')
+  t.true(second > 30)
+  const joined = lines.filter(
+    (line) => line.length > second && line[second - 1] !== ' '
+  )
+  t.deepEqual(joined, [])
+
+  t.regex(lastFrame() ?? '', /next scene, at a bar line +5 {2}8 {2}9/v)
+})

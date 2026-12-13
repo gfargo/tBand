@@ -1,7 +1,6 @@
 import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
-import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
@@ -14,7 +13,7 @@ import {
 } from '../song/browser.js'
 import { MAX_SCENES } from '../song/song.js'
 import { parameterName, parametersFor, sectionStep } from './parameters.js'
-import { sharedAction } from './keys.js'
+import { sharedAction, type BandAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers' | 'scenes'
@@ -711,7 +710,7 @@ export class Controls {
   The actions tBand shares with tPiano and tDrums, on the same keys.
   */
   private shared(
-    action: SharedAction,
+    action: BandAction,
     press: KeyPress,
     confirm: ControlsState['confirm']
   ): void {
@@ -816,11 +815,6 @@ export class Controls {
 
       case 'quit': {
         this.onQuit?.()
-        break
-      }
-
-      case 'exportMidi': {
-        // Saved from the Song screen: tBand's 9 changes the scale.
         break
       }
     }
