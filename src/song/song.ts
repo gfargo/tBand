@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -367,9 +368,31 @@ export const parseSong = (text: string): Song => {
   return song
 }
 
-export const saveSong = (song: Song, file: string): void => {
+/**
+Write a file whole or not at all: into a file beside it first, then a
+rename. A full disk or a crash mid-write leaves the old file as it was.
+*/
+export const writeFileAtomic = (file: string, data: string): void => {
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, serializeSong(song))
+  const temporary = `${file}.${process.pid}.tmp`
+  try {
+    const handle = fs.openSync(temporary, 'w')
+    try {
+      fs.writeFileSync(handle, data)
+      fs.fsyncSync(handle)
+    } finally {
+      fs.closeSync(handle)
+    }
+
+    fs.renameSync(temporary, file)
+  } catch (error) {
+    fs.rmSync(temporary, { force: true })
+    throw error
+  }
+}
+
+export const saveSong = (song: Song, file: string): void => {
+  writeFileAtomic(file, serializeSong(song))
 }
 
 export const loadSong = (file: string): Song =>
@@ -378,12 +401,26 @@ export const loadSong = (file: string): Song =>
 /**
 A file name for the song in the songs folder.
 */
-export const songFile = (name: string): string => {
+export const songFile = (name: string): string =>
+  path.join(songsDirectory(), `${fileSlug(name, 'untitled')}.json`)
+
+/**
+A name for a file: lower case letters and digits joined by dashes. A name
+with none of those, such as one in another script, gets a short hash of
+itself, so two such names never share a file.
+*/
+export const fileSlug = (name: string, fallback: string): string => {
   const slug = name
     .toLowerCase()
     .replaceAll(/[^\da-z]+/gv, '-')
     .replaceAll(/^-|-$/gv, '')
-  return path.join(songsDirectory(), `${slug === '' ? 'untitled' : slug}.json`)
+  if (slug !== '') {
+    return slug
+  }
+
+  return name.trim() === ''
+    ? fallback
+    : `${fallback}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`
 }
 
 /**
