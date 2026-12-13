@@ -14,13 +14,21 @@ import { Band } from './band/band.js'
 import { BandSync, joinOthers } from './band/sync.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
-import { Converter } from './convert/converter.js'
+import { Converter, isMidiFile } from './convert/converter.js'
+import {
+  defaultPart,
+  midiParts,
+  midiToEvents,
+  partsFor,
+} from './convert/from-midi.js'
+import { readMidi } from './convert/midi-file.js'
 import { findRecorder } from './convert/recorder.js'
 import {
   hitsToEvents,
   leftOut,
   notesToEvents,
   plural,
+  type Converted,
 } from './convert/to-song.js'
 import { PADS } from './drums/pads.js'
 import { TRACK_KINDS, type TrackKind } from './engine/patch.js'
@@ -64,8 +72,9 @@ const cli = meow(
   Usage
     $ tband                           Play
     $ tband export <file.wav|.mid>    Write a saved song (--song) to a file
-    $ tband convert <file.wav>        Show the notes or hits in a recording,
-                                      and with --out, write them as MIDI
+    $ tband convert <file.wav|.mid>   Show the notes or hits in a recording
+                                      or a MIDI file, and with --out, write
+                                      them as MIDI
     $ tband kits                      List the sounds for every track
 
   Options
@@ -80,7 +89,8 @@ const cli = meow(
                      or scenes
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
                      added as a drum kit
-    --convert        A WAV file to offer on the Convert screen (repeatable)
+    --convert        A WAV or MIDI file to offer on the Convert screen
+                     (repeatable)
     --mic            Command that records the microphone as raw 16-bit mono
                      44.1 kHz audio to stdout (default: parec, rec or arecord)
     --output         Sound output: pacat, aplay, sox, ffplay, ... or none
@@ -394,7 +404,8 @@ switch (command) {
 
   case 'convert': {
     const input =
-      rest[0] ?? fail('Name a WAV file: tband convert take.wav --track bass')
+      rest[0] ??
+      fail('Name a WAV or MIDI file: tband convert take.wav --track bass')
     const kind = cli.flags.track as TrackKind
     if (!TRACK_KINDS.includes(kind)) {
       fail(
@@ -402,34 +413,83 @@ switch (command) {
       )
     }
 
-    let decoded
-    try {
-      decoded = decodeWav(fs.readFileSync(path.resolve(input)))
-    } catch (error) {
-      fail(`Couldn't read ${input}: ${(error as Error).message}`)
-    }
-
-    const audio = decoded
-    const analysis = analyse(
-      audio.data,
-      audio.sampleRate,
-      kind === 'drums' ? 'hits' : 'notes'
-    )
     const placement = {
       startTick: 0,
       tempo: song.tempo,
       loopTicks: 0,
       grid: quantizeTicks(song.quantize),
     }
-    const converted =
-      kind === 'drums'
-        ? hitsToEvents(analysis.hits, placement)
-        : notesToEvents(
-            analysis.notes,
-            kind,
-            { key: song.key, scale: song.scale, octave: 0, snap: 'scale' },
-            placement
-          )
+    let converted: Converted
+    if (isMidiFile(input)) {
+      let file
+      try {
+        file = readMidi(fs.readFileSync(path.resolve(input)))
+      } catch (error) {
+        fail(`Couldn't read ${input}: ${(error as Error).message}`)
+      }
+
+      const parts = partsFor(midiParts(file), kind)
+      if (parts.length === 0) {
+        fail(
+          kind === 'drums'
+            ? `${input} has no drums (channel 10) for --track drums.`
+            : `${input} only has drums (channel 10). Use --track drums.`
+        )
+      }
+
+      const part = parts[defaultPart(parts, kind)]!
+      if (parts.length > 1) {
+        const others = parts.filter((each) => each !== part)
+        console.log(
+          `From ${part.name}. The file also has ${others.map((each) => each.name).join(', ')}; the Convert screen can bring in any of them.`
+        )
+      }
+
+      const imported = midiToEvents(file, part.notes, kind, {
+        key: song.key,
+        scale: song.scale,
+        snap: 'scale',
+        ...placement,
+      })
+      converted = imported
+      if (
+        file.tempo !== undefined &&
+        Math.abs(file.tempo - song.tempo) >= 0.5
+      ) {
+        console.log(
+          `The file is at ${Math.round(file.tempo)} BPM; tBand plays it at ${song.tempo} (--tempo changes that).`
+        )
+      }
+
+      if (imported.unknown > 0) {
+        console.log(
+          `Left out ${plural(imported.unknown, 'drum note')} with no pad in tBand.`
+        )
+      }
+    } else {
+      let decoded
+      try {
+        decoded = decodeWav(fs.readFileSync(path.resolve(input)))
+      } catch (error) {
+        fail(`Couldn't read ${input}: ${(error as Error).message}`)
+      }
+
+      const analysis = analyse(
+        decoded.data,
+        decoded.sampleRate,
+        kind === 'drums' ? 'hits' : 'notes'
+      )
+      converted =
+        kind === 'drums'
+          ? hitsToEvents(analysis.hits, placement)
+          : notesToEvents(
+              analysis.notes,
+              kind,
+              { key: song.key, scale: song.scale, octave: 0, snap: 'scale' },
+              placement
+            )
+    }
+
     const beat = (tick: number) => {
       const beats = tick / 96
       return `${Math.floor(beats / 4) + 1}.${(Math.floor(beats) % 4) + 1}.${Math.round((beats % 1) * 4) + 1}`

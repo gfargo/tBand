@@ -38,11 +38,13 @@ const xoConfig = [
     rules: { complexity: ['error', 40] },
   },
   {
-    // Noise generators, WAV encoding and the tests' MIDI reader work on bits
-    // and bytes.
+    // Noise generators, WAV encoding and the MIDI readers work on bits and
+    // bytes.
     files: [
       'src/audio/**',
+      'src/convert/midi-file.ts',
       'src/test/midi-file.ts',
+      'src/test/midi-import.test.tsx',
       'src/drums/synth.ts',
       'src/analysis/fft.ts',
       // The oscillators' noise comes from a xorshift generator.

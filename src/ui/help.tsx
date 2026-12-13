@@ -48,7 +48,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       ['o', 'Sound: shape the sound'],
       ['k', 'Song: name, open, export'],
-      ['i', 'Convert: audio to notes'],
+      ['i', 'Convert: audio, MIDI'],
       [';', 'Layers: mute, delete'],
       ["'", 'Scenes: add, copy, switch'],
       ['p  { }  l', 'Sound: pad, section, reset'],
