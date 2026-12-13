@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import module from 'node:module'
 import os from 'node:os'
 import process from 'node:process'
 import path from 'node:path'
@@ -96,6 +97,48 @@ test('help, version and kits work without a terminal', (t) => {
   const kits = runBin('kits')
   t.is(kits.status, 0)
   t.regex(kits.stdout, /drums:/v)
+})
+
+// Logs each time Ink or React is imported.
+const watchImports = `data:text/javascript,${encodeURIComponent(
+  "import {registerHooks} from 'node:module'; registerHooks({resolve(name, context, next) { if (name === 'ink' || name === 'react') process.stderr.write('imported ' + name + '\\n'); return next(name, context) }})"
+)}`
+
+// Module.registerHooks arrived in Node 22.15.
+const hooksTest = 'registerHooks' in module ? test : test.skip
+
+hooksTest('the commands start without loading Ink or React', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-lazy-'))
+  const song = path.join(directory, 'one.json')
+  const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'One',
+      loopTicks: 384,
+      tracks: [{ layers: [{ events: [hit] }] }],
+    })
+  )
+  for (const words of [
+    ['--help'],
+    ['--version'],
+    ['kits'],
+    ['export', path.join(directory, 'one.mid'), '--song', song],
+    ['convert', path.join(directory, 'one.mid'), '--track', 'drums'],
+  ]) {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', watchImports, bin, ...words],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, XDG_CONFIG_HOME: '/nonexistent-tband-test' },
+      }
+    )
+    t.is(result.status, 0, `${words.join(' ')}: ${result.stderr}`)
+    t.false(result.stderr.includes('imported'), words.join(' '))
+  }
 })
 
 test('export and convert run without a terminal', (t) => {
