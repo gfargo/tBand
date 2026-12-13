@@ -88,6 +88,8 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 
 `tband kits` lists them all with a short description, along with any you've saved.
 
+`--samples <folder>` plays a folder of your own drum WAVs (kick.wav, snare.wav, ...) as a drum kit. It sits in the kit list with the others, so `,` and `.` can get back to it, and the song remembers the folder, so it plays the same kit when you open it again. A song or kit file with a setting tBand can't use plays that setting as the built-in sound has it.
+
 ## Looping
 
 1. Press `Enter` to arm the looper. It waits for you, and `Enter` again cancels.
