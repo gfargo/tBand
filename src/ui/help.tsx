@@ -86,10 +86,14 @@ export type HelpProps = {
 Every key, in four groups.
 */
 export default function Help({ width, modeText, synced, quantize }: HelpProps) {
+  // Each column ends in a space, so a full line never runs into the next.
+  // Too narrow for two, the one column takes what room there is.
   const column =
     width >= 114
       ? Math.floor(width / 3)
-      : Math.min(44, Math.max(37, Math.floor(width / 2) - 1))
+      : width >= 74
+        ? Math.min(44, Math.floor(width / 2))
+        : Math.min(44, width)
   return (
     <Box flexDirection="column">
       <Box flexWrap="wrap" width={width}>
@@ -98,6 +102,7 @@ export default function Help({ width, modeText, synced, quantize }: HelpProps) {
             key={title}
             flexDirection="column"
             width={column}
+            paddingRight={1}
             marginBottom={1}
           >
             <Text bold>{title}</Text>
