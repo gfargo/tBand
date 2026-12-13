@@ -8,7 +8,15 @@ import { Band } from '../band/band.js'
 import { playForKey } from '../band/layout.js'
 import type { EngineEvent } from '../engine/engine.js'
 import { moveToKey, rootShift, type Key } from '../music/theory.js'
-import { BAR_TICKS, parseSong, saveSong, serializeSong } from '../song/song.js'
+import {
+  allScenes,
+  BAR_TICKS,
+  type Layer,
+  moveSongToKey,
+  parseSong,
+  saveSong,
+  serializeSong,
+} from '../song/song.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { SONG_ITEMS } from '../ui/song-items.js'
@@ -42,6 +50,47 @@ test('notes move by scale degree', (t) => {
   t.is(moveToKey(61, cMinor, dMinor), 63)
   // Notes below the tonic keep their octave.
   t.is(moveToKey(58, cMinor, dMinor), 60)
+})
+
+const everyKey: Key[] = Array.from({ length: 24 }, (_, index) => ({
+  root: index % 12,
+  mode: index < 12 ? 'major' : 'minor',
+}))
+
+test('changing key and back gives the same notes, for every key and mode', (t) => {
+  for (const from of everyKey) {
+    for (const to of everyKey) {
+      for (let note = 24; note <= 103; note++) {
+        const there = moveToKey(note, from, to)
+        t.is(
+          moveToKey(there, to, from),
+          note,
+          `${note} from ${from.root} ${from.mode} to ${to.root} ${to.mode}`
+        )
+      }
+    }
+  }
+})
+
+test('minor to major and back keeps notes outside the scale', (t) => {
+  // E, the 3rd of C major, is outside C minor.
+  const twice = (note: number) =>
+    moveToKey(moveToKey(note, cMinor, cMajor), cMajor, cMinor)
+  t.is(twice(64), 64)
+  t.is(twice(71), 71)
+  // Notes outside the scale stay outside it, a half step at most away.
+  for (const note of [61, 64, 66, 69, 71]) {
+    const moved = moveToKey(note, cMinor, cMajor)
+    t.false([0, 2, 4, 5, 7, 9, 11].includes(moved % 12), String(note))
+    t.true(Math.abs(moved - note) <= 1)
+  }
+})
+
+test('a tritone there and back stays in the same octave', (t) => {
+  const fSharpMinor: Key = { root: 6, mode: 'minor' }
+  t.is(rootShift(cMinor, fSharpMinor), -6)
+  t.is(rootShift(fSharpMinor, cMinor), 6)
+  t.is(moveToKey(moveToKey(60, cMinor, fSharpMinor), fSharpMinor, cMinor), 60)
 })
 
 test('in the same mode, every play key’s note moves to what that key plays in the new key', (t) => {
@@ -174,6 +223,31 @@ test('a key change is taken back, notes and all, one at a time', (t) => {
   t.is(band.message, 'No key change to take back')
 })
 
+test('taking a key change back moves what was recorded since back too', (t) => {
+  const band = recorded()
+  band.setKey(dMinor)
+  // An overdub in D minor: D and F, the 1st and 3rd.
+  band.looper.addLayer(3, [
+    { tick: 192, length: 90, velocity: 0.8, notes: [74, 77], cycle: -1 },
+  ])
+  band.undoKey()
+  t.is(band.message, 'Back to C minor, notes and all')
+  t.deepEqual(notesOf(band, 3), [[72], [72, 75]])
+  t.deepEqual(notesOf(band, 1), [[36], [39]])
+})
+
+test('with notes staying as played, an overdub stays too when the key goes back', (t) => {
+  const band = recorded()
+  band.toggleFollowKey()
+  band.setKey(dMinor)
+  band.looper.addLayer(3, [
+    { tick: 192, length: 90, velocity: 0.8, notes: [74], cycle: -1 },
+  ])
+  band.toggleFollowKey()
+  band.undoKey()
+  t.deepEqual(notesOf(band, 3), [[72], [74]])
+})
+
 test('the notes can stay as played instead', (t) => {
   const band = recorded()
   band.toggleFollowKey()
@@ -274,3 +348,38 @@ for (const [columns, rows] of [
     t.regex(text, /⌫ undo key/v)
   })
 }
+
+test('a song changes key as the app does, in every scene', (t) => {
+  const song = parseSong(serializeSong(recorded().song))
+  song.scenes.push({
+    loopTicks: BAR_TICKS,
+    layers: [
+      [],
+      [
+        {
+          events: [
+            { tick: 0, length: 90, velocity: 0.8, notes: [43], cycle: -1 },
+          ],
+        },
+      ],
+    ],
+  })
+  moveSongToKey(song, dMinor)
+  t.deepEqual(song.key, dMinor)
+  const played = (layers: Layer[]) =>
+    layers.flatMap((layer) =>
+      layer.events.map((event) => event.notes ?? event.pad)
+    )
+  const scenes = allScenes(song).map((scene) =>
+    scene.layers.map((layers) => played(layers))
+  )
+  t.deepEqual(scenes[0]?.[0], ['kick'])
+  t.deepEqual(scenes[0]?.[1], [[38], [41]])
+  t.deepEqual(scenes[0]?.[2], [[50, 62, 65, 69]])
+  t.deepEqual(scenes[1]?.[1], [[45]])
+  // With notes staying as played, only the key changes.
+  song.followKey = false
+  moveSongToKey(song, cMinor)
+  t.deepEqual(song.key, cMinor)
+  t.deepEqual(song.scenes[1]?.layers[1]?.[0]?.events[0]?.notes, [45])
+})
