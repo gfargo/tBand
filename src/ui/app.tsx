@@ -107,6 +107,27 @@ export const scenesFooter = (room: number): string => {
 }
 
 /**
+The Song screen's footer while the song list or the name line is open, for
+a line `room` wide.
+*/
+export const typingFooter = (
+  what: 'browse' | 'rename',
+  room: number
+): string => {
+  const choices =
+    what === 'browse'
+      ? [
+          'Type to filter  ↑↓ choose  Enter open  ⌫ delete  Esc back',
+          'Type to filter  ↑↓ choose  Enter open  Esc back',
+        ]
+      : [
+          'Type a name  Enter rename  ⌫ delete  Ctrl+U clear  Esc keep',
+          'Type a name  Enter rename  Esc keep',
+        ]
+  return choices.find((text) => text.length <= room) ?? choices.at(-1)!
+}
+
+/**
 The Layers screen's footer for a line `room` wide.
 */
 export const layersFooter = (room: number): string => {
@@ -289,6 +310,9 @@ export default function App({
             band={band}
             selected={state.songItem}
             height={panelHeight}
+            width={width - 2}
+            browser={state.browser}
+            naming={state.naming}
           />
         )
         break
@@ -409,7 +433,11 @@ export default function App({
                 ? layersFooter(width - 2)
                 : state.view === 'scenes'
                   ? scenesFooter(width - 2)
-                  : FOOTER[state.view]}
+                  : state.view === 'song' && state.browser !== undefined
+                    ? typingFooter('browse', width - 2)
+                    : state.view === 'song' && state.naming !== undefined
+                      ? typingFooter('rename', width - 2)
+                      : FOOTER[state.view]}
       </Text>
     </Box>
   )

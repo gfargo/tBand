@@ -133,6 +133,10 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
+`Open song` lists your saved songs, the most recently saved first, with each one's length and when it was saved. Type to filter the list, fzf style: letters can have others between them, case doesn't matter, every word you type has to match, and the count shows how many songs match. `↑` `↓` pick one, `Enter` opens it, `Backspace` deletes a letter and `Esc` closes the list. Opening another song saves the one you were playing first, if anything is recorded.
+
+`Name` renames the song: type the new name (`Ctrl+U` clears the line), then `Enter`, or `Esc` to keep the old one. A song in the songs folder moves to the file for its new name, and saving as you go carries on there; a song you opened from a file elsewhere keeps its file. If another song is already saved under that name, nothing changes and tBand asks for another name.
+
 When you change the key or mode with a loop recorded, the bass, chords and lead move with it, each note to the same scale degree in the new key: from C minor to D major, the 3rd of C minor becomes the 3rd of D major, and a chord on the 4th stays on the 4th. Drums stay as they are. `Backspace` on the Song screen takes back the last key change, notes and all, one change at a time (elsewhere it still takes back notes). To change the key and leave the notes where you played them, set `Notes` to `stay as played`; the song remembers that choice.
 
 ## Playing with tPiano and tDrums

@@ -47,7 +47,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     'Screens',
     [
       ['o', 'Sound: shape the sound'],
-      ['k', 'Song: save, open, export'],
+      ['k', 'Song: name, open, export'],
       ['i', 'Convert: audio to notes'],
       [';', 'Layers: mute, delete'],
       ["'", 'Scenes: add, copy, switch'],
