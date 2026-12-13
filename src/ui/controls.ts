@@ -279,9 +279,15 @@ export class Controls {
       return
     }
 
-    // Page Up and Page Down move between sections on the Sound screen.
+    // Page Up and Page Down move between sections on the Sound screen, and
+    // are left to the help to turn its pages while it is open.
     if (key.pageUp || key.pageDown) {
-      if (key.eventType !== 'release' && !key.ctrl && !key.meta) {
+      if (
+        key.eventType !== 'release' &&
+        !key.ctrl &&
+        !key.meta &&
+        !this.state.showHelp
+      ) {
         this.clearConfirm()
         this.section(key.pageUp ? -1 : 1)
       }

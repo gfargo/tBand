@@ -6,7 +6,6 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
@@ -16,7 +15,7 @@ import type { Looper, LooperState } from '../song/looper.js'
 import type { Song } from '../song/song.js'
 import ConvertPanel from './convert-panel.js'
 import { Controls, sceneRows, type View } from './controls.js'
-import Help from './help.js'
+import Help, { helpFooter } from './help.js'
 import Keyboard from './keyboard.js'
 import LayersPanel from './layers-panel.js'
 import ScenesPanel from './scenes-panel.js'
@@ -39,12 +38,6 @@ export type AppProps = {
 
 export const MIN_COLUMNS = 56
 export const MIN_ROWS = 18
-
-const modeText: Record<InputMode, string> = {
-  unknown: 'waiting for the first key',
-  native: 'your terminal reports them, so notes last while held',
-  estimated: "estimated, as this terminal doesn't report them",
-}
 
 const STATE_TEXT: Record<LooperState, { text: string; color?: string }> = {
   stopped: { text: '■ stopped' },
@@ -279,16 +272,17 @@ export default function App({
     width - 2 - head.length - 4 - keyName(song.key).length
   )
 
+  // The help's room: all but the header, message and footer lines.
+  const help = {
+    width: width - 2,
+    height: height - 3,
+    mode: state.mode,
+    synced: sync !== undefined,
+    quantize: song.quantize,
+  }
   let panel: React.ReactNode
   if (state.showHelp) {
-    panel = (
-      <Help
-        width={width - 2}
-        modeText={modeText[state.mode]}
-        synced={sync !== undefined}
-        quantize={song.quantize}
-      />
-    )
+    panel = <Help {...help} />
   } else {
     switch (state.view) {
       case 'sound': {
@@ -424,7 +418,7 @@ export default function App({
       </Text>
       <Text dimColor wrap="truncate-end">
         {state.showHelp
-          ? '? or Esc closes help'
+          ? helpFooter(help)
           : state.view === 'sound'
             ? soundFooter(band.trackState.sound.kind === 'drums', width - 2)
             : state.view === 'play'
