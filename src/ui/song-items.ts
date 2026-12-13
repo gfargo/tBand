@@ -28,6 +28,12 @@ const exportBase = (band: Band) =>
     `tband-${band.song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}-${timestamp()}`
   )
 
+/**
+Export and bounce write the scene playing: which, when there are others.
+*/
+const sceneNote = (band: Band): string =>
+  band.song.scenes.length > 1 ? `scene ${band.song.scene + 1}, ` : ''
+
 export const SONG_ITEMS: readonly SongItem[] = [
   {
     label: 'Key',
@@ -120,7 +126,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
   },
   {
     label: 'Export MIDI',
-    value: () => 'one pass, a track per part',
+    value: (band) => `${sceneNote(band)}one pass, a track per part`,
     action(band) {
       if (band.song.loopTicks === 0) {
         band.say('Record a loop first')
@@ -132,7 +138,7 @@ export const SONG_ITEMS: readonly SongItem[] = [
   },
   {
     label: 'Bounce WAV',
-    value: () => 'two passes with effects',
+    value: (band) => `${sceneNote(band)}two passes with effects`,
     action(band) {
       if (band.song.loopTicks === 0) {
         band.say('Record a loop first')

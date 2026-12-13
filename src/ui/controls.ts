@@ -5,11 +5,12 @@ import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { slotForKey } from '../band/layout.js'
 import { PADS, type PadId } from '../drums/pads.js'
+import { MAX_SCENES } from '../song/song.js'
 import { parameterName, parametersFor, sectionStep } from './parameters.js'
 import { sharedAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
-export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers'
+export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers' | 'scenes'
 
 export const VIEWS: readonly View[] = [
   'play',
@@ -17,7 +18,28 @@ export const VIEWS: readonly View[] = [
   'song',
   'convert',
   'layers',
+  'scenes',
 ]
+
+/**
+The rows of the Scenes screen: each scene, then adding an empty scene and
+copying the one playing, while the song has room for another.
+*/
+export type SceneRow =
+  { kind: 'scene'; index: number } | { kind: 'new' } | { kind: 'copy' }
+
+export const sceneRows = (band: Band): SceneRow[] => {
+  const { length } = band.song.scenes
+  const rows: SceneRow[] = Array.from({ length }, (_, index) => ({
+    kind: 'scene' as const,
+    index,
+  }))
+  if (length < MAX_SCENES) {
+    rows.push({ kind: 'new' }, { kind: 'copy' })
+  }
+
+  return rows
+}
 
 export type ControlsState = {
   readonly view: View
@@ -31,13 +53,17 @@ export type ControlsState = {
   */
   readonly layer: number
   /**
+  The row the Scenes screen points at: a scene, or adding one.
+  */
+  readonly sceneItem: number
+  /**
   The drum pad the Sound screen edits: the last one played.
   */
   readonly pad: PadId
   /**
   A clear or a delete waiting for a second press.
   */
-  readonly confirm: 'track' | 'all' | 'layer' | undefined
+  readonly confirm: 'track' | 'all' | 'layer' | 'scene' | undefined
 }
 
 /**
@@ -117,6 +143,7 @@ export class Controls {
       songItem: 0,
       convertItem: 0,
       layer: Math.max(0, band.trackState.layers.length - 1),
+      sceneItem: band.song.scene,
       pad: 'kick',
       confirm: undefined,
     }
@@ -244,9 +271,20 @@ export class Controls {
       view: this.state.view === view ? 'play' : view,
       showHelp: false,
       soundParameter: view === 'sound' ? 0 : this.state.soundParameter,
-      // The Layers screen starts on the newest take.
+      // The Layers screen starts on the newest take, and the Scenes screen
+      // on the scene playing.
       layer: view === 'layers' ? this.newestLayer() : this.state.layer,
+      sceneItem:
+        view === 'scenes' ? this.band.song.scene : this.state.sceneItem,
     })
+  }
+
+  /**
+  The row the Scenes screen points at, kept inside the rows as scenes come
+  and go.
+  */
+  selectedSceneRow(): number {
+    return Math.min(this.state.sceneItem, sceneRows(this.band).length - 1)
   }
 
   private newestLayer(): number {
@@ -339,6 +377,8 @@ export class Controls {
           this.convert.run(this.state.convertItem)
         } else if (this.state.view === 'layers') {
           band.muteLayer(this.selectedLayer())
+        } else if (this.state.view === 'scenes') {
+          this.sceneAction()
         } else {
           band.record()
         }
@@ -352,9 +392,13 @@ export class Controls {
       }
 
       case 'takeBackNote': {
-        // On the Song screen, Backspace takes back key changes.
+        // On the Song screen, Backspace takes back key changes, and on the
+        // Scenes screen, scene changes.
         if (this.state.view === 'song') {
           band.undoKey()
+        } else if (this.state.view === 'scenes') {
+          band.undoScene()
+          this.set({ sceneItem: this.selectedSceneRow() })
         } else {
           band.undo()
         }
@@ -365,6 +409,8 @@ export class Controls {
       case 'takeBackLayer': {
         if (this.state.view === 'layers') {
           this.deleteLayer(confirm)
+        } else if (this.state.view === 'scenes') {
+          this.deleteScene(confirm)
         } else {
           band.undoLayer()
         }
@@ -468,6 +514,54 @@ export class Controls {
   }
 
   /**
+  The Scenes screen's Enter: go to the chosen scene, or add one.
+  */
+  private sceneAction(): void {
+    const row = sceneRows(this.band)[this.selectedSceneRow()]
+    if (row === undefined) {
+      return
+    }
+
+    if (row.kind === 'scene') {
+      this.band.goToScene(row.index)
+      return
+    }
+
+    const added = this.band.addScene(row.kind === 'copy')
+    if (added !== undefined) {
+      // Point at the new scene, so Enter goes to it.
+      this.set({ sceneItem: added })
+    }
+  }
+
+  /**
+  The Scenes screen's Delete: delete the chosen scene, on a second press.
+  */
+  private deleteScene(confirm: ControlsState['confirm']): void {
+    const { band } = this
+    const row = sceneRows(band)[this.selectedSceneRow()]
+    if (row?.kind !== 'scene') {
+      band.say('Pick a scene to delete')
+      return
+    }
+
+    if (band.song.scenes.length === 1) {
+      band.say('A song keeps at least one scene')
+      return
+    }
+
+    if (confirm === 'scene') {
+      band.deleteScene(row.index)
+      this.set({ sceneItem: Math.min(row.index, band.song.scenes.length - 1) })
+      return
+    }
+
+    this.set({ confirm: 'scene' })
+    this.confirmText = `Press Delete again to delete scene ${row.index + 1}`
+    band.say(this.confirmText, { stay: true })
+  }
+
+  /**
   \ clears the track and | every track, each on a second press.
   */
   private clear(
@@ -488,7 +582,9 @@ export class Controls {
     this.set({ confirm: which })
     this.confirmText =
       which === 'all'
-        ? 'Press | again to clear every track and the loop length'
+        ? band.song.scenes.length > 1
+          ? `Press | again to clear every track and the loop length of scene ${band.song.scene + 1}`
+          : 'Press | again to clear every track and the loop length'
         : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
     // It stays while the clear waits for its second press.
     band.say(this.confirmText, { stay: true })
@@ -566,6 +662,20 @@ export class Controls {
         break
       }
 
+      case "'": {
+        this.openView('scenes')
+        break
+      }
+
+      case '/': {
+        // Shift+/ is ? (the help): / picks the next scene.
+        if (!press.shift) {
+          band.stepScene()
+        }
+
+        break
+      }
+
       case '\\': {
         // Shift+\ is |: the shared \ clears one track, this clears them all.
         if (press.shift) {
@@ -621,6 +731,14 @@ export class Controls {
     if (view === 'layers') {
       const layer = this.selectedLayer() + direction * (big ? 4 : 1)
       this.set({ layer: Math.min(this.newestLayer(), Math.max(0, layer)) })
+      return
+    }
+
+    if (view === 'scenes') {
+      const count = sceneRows(this.band).length
+      this.set({
+        sceneItem: (this.selectedSceneRow() + direction + count) % count,
+      })
       return
     }
 
@@ -712,6 +830,10 @@ export class Controls {
 
     if (view === 'layers') {
       this.band.muteLayer(this.selectedLayer())
+      return
+    }
+
+    if (view === 'scenes') {
       return
     }
 

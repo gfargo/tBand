@@ -21,6 +21,8 @@ import { saveUserKit, soundsFor } from '../sounds/user-kits.js'
 import { bounceSongInSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
+  copyScene,
+  MAX_SCENES,
   MAX_TEMPO,
   MIN_TEMPO,
   DEFAULT_QUANTIZE,
@@ -28,8 +30,11 @@ import {
   newSong,
   newTrack,
   saveSong,
+  sceneAt,
   songFile,
+  storeScene,
   type Quantize,
+  type Scene,
   type Song,
 } from '../song/song.js'
 import { playForKey, type Played } from './layout.js'
@@ -50,6 +55,23 @@ type KeyChange = {
   key: Key
   moved: Array<{ track: number; notes: MovedNotes[] }>
 }
+
+/**
+A change to the song's scenes, kept so it can be taken back: a scene added
+(with how it looked, so one recorded into since is kept), or one deleted.
+*/
+type SceneEdit =
+  | { kind: 'add'; index: number; made: string }
+  | { kind: 'delete'; index: number; scene: Scene }
+
+/**
+How a scene reads for telling whether it changed: everything but the pass
+each note was recorded in, which moves as the loop plays.
+*/
+const sceneText = (scene: Scene): string =>
+  JSON.stringify(scene, (key, value: unknown) =>
+    key === 'cycle' ? undefined : value
+  )
 
 export const DEFAULT_VELOCITY = 0.8
 /**
@@ -112,6 +134,7 @@ export class Band {
   private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: ReturnType<typeof setTimeout> | undefined
   private readonly keyChanges = new UndoHistory<KeyChange>(DEFAULT_UNDO_STEPS)
+  private readonly sceneEdits = new UndoHistory<SceneEdit>(DEFAULT_UNDO_STEPS)
 
   constructor(
     readonly sampleRate: number,
@@ -140,6 +163,15 @@ export class Band {
     )
     this.looper = new Looper(song, this.engine, sampleRate, undoNotes)
     this.looper.onChange = () => {
+      // Once the scene that waited has started, its word has done its job.
+      if (
+        this.message !== undefined &&
+        this.message === this.sceneWaitText &&
+        this.looper.nextScene === undefined
+      ) {
+        this.message = undefined
+      }
+
       this.changed()
     }
 
@@ -720,6 +752,199 @@ export class Band {
     )
   }
 
+  // Scenes
+
+  /**
+  Play another scene, counted from 0: on the next bar while the loop
+  plays, or right away.
+  */
+  goToScene(index: number): void {
+    this.releaseAll()
+    const result = this.looper.goToScene(index)
+    const name = `Scene ${index + 1}`
+    switch (result) {
+      case 'now': {
+        this.say(
+          this.looper.hasLoop
+            ? name
+            : `${name} has no loop yet; Enter records one`
+        )
+        break
+      }
+
+      case 'next-bar': {
+        this.sceneWaitText = `${name} starts on the next bar`
+        this.say(this.sceneWaitText)
+        break
+      }
+
+      case 'stay': {
+        this.say(`Staying on scene ${this.song.scene + 1}`)
+        break
+      }
+
+      case 'recording': {
+        this.say('Close the loop first, then pick a scene')
+        break
+      }
+
+      case 'missing': {
+        this.say(`There's no scene ${index + 1}`)
+        break
+      }
+    }
+  }
+
+  /**
+  The message that says a scene waits for the next bar.
+  */
+  private sceneWaitText: string | undefined
+
+  /**
+  The scene after the one that's next (or playing), for a key that steps
+  through them.
+  */
+  stepScene(direction: 1 | -1 = 1): void {
+    const count = this.song.scenes.length
+    if (count < 2) {
+      this.say("This song has one scene; add one on the Scenes screen (')")
+      return
+    }
+
+    const from = this.looper.nextScene ?? this.song.scene
+    this.goToScene((from + direction + count) % count)
+  }
+
+  /**
+  Add a scene after the others: an empty one as long as the scene playing,
+  or a copy of it. Returns its index, or undefined when the song is full.
+  */
+  addScene(copy: boolean): number | undefined {
+    const { song } = this
+    if (song.scenes.length >= MAX_SCENES) {
+      this.say(`A song holds up to ${MAX_SCENES} scenes`)
+      return undefined
+    }
+
+    storeScene(song)
+    const playing = sceneAt(song, song.scene)!
+    const scene = copy
+      ? copyScene(playing)
+      : {
+          loopTicks: playing.loopTicks,
+          layers: song.tracks.map(() => []),
+        }
+    const index = song.scenes.length
+    song.scenes.push(scene)
+    this.sceneEdits.add({ kind: 'add', index, made: sceneText(scene) })
+    this.say(
+      copy
+        ? `Copied scene ${song.scene + 1} to scene ${index + 1}`
+        : `Added scene ${index + 1}`
+    )
+    return index
+  }
+
+  /**
+  Delete a scene, counted from 0. The scene playing can only go while the
+  loop is stopped; the one before it (or after) takes its place.
+  */
+  deleteScene(index: number): boolean {
+    const { song } = this
+    if (index < 0 || index >= song.scenes.length) {
+      return false
+    }
+
+    if (song.scenes.length === 1) {
+      this.say('A song keeps at least one scene')
+      return false
+    }
+
+    const scene = this.removeScene(index)
+    if (scene === undefined) {
+      return false
+    }
+
+    this.sceneEdits.add({ kind: 'delete', index, scene })
+    this.say(`Deleted scene ${index + 1}; Backspace brings it back`)
+    return true
+  }
+
+  /**
+  Take a scene out of the song, and return it, unless it's playing.
+  */
+  private removeScene(index: number): Scene | undefined {
+    const { song, looper } = this
+    if (index === song.scene) {
+      if (looper.running) {
+        this.say(
+          `Scene ${index + 1} is playing; stop, or go to another scene, first`
+        )
+        return undefined
+      }
+
+      looper.goToScene(index > 0 ? index - 1 : index + 1)
+    }
+
+    storeScene(song)
+    const [scene] = song.scenes.splice(index, 1)
+    if (song.scene > index) {
+      song.scene--
+    }
+
+    if (looper.nextScene !== undefined) {
+      looper.nextScene =
+        looper.nextScene === index
+          ? undefined
+          : looper.nextScene - (looper.nextScene > index ? 1 : 0)
+    }
+
+    this.changed()
+    return scene
+  }
+
+  /**
+  Take back the last scene added, copied or deleted.
+  */
+  undoScene(): void {
+    const edit = this.sceneEdits.takeBack()
+    if (!edit) {
+      this.say('No scene change to take back')
+      return
+    }
+
+    const { song, looper } = this
+    if (edit.kind === 'delete') {
+      song.scenes.splice(edit.index, 0, edit.scene)
+      if (song.scene >= edit.index) {
+        song.scene++
+      }
+
+      if (looper.nextScene !== undefined && looper.nextScene >= edit.index) {
+        looper.nextScene++
+      }
+
+      this.say(`Scene ${edit.index + 1} is back`)
+      return
+    }
+
+    const scene = sceneAt(song, edit.index)
+    if (scene === undefined || sceneText(scene) !== edit.made) {
+      this.say(
+        `Scene ${edit.index + 1} has changed since it was added; delete it to take it away`
+      )
+      return
+    }
+
+    if (this.removeScene(edit.index) === undefined) {
+      // Kept for when it can go.
+      this.sceneEdits.add(edit)
+      return
+    }
+
+    this.say(`Took back scene ${edit.index + 1}`)
+  }
+
   clearTrack(): void {
     this.looper.clearTrack(this.track)
     this.say(`Cleared ${this.trackLabel(this.track).toLowerCase()}`)
@@ -727,7 +952,11 @@ export class Band {
 
   clearAll(): void {
     this.looper.clearAll()
-    this.say('Cleared the loop')
+    this.say(
+      this.song.scenes.length > 1
+        ? `Cleared scene ${this.song.scene + 1}`
+        : 'Cleared the loop'
+    )
   }
 
   // Files
@@ -754,8 +983,9 @@ export class Band {
     this.file = file
     this.looper.stop()
     this.releaseAll()
-    // Key changes belong to the song they were made in.
+    // Key changes and scene edits belong to the song they were made in.
     this.keyChanges.clear()
+    this.sceneEdits.clear()
     Object.assign(this.song, song)
     this.engine.tempo = song.tempo
     this.onTempo?.(song.tempo)

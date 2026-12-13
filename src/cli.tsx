@@ -39,7 +39,11 @@ import { soundsFor } from './sounds/user-kits.js'
 import { bounceSong, songToMidi } from './song/export.js'
 import {
   BAR_TICKS,
+  enterScene,
   hasNotes,
+  MAX_SCENES,
+  sceneAt,
+  sceneHasNotes,
   jamName,
   loadSong,
   newSong,
@@ -72,7 +76,8 @@ const cli = meow(
     --scale          pentatonic, diatonic or chromatic
     --quantize       Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or
                      1/32 (default 1/16)
-    --view           Screen to start on: play, sound, song, convert or layers
+    --view           Screen to start on: play, sound, song, convert, layers
+                     or scenes
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
                      added as a drum kit
     --convert        A WAV file to offer on the Convert screen (repeatable)
@@ -87,6 +92,8 @@ const cli = meow(
     --track          With convert: drums, bass, chords or lead (default lead)
     --out            With convert: write the result to a .mid file
     --passes         With export: how many times to play the loop
+    --scene          With export: which scene to write, from 1 (default:
+                     the one that was playing when the song was saved)
     --undo           Recorded notes Backspace can take back, 0-${MAX_UNDO_STEPS}
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
     --sync           Play in time with tPiano, tDrums or tBand running with
@@ -133,6 +140,7 @@ const cli = meow(
       track: { type: 'string', default: 'lead' },
       out: { type: 'string' },
       passes: { type: 'number' },
+      scene: { type: 'number' },
       undo: { type: 'number' },
       sync: { type: 'boolean', default: false },
       calibrate: { type: 'boolean', default: false },
@@ -199,6 +207,11 @@ for (const [name, value] of Object.entries(flags)) {
 const passesFlag = numberFlag('passes', cli.flags.passes, {
   min: 1,
   max: 64,
+  integer: true,
+})
+const sceneFlag = numberFlag('scene', cli.flags.scene, {
+  min: 1,
+  max: MAX_SCENES,
   integer: true,
 })
 
@@ -338,8 +351,24 @@ switch (command) {
       )
     }
 
-    if (song.loopTicks === 0 || !hasNotes(song)) {
+    if (sceneFlag !== undefined) {
+      if (sceneFlag > song.scenes.length) {
+        fail(
+          `${song.name} has ${song.scenes.length === 1 ? 'one scene' : `${song.scenes.length} scenes`}; there's no scene ${sceneFlag}.`
+        )
+      }
+
+      enterScene(song, sceneFlag - 1)
+    }
+
+    if (!hasNotes(song)) {
       fail(`${song.name} has nothing recorded yet.`)
+    }
+
+    if (song.loopTicks === 0 || !sceneHasNotes(sceneAt(song, song.scene)!)) {
+      fail(
+        `Scene ${song.scene + 1} of ${song.name} has nothing recorded yet; pick another with --scene.`
+      )
     }
 
     const file = path.resolve(
