@@ -6,7 +6,6 @@
 ### 🌟 New Features
 
 * help turns pages in a small window ([a68673f](https://github.com/gfargo/tBand/commit/a68673fb207581cb5875063cda982fb9be150578))
-* help turns pages in a small window ([31ed136](https://github.com/gfargo/tBand/commit/31ed13685e3e1df3946a3539510d9bb23eb0186c))
 
 ## [0.8.2](https://github.com/gfargo/tBand/compare/v0.8.1...v0.8.2) (2026-12-13)
 
