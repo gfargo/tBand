@@ -19,6 +19,7 @@ import {
   newSong,
   saveSong,
   songFile,
+  listSongs,
   songsDirectory,
   type Song,
 } from '../song/song.js'
@@ -26,7 +27,7 @@ import App, { MIN_COLUMNS, typingFooter } from '../ui/app.js'
 import { Controls, splitKeys, typedText } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import SongPanel, { cellWidth, nameRuns } from '../ui/song-panel.js'
-import { exportBase, SONG_ITEMS } from '../ui/song-items.js'
+import { exportBase, SONG_ITEMS, songCounter } from '../ui/song-items.js'
 import { RATE } from './helpers.js'
 import { inkKey } from './terminal.js'
 
@@ -603,4 +604,37 @@ test('exports are named after the song, in any script', (t) => {
   t.not(night.slice(0, 23), base('朝').slice(0, 23))
   const band = new Band(RATE)
   t.is(path.dirname(exportBase(band)), process.cwd())
+})
+
+test('Open song counts the saved songs without reading the folder every draw', (t) => {
+  withConfig(() => {
+    let reads = 0
+    let clock = 0
+    const count = songCounter(
+      () => {
+        reads++
+        return listSongs()
+      },
+      () => clock
+    )
+    t.is(count(), 0)
+    saveSongs('One', 'Two')
+    t.is(count(), 2)
+    for (let draw = 0; draw < 10; draw++) {
+      count()
+    }
+
+    t.is(reads, 2)
+    // A change the folder's time misses shows a second later.
+    fs.rmSync(listSongs()[0]!)
+    const old = Date.now() / 1000 - 60
+    fs.utimesSync(songsDirectory(), old, old)
+    t.is(count(), 1)
+    t.is(reads, 3)
+    fs.rmSync(listSongs()[0]!)
+    fs.utimesSync(songsDirectory(), old, old)
+    t.is(count(), 1)
+    clock = 1000
+    t.is(count(), 0)
+  })
 })
