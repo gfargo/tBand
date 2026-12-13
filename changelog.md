@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/gfargo/tBand/compare/v0.8.2...v0.9.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* help turns pages in a small window ([a68673f](https://github.com/gfargo/tBand/commit/a68673fb207581cb5875063cda982fb9be150578))
+
 ## [0.8.2](https://github.com/gfargo/tBand/compare/v0.8.1...v0.8.2) (2026-12-13)
 
 
