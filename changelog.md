@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.8.2](https://github.com/gfargo/tBand/compare/v0.8.1...v0.8.2) (2026-12-13)
+
+
+### 🐞 Bug Fixes
+
+* change key and back without moving notes ([e72c64f](https://github.com/gfargo/tBand/commit/e72c64f8757c202df269edf7c3c362cc263a237e))
+* change key and back without moving notes, and --key on saved songs ([4fae9cf](https://github.com/gfargo/tBand/commit/4fae9cf1b98982030b75d84ad50c297dbf42330b))
+* check a drum sample's header before reading it all ([b4c7847](https://github.com/gfargo/tBand/commit/b4c784776af03fb5e0e2494047d6b67ac09d5d55))
+* count saved songs without reading the folder on every draw ([5b19325](https://github.com/gfargo/tBand/commit/5b193252008b90ff16e7f4301d33941afbcfeb36))
+* every key in a read acts, with tSoundKit's splitKeys ([46473ef](https://github.com/gfargo/tBand/commit/46473ef48147cc1df1370cf91c212fca471bc037))
+* keep a --samples kit in the kit list and in the song ([8754007](https://github.com/gfargo/tBand/commit/875400731ad9e480a449b9fc5857c970059457d6))
+* move a saved song's notes with --key ([ee143c7](https://github.com/gfargo/tBand/commit/ee143c73a21ffbcca94114dbf073f0dd4dae3e92))
+* play a song or kit with a bad sound value ([cf3b3cd](https://github.com/gfargo/tBand/commit/cf3b3cd228e43d1a6136a7ee448e830d17efbaf1))
+* play bad sound values safely, and keep --samples kits ([f31ffe9](https://github.com/gfargo/tBand/commit/f31ffe9c4fed8fc9a8330e43b9dfa18781fe80a0))
+* refuse unknown flags and export files other than .wav and .mid ([07ce400](https://github.com/gfargo/tBand/commit/07ce400cc741e4f9113ea08722e09948ccef11dc))
+* say when a conversion goes round the loop, refuse unknown flags and export types ([097fe3b](https://github.com/gfargo/tBand/commit/097fe3b02d8ea2b30e6bf8667ccb77b8befc9695))
+* say when a converted recording goes round the loop again ([bddc472](https://github.com/gfargo/tBand/commit/bddc47247434b3133f871f758a970e400acada02))
+* yes/no flags before a command don't eat it ([2fdbe77](https://github.com/gfargo/tBand/commit/2fdbe774f63f2614e1a3657d55e6ed1fb6ac46ea))
+
+
+### 📝 Documentation
+
+* --samples kits and sound values tBand can't use ([5ae8e72](https://github.com/gfargo/tBand/commit/5ae8e728cf445bdeaa6de7a6afcfb3a56f54d994))
+* converting past the loop, unknown flags, export file types ([5ee7973](https://github.com/gfargo/tBand/commit/5ee797303e9ad3087e11b0f62b1b93612be877f9))
+* key changes and back, undo with overdubs, --key on a saved song ([4750198](https://github.com/gfargo/tBand/commit/4750198d3b10879a64b79aa146994b885629bdb1))
+* sample length, flags before a command, keys pressed together ([17d175d](https://github.com/gfargo/tBand/commit/17d175d41133070fcd885b108312f4adff545f66))
+
 ## [0.8.1](https://github.com/gfargo/tBand/compare/v0.8.0...v0.8.1) (2026-12-13)
 
 
