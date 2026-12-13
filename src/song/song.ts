@@ -17,6 +17,12 @@ export const BEATS_PER_BAR = 4
 export const BAR_TICKS = PPQ * BEATS_PER_BAR
 
 /**
+The tempos tBand plays at, in beats per minute.
+*/
+export const MIN_TEMPO = 40
+export const MAX_TEMPO = 240
+
+/**
 One recorded note, chord or drum hit.
 */
 export type RecordedEvent = {
@@ -185,7 +191,7 @@ export const parseSong = (text: string): Song => {
   }
 
   if (typeof data['tempo'] === 'number') {
-    song.tempo = Math.min(240, Math.max(40, data['tempo']))
+    song.tempo = Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, data['tempo']))
   }
 
   const { key } = data

@@ -2,6 +2,8 @@ import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
   BAR_TICKS,
+  MAX_TEMPO,
+  MIN_TEMPO,
   PPQ,
   quantizeTicks,
   type Layer,
@@ -209,8 +211,11 @@ export class Looper {
     const { frame } = this.engine
     const tick = this.tickAt(frame)
     this.song.tempo = Math.min(
-      240,
-      Math.max(40, exact ? Math.round(tempo * 1000) / 1000 : Math.round(tempo))
+      MAX_TEMPO,
+      Math.max(
+        MIN_TEMPO,
+        exact ? Math.round(tempo * 1000) / 1000 : Math.round(tempo)
+      )
     )
     this.engine.tempo = this.song.tempo
     // Keep the position steady across the change.

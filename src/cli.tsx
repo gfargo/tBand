@@ -42,6 +42,8 @@ import {
   hasNotes,
   jamName,
   loadSong,
+  MAX_TEMPO,
+  MIN_TEMPO,
   newSong,
   newTrack,
   quantizeTicks,
@@ -159,7 +161,10 @@ const numberFlag = (
   return value
 }
 
-const tempoFlag = numberFlag('tempo', cli.flags.tempo, { min: 40, max: 240 })
+const tempoFlag = numberFlag('tempo', cli.flags.tempo, {
+  min: MIN_TEMPO,
+  max: MAX_TEMPO,
+})
 const latencyFlag = numberFlag('latency', cli.flags.latency, {
   min: 0,
   max: 2,
