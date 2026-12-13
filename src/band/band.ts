@@ -133,6 +133,7 @@ export class Band {
   defaultQuantize: Quantize = DEFAULT_QUANTIZE
   private readonly held = new Map<string, HeldKey>()
   private readonly watchers = new Set<() => void>()
+  private readonly loadWatchers = new Set<() => void>()
   private previousChord: number[] | undefined
   private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: ReturnType<typeof setTimeout> | undefined
@@ -214,6 +215,17 @@ export class Band {
     this.watchers.add(watcher)
     return () => {
       this.watchers.delete(watcher)
+    }
+  }
+
+  /**
+  Call `watcher` each time another song is loaded in place of this one,
+  until the returned function is called.
+  */
+  watchLoads(watcher: () => void): () => void {
+    this.loadWatchers.add(watcher)
+    return () => {
+      this.loadWatchers.delete(watcher)
     }
   }
 
@@ -1092,6 +1104,10 @@ export class Band {
     this.previousChord = undefined
     for (let index = 0; index < this.song.tracks.length; index++) {
       this.syncTrack(index)
+    }
+
+    for (const watcher of this.loadWatchers) {
+      watcher()
     }
 
     this.say(`Loaded ${song.name}`)
