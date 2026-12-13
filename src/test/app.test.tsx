@@ -1,4 +1,3 @@
-import { EventEmitter } from 'node:events'
 import test from 'ava'
 import { render, type Key } from 'ink'
 import React from 'react'
@@ -17,45 +16,7 @@ import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { PADS } from '../drums/pads.js'
 import { RATE } from './helpers.js'
-
-class Screen extends EventEmitter {
-  isTTY = true
-  last = ''
-  constructor(
-    readonly columns: number,
-    readonly rows: number
-  ) {
-    super()
-  }
-
-  write = (frame: string): boolean => {
-    this.last = frame
-    return true
-  }
-}
-
-class Keys extends EventEmitter {
-  isTTY = true
-  private pending: string | undefined
-  setEncoding(): void {}
-  setRawMode(): void {}
-  resume(): void {}
-  pause(): void {}
-  ref(): void {}
-  unref(): void {}
-  // Ink reads until the stream returns null, as Node's streams do.
-  // eslint-disable-next-line @typescript-eslint/no-restricted-types
-  read = (): string | null => {
-    const data = this.pending
-    this.pending = undefined
-    return data ?? null
-  }
-
-  press(data: string): void {
-    this.pending = data
-    this.emit('readable')
-  }
-}
+import { Keys, Screen } from './terminal.js'
 
 const wait = async (ms: number) =>
   new Promise((resolve) => {

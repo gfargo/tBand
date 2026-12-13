@@ -50,6 +50,7 @@ import {
   type Song,
 } from './song/song.js'
 import App from './ui/app.js'
+import { calibrateLatency } from './ui/calibrate.js'
 import { VIEWS } from './ui/controls.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
@@ -87,6 +88,9 @@ const cli = meow(
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
     --sync           Play in time with tPiano, tDrums or tBand running with
                      --sync in another terminal
+    --calibrate      Measure how late the sound output plays before you
+                     start: tap Space along to four bars of clicks, and
+                     the result is saved as your latency setting
 
   Settings
     Options you use every time can go in ${settingsFile()}
@@ -126,6 +130,7 @@ const cli = meow(
       passes: { type: 'number' },
       undo: { type: 'number' },
       sync: { type: 'boolean', default: false },
+      calibrate: { type: 'boolean', default: false },
     },
   }
 )
@@ -432,6 +437,21 @@ switch (command) {
   }
 }
 
+let { latency } = options
+if (cli.flags.calibrate) {
+  const outcome = await calibrateLatency(settingsFile(), {
+    prefer: options.output,
+    streamCommand: options.stream,
+  })
+  if (outcome.quit) {
+    process.exit(0)
+  }
+
+  if (outcome.latency !== undefined) {
+    latency = outcome.latency
+  }
+}
+
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song, { undoNotes: options.undo })
 band.file = opened?.file
@@ -439,7 +459,7 @@ const autosaver = new Autosaver(band)
 const { output, problems } = await openOutput(band.engine, {
   prefer: options.output,
   streamCommand: options.stream,
-  latency: options.latency,
+  latency,
 })
 band.output = output
 if (problems.length > 0 && output.kind !== 'stream') {

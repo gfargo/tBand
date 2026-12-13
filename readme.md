@@ -175,6 +175,7 @@ tband kits                      List the sounds for every track
 --passes       With export: how many times to play the loop
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums or tBand running with --sync in another terminal
+--calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
 Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe.
@@ -251,6 +252,16 @@ tband --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ```
 
 For the mic, tBand uses `parec`, SoX's `rec`, `arecord` or ffmpeg, or the command you give with `--mic`. If what you record lands a little late, tell tBand how late the mic is with `--mic-latency 0.08`. `--latency` is for the sound output.
+
+### Measuring the latency
+
+Every player takes a moment to play what it's sent, and tBand allows for that when it places what you record. Its guess for each player is usually close, but Bluetooth headphones and some sound setups play later than that, so notes you played on the beat land a little late in the loop. To measure your own setup, start tBand with `--calibrate`:
+
+```bash
+tband --calibrate
+```
+
+It plays four bars of clicks. Find the beat during the first bar, then tap Space on each click of the other three. tBand shows how late your sound plays, saves it as `latency` in your settings file, and starts as usual when you press Enter. If too few taps landed near a click, or they were too uneven to trust, it says so and saves nothing; press `r` to try again. On later starts, `--latency` on the command line still wins over the saved value.
 
 ## Development
 
