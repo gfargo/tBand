@@ -269,3 +269,38 @@ test('hits past eight bars are counted as left out, in plain words', (t) => {
   t.is(leftOut(short, 'hit'), '')
   t.is(leftOut({ ...short, dropped: 1 }, 'note'), 'Left out 1 note past 1 bar.')
 })
+
+test('a recording longer than the loop says how much went over it again', (t) => {
+  const hit = (time: number) => ({
+    time,
+    index: 0,
+    velocity: 1,
+    pad: 'kick' as const,
+    centroid: 0,
+    low: 0,
+    high: 0,
+    decay: 0,
+  })
+  // At 120 BPM a bar is 2 seconds. A one-bar loop and three seconds of hits:
+  // the one at 2.5 s lands on the loop again.
+  const placement = { startTick: 0, tempo: 120, loopTicks: 384, grid: 0 }
+  const long = hitsToEvents([hit(0), hit(1), hit(2.5)], placement)
+  t.is(long.folded, 1)
+  t.deepEqual(
+    long.events.map((event) => event.tick),
+    [0, 192, 96]
+  )
+  t.is(leftOut(long, 'hit'), "1 hit past the loop's 1 bar went round it again.")
+
+  // Starting halfway through the loop and going round to its top is no fold.
+  const halfway = hitsToEvents([hit(0), hit(1.5)], {
+    ...placement,
+    startTick: 192,
+  })
+  t.is(halfway.folded, 0)
+  t.deepEqual(
+    halfway.events.map((event) => event.tick),
+    [192, 96]
+  )
+  t.is(leftOut(halfway, 'hit'), '')
+})

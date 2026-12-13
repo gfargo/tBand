@@ -54,18 +54,30 @@ export type Converted = {
   Events that fell past the longest loop and were left out.
   */
   dropped: number
+  /**
+  Events from a recording longer than the loop, laid over the loop's start
+  again.
+  */
+  folded: number
 }
 
 export const plural = (count: number, word: string): string =>
   `${count} ${word}${count === 1 ? '' : 's'}`
 
 /**
-What fell past the longest loop and was left out, as a sentence, or ''.
+What fell past the longest loop and was left out, or past the loop and was
+laid over it again, as a sentence, or ''.
 */
-export const leftOut = (converted: Converted, word: string): string =>
-  converted.dropped > 0
-    ? `Left out ${plural(converted.dropped, word)} past ${plural(converted.loopTicks / BAR_TICKS, 'bar')}.`
+export const leftOut = (converted: Converted, word: string): string => {
+  const bars = plural(converted.loopTicks / BAR_TICKS, 'bar')
+  if (converted.dropped > 0) {
+    return `Left out ${plural(converted.dropped, word)} past ${bars}.`
+  }
+
+  return converted.folded > 0
+    ? `${plural(converted.folded, word)} past the loop's ${bars} went round it again.`
     : ''
+}
 
 const ticksPerSecond = (tempo: number) => (tempo * PPQ) / 60
 
@@ -116,9 +128,15 @@ const place = (
       })),
       loopTicks,
       dropped,
+      folded: 0,
     }
   }
 
+  // A recording that started partway through the loop goes round to its
+  // start; one that runs longer than the loop lands on notes already placed.
+  const folded = ticked.filter(
+    (event) => event.tick - placement.startTick >= loopTicks
+  ).length
   return {
     events: ticked.map((event) => ({
       ...event,
@@ -127,6 +145,7 @@ const place = (
     })),
     loopTicks,
     dropped,
+    folded,
   }
 }
 
