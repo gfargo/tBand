@@ -106,6 +106,19 @@ test('export and convert run without a terminal', (t) => {
   t.regex(runBin('convert').stderr, /^Name a WAV or MIDI file/v)
 })
 
+test('yes/no flags before a command leave the command to run without a terminal', (t) => {
+  t.regex(
+    runBin('--sync', 'export', 'out.wav', '--song', 'never-saved').stderr,
+    /^There's no saved song/v
+  )
+  t.regex(runBin('--calibrate', 'convert').stderr, /^Name a WAV or MIDI file/v)
+  const kits = runBin('--no-sync', 'kits')
+  t.is(kits.status, 0)
+  t.regex(kits.stdout, /drums:/v)
+  // A value flag still takes the word after it.
+  t.is(runBin('--song', 'kits').stderr, 'tband needs an interactive terminal\n')
+})
+
 test('a mistyped flag is refused', (t) => {
   const result = run('export', 'out.wav', '--tmepo', '100')
   t.not(result.status, 0)

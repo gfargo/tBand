@@ -32,6 +32,7 @@ import {
   type Converted,
 } from './convert/to-song.js'
 import { PADS } from './drums/pads.js'
+import { FLAGS } from './flags.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
@@ -144,28 +145,7 @@ const cli = meow(
     importMeta: import.meta,
     // A mistyped flag stops with a message instead of being ignored.
     allowUnknownFlags: false,
-    flags: {
-      song: { type: 'string', shortFlag: 's' },
-      tempo: { type: 'number', shortFlag: 't' },
-      key: { type: 'string', shortFlag: 'k' },
-      scale: { type: 'string' },
-      quantize: { type: 'string' },
-      view: { type: 'string' },
-      samples: { type: 'string' },
-      convert: { type: 'string', isMultiple: true },
-      mic: { type: 'string' },
-      output: { type: 'string' },
-      stream: { type: 'string' },
-      latency: { type: 'number' },
-      micLatency: { type: 'number' },
-      track: { type: 'string', default: 'lead' },
-      out: { type: 'string' },
-      passes: { type: 'number' },
-      scene: { type: 'number' },
-      undo: { type: 'number' },
-      sync: { type: 'boolean', default: false },
-      calibrate: { type: 'boolean', default: false },
-    },
+    flags: FLAGS,
   }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation */
