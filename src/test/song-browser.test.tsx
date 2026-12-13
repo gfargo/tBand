@@ -25,7 +25,7 @@ import {
 import App, { MIN_COLUMNS, typingFooter } from '../ui/app.js'
 import { Controls, splitKeys, typedText } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
-import SongPanel from '../ui/song-panel.js'
+import SongPanel, { cellWidth, nameRuns } from '../ui/song-panel.js'
 import { SONG_ITEMS } from '../ui/song-items.js'
 import { RATE } from './helpers.js'
 import { inkKey } from './terminal.js'
@@ -131,6 +131,15 @@ test('names that hold the words as typed come before looser matches', (t) => {
 test('a match says which letters matched', (t) => {
   const [match] = filterSongs([entry('Night bus')], 'nt b')
   t.deepEqual(match!.positions, [0, 4, 6])
+})
+
+test('a match counts an accented letter or an emoji as one character', (t) => {
+  const [match] = filterSongs([entry('Mañana Ünïcödé 🎸 groove')], 'groov')
+  t.deepEqual(match!.positions, [17, 18, 19, 20, 21])
+  // An accent typed or saved either way is the same letter.
+  const [cafe] = filterSongs([entry('Cafe\u{301} noir')], 'caf\u{E9}')
+  t.deepEqual(cafe!.positions, [0, 1, 2, 3])
+  t.deepEqual(filterSongs([entry('ÜBER')], 'über')[0]!.positions, [0, 1, 2, 3])
 })
 
 test('saved songs are listed newest first, with their name and length', (t) => {
@@ -438,6 +447,55 @@ test('the song list draws the filter, the count and each song', (t) => {
     t.regex(frame[2]!, /^▶ Night bus\s+1 bar {2}2 h ago$/v)
     t.is(frame.length, 3)
   })
+})
+
+test('names with an emoji or wide characters line up with the rest', (t) => {
+  withConfig(() => {
+    saveSongs('Plain groove', 'Mañana Ünïcödé 🎸 groove', '夜曲')
+    const band = new Band(RATE)
+    const { lastFrame, unmount } = render(
+      <SongPanel
+        band={band}
+        selected={0}
+        height={5}
+        width={78}
+        browser={{ songs: savedSongs(), filter: '', selected: 0 }}
+      />
+    )
+    const rows = lastFrame()!.split('\n').slice(1)
+    unmount()
+    const at = (name: string) =>
+      rows.find((row) => row.includes(name))!.indexOf('1 bar')
+    // The emoji takes two cells and two UTF-16 units; each of 夜曲 takes
+    // two cells and one unit.
+    t.is(rows.length, 3)
+    t.is(at('🎸'), at('Plain'))
+    t.is(at('夜曲') + 2, at('Plain'))
+  })
+})
+
+test('the letters a filter matched are the ones marked, and wide names cut to fit', (t) => {
+  const marked = (name: string, filter: string, room = 32) => {
+    const [match] = filterSongs([entry(name)], filter)
+    const { runs, padding } = nameRuns(match!, room)
+    return {
+      matched: runs.filter((run) => run.matched).map((run) => run.text),
+      text: runs.map((run) => run.text).join(''),
+      padding,
+    }
+  }
+
+  t.deepEqual(marked('Mañana Ünïcödé 🎸 groove', 'groov').matched, ['groov'])
+  t.deepEqual(marked('Mañana Ünïcödé 🎸 groove', 'ñ ü').matched, ['ñ', 'Ü'])
+  // 23 characters, the emoji two cells wide.
+  t.is(marked('Mañana Ünïcödé 🎸 groove', '').padding, 32 - 24)
+  // Eight wide characters fill 16 cells: cut at 10, four fit with the "…".
+  const cut = marked('夜曲夜曲夜曲夜曲', '', 10)
+  t.is(cut.text, '夜曲夜曲…')
+  t.is(cut.padding, 1)
+  t.is(cellWidth('🎸'), 2)
+  t.is(cellWidth('ñ'), 1)
+  t.is(cellWidth('曲'), 2)
 })
 
 test('a long name is cut to fit beside its details', (t) => {
