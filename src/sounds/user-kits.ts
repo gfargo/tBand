@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
+import type { Sound, TrackKind } from '../engine/patch.js'
 import { configDirectory, fileSlug, writeFileAtomic } from '../song/song.js'
 import { loadDrumFolder } from './drums.js'
 import { LIBRARY } from './library.js'
+import { sanitizeSound } from './sanitize.js'
 
 export const kitsDirectory = (kind: TrackKind): string =>
   path.join(configDirectory(), 'kits', kind)
@@ -72,15 +73,9 @@ export const loadUserKits = (kind: TrackKind): Sound[] => {
         continue
       }
 
-      loadSamplesFor(data)
-      const sound = cloneSound(base)
-      kits.push({
-        ...sound,
-        ...data,
-        effects: { ...sound.effects, ...data.effects },
-        ...(sound.synth && { synth: { ...sound.synth, ...data.synth } }),
-        user: true,
-      })
+      const sound = { ...sanitizeSound(data, base), user: true }
+      loadSamplesFor(sound)
+      kits.push(sound)
     } catch {
       // Skip a kit that can't be read.
     }

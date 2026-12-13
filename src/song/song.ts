@@ -17,6 +17,7 @@ import type { PadId } from '../drums/pads.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
 import { SCALE_MODES, type Key, type ScaleMode } from '../music/theory.js'
 import { LIBRARY } from '../sounds/library.js'
+import { sanitizeSound } from '../sounds/sanitize.js'
 
 /**
 Ticks per quarter note.
@@ -463,23 +464,13 @@ export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
       const track = song.tracks[index]!
       const { sound } = saved
       if (isObject(sound) && sound['kind'] === kind) {
-        // Fill any setting a newer or older version left out.
-        const base = cloneSound(
+        // Fill any setting a newer or older version left out, and any that
+        // can't be used.
+        track.sound = sanitizeSound(
+          sound,
           LIBRARY[kind].find((item) => item.name === sound['name']) ??
             LIBRARY[kind][0]!
         )
-        track.sound = {
-          ...base,
-          ...(sound as Partial<Sound>),
-          effects: {
-            ...base.effects,
-            ...(sound['effects'] as Record<string, unknown>),
-          },
-          ...(base.synth &&
-            isObject(sound['synth']) && {
-              synth: { ...base.synth, ...sound['synth'] },
-            }),
-        }
       }
 
       for (const field of ['tone', 'space'] as const) {
