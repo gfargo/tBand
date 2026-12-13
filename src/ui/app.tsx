@@ -1,4 +1,4 @@
-import { useApp, useInput, useWindowSize } from 'ink'
+import { useApp, useInput, useWindowSize, type RenderOptions } from 'ink'
 import React, {
   useEffect,
   useMemo,
@@ -6,6 +6,7 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
@@ -35,6 +36,17 @@ export type AppProps = {
   */
   readonly sync?: Pick<BandSync, 'status'>
 }
+
+/**
+How tBand draws: on the alternate screen, reading keys with the kitty
+keyboard protocol where the terminal has it, and rewriting only the lines
+that changed (about a fifth of the bytes while the band plays).
+*/
+export const RENDER_OPTIONS = {
+  alternateScreen: true,
+  kittyKeyboard: KITTY_KEYBOARD,
+  incrementalRendering: true,
+} as const satisfies RenderOptions
 
 export const MIN_COLUMNS = 56
 export const MIN_ROWS = 18

@@ -4,7 +4,6 @@ import path from 'node:path'
 import process from 'node:process'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
 import { mergeOptions } from '@gfargo/tsoundkit/settings'
-import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
@@ -548,11 +547,8 @@ switch (command) {
 
 // Ink, React and the screens load only now, to play: the commands above
 // print and quit without them, so they start in a fraction of the time.
-const [{ render }, { default: React }, { default: App }] = await Promise.all([
-  import('ink'),
-  import('react'),
-  import('./ui/app.js'),
-])
+const [{ render }, { default: React }, { default: App, RENDER_OPTIONS }] =
+  await Promise.all([import('ink'), import('react'), import('./ui/app.js')])
 
 let { latency } = options
 if (cli.flags.calibrate) {
@@ -639,10 +635,7 @@ const app = render(
     initialView={initialView}
     sync={sync}
   />,
-  {
-    alternateScreen: true,
-    kittyKeyboard: KITTY_KEYBOARD,
-  }
+  RENDER_OPTIONS
 )
 
 /**
