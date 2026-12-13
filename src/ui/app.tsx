@@ -8,7 +8,7 @@ import React, {
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
-import type { Band } from '../band/band.js'
+import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import { keyName } from '../music/theory.js'
@@ -19,9 +19,24 @@ import { Controls, sceneRows, type View } from './controls.js'
 import Help, { helpFooter } from './help.js'
 import Keyboard from './keyboard.js'
 import LayersPanel from './layers-panel.js'
+import PianoRoll, {
+  rollHeight,
+  rollNotes,
+  type RollKind,
+  type RollNote,
+} from './piano-roll.js'
+import {
+  EMPTY_ROLL_ROWS,
+  placeRoll,
+  ROLL_GAP,
+  TALL_KEYS_ROWS,
+  type RollPlacement,
+  type RollSetting,
+} from './roll-layout.js'
 import ScenesPanel from './scenes-panel.js'
 import SongPanel from './song-panel.js'
 import SoundPanel from './sound-panel.js'
+import { TRACK_COLOR } from './theme.js'
 import Tracks from './tracks.js'
 
 export type { View } from './controls.js'
@@ -30,6 +45,10 @@ export type AppProps = {
   readonly band: Band
   readonly converter?: Converter
   readonly initialView?: View
+  /**
+  Where the piano roll starts: below or beside the keys, or off.
+  */
+  readonly initialRoll?: RollSetting
   readonly onQuit?: () => void
   /**
   The link to the other apps, with `--sync`.
@@ -207,6 +226,7 @@ export default function App({
   band,
   converter,
   initialView = 'play',
+  initialRoll,
   onQuit,
   sync,
 }: AppProps) {
@@ -216,7 +236,10 @@ export default function App({
       new Controls({
         band,
         initialView,
+        initialRoll,
         convert: converter,
+        placeRoll: (setting, room) =>
+          rollPlacement(band, setting, room.width, room.height).kind,
         onQuit() {
           onQuit?.()
           exit()
@@ -254,6 +277,9 @@ export default function App({
 
   const width = columns > 0 ? columns : 80
   const height = rows > 0 ? rows : 24
+  useEffect(() => {
+    controls.setRoom({ width, height })
+  }, [controls, width, height])
   if (width < MIN_COLUMNS || height < MIN_ROWS) {
     return (
       <Box flexDirection="column">
@@ -272,7 +298,7 @@ export default function App({
   const position = looper.position(frame)
   const looperText = STATE_TEXT[looper.state]
   // Header, loop bar, gap, 4 lanes, gap, (panel), gap, message, footer.
-  const panelHeight = height - 11
+  const panelHeight = playPanelHeight(height)
   // Name, gap, kit, lane, meter, mute and solo, layers ("3/4 layers").
   const laneSpace =
     width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 11) - 2
@@ -367,7 +393,12 @@ export default function App({
 
       case 'play': {
         panel = (
-          <Keyboard band={band} width={width - 2} tall={panelHeight >= 10} />
+          <PlayPanel
+            band={band}
+            placement={rollPlacement(band, state.roll, width, height)}
+            width={width - 2}
+            position={position}
+          />
         )
         break
       }
@@ -462,6 +493,110 @@ export const laneCellsFor = (bars: number, space: number): number => {
   }
 
   return Math.max(8, Math.min(space, count))
+}
+
+/**
+The play screen's panel height in a window `height` rows tall: all but the
+header, loop bar, lanes, gaps, message and footer.
+*/
+const playPanelHeight = (height: number): number => height - 11
+
+/**
+The selected track's notes, as the roll draws them.
+*/
+const selectedNotes = (band: Band): RollNote[] =>
+  rollNotes(band.trackState.layers, DEFAULT_VELOCITY)
+
+/**
+Where the selected track's roll goes in a window this size.
+*/
+export const rollPlacement = (
+  band: Band,
+  setting: RollSetting,
+  width: number,
+  height: number
+): RollPlacement => {
+  const kind = band.trackState.sound.kind === 'drums' ? 'drums' : 'notes'
+  return placeRoll({
+    setting,
+    width: width - 2,
+    height: playPanelHeight(height),
+    // Only asked for while the roll is on.
+    wanted: (most) =>
+      rollHeight(
+        band.song.loopTicks > 0 ? selectedNotes(band) : [],
+        kind,
+        most,
+        setting === 'beside'
+          ? Math.min(most, TALL_KEYS_ROWS)
+          : Math.min(most, EMPTY_ROLL_ROWS)
+      ),
+  })
+}
+
+type PlayPanelProps = {
+  readonly band: Band
+  readonly placement: RollPlacement
+  readonly width: number
+  readonly position: number
+}
+
+/**
+The play screen's panel: the keys, with the selected track's piano roll
+below or beside them when it's on and fits.
+*/
+function PlayPanel({ band, placement, width, position }: PlayPanelProps) {
+  if (placement.kind === 'hidden') {
+    return <Keyboard band={band} width={width} tall={placement.tallKeys} />
+  }
+
+  const { song, looper } = band
+  const { kind } = band.trackState.sound
+  const hasLoop = song.loopTicks > 0
+  const notes = hasLoop ? selectedNotes(band) : []
+  const rows: RollKind =
+    kind === 'drums' ? { kind: 'drums' } : { kind: 'notes', key: song.key }
+  const roll = (
+    <PianoRoll
+      notes={notes}
+      rows={rows}
+      loopTicks={song.loopTicks}
+      position={hasLoop && looper.running ? position : undefined}
+      recording={looper.recordingNow}
+      quantize={song.quantize}
+      held={band.heldNotes()}
+      color={TRACK_COLOR[kind]}
+      width={placement.kind === 'beside' ? placement.width : width}
+      height={placement.height}
+      hint={
+        hasLoop
+          ? `Nothing on ${band.trackLabel(band.track).toLowerCase()} yet`
+          : 'Record a loop to see its notes here'
+      }
+    />
+  )
+  if (placement.kind === 'beside') {
+    return (
+      <Box>
+        <Box width={placement.keysWidth} flexShrink={0}>
+          <Keyboard
+            band={band}
+            width={placement.keysWidth}
+            tall={placement.tallKeys}
+          />
+        </Box>
+        <Box marginLeft={ROLL_GAP}>{roll}</Box>
+      </Box>
+    )
+  }
+
+  return (
+    <Box flexDirection="column">
+      <Keyboard band={band} width={width} tall={placement.tallKeys} />
+      <Text> </Text>
+      {roll}
+    </Box>
+  )
 }
 
 const noSubscribe = () => () => {

@@ -5,6 +5,7 @@ import React from 'react'
 import { Band } from '../band/band.js'
 import { BAR_TICKS, newSong, type Song } from '../song/song.js'
 import App, { RENDER_OPTIONS } from '../ui/app.js'
+import type { RollSetting } from '../ui/roll-layout.js'
 import { advance, RATE } from './helpers.js'
 import { Keys } from './terminal.js'
 
@@ -206,11 +207,14 @@ while it played, and the screen it ends on.
 const play = async (
   columns: number,
   rows: number,
-  incrementalRendering: boolean
+  incrementalRendering: boolean,
+  roll: RollSetting = 'off'
 ): Promise<{ written: number; screen: string; band: Band }> => {
   const band = new Band(RATE, looping())
+  // The lead's notes, for the roll.
+  band.selectTrack(3)
   const terminal = new Terminal(columns, rows)
-  const app = render(<App band={band} />, {
+  const app = render(<App band={band} initialRoll={roll} />, {
     ...RENDER_OPTIONS,
     incrementalRendering,
     stdout: terminal as unknown as NodeJS.WriteStream,
@@ -249,10 +253,11 @@ The screen a band draws in one go on a clean terminal.
 const drawOnce = async (
   columns: number,
   rows: number,
-  band: Band
+  band: Band,
+  roll: RollSetting = 'off'
 ): Promise<string> => {
   const terminal = new Terminal(columns, rows)
-  const app = render(<App band={band} />, {
+  const app = render(<App band={band} initialRoll={roll} />, {
     ...RENDER_OPTIONS,
     stdout: terminal as unknown as NodeJS.WriteStream,
     stdin: new Keys() as unknown as NodeJS.ReadStream,
@@ -283,3 +288,26 @@ for (const [columns, rows] of [
     t.is(changed.screen, await drawOnce(columns, rows, changed.band))
   })
 }
+
+test.serial(
+  'the piano roll adds little to each redraw while the loop plays',
+  async (t) => {
+    const without = await play(100, 30, true, 'off')
+    const below = await play(100, 30, true, 'below')
+    const beside = await play(100, 30, true, 'beside')
+    // The playhead moves along the roll's bar numbers alone, so its rows are
+    // written again only as notes start and stop (a playhead line down every
+    // row would write about three times as much).
+    for (const shown of [below, beside]) {
+      t.true(
+        shown.written < without.written * 1.5,
+        `${shown.written} characters against ${without.written}`
+      )
+    }
+
+    t.regex(below.screen, /●━/v)
+    t.regex(beside.screen, /●━/v)
+    t.is(below.screen, await drawOnce(100, 30, below.band, 'below'))
+    t.is(beside.screen, await drawOnce(100, 30, beside.band, 'beside'))
+  }
+)

@@ -125,8 +125,9 @@ const cli = meow(
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
-    Tab changes track, ? shows every key, Ctrl+Z suspends to the shell. Once
-    you record something, your song saves as you go and when you quit.
+    Tab changes track, \` shows the track's piano roll below or beside the
+    keys, ? shows every key, Ctrl+Z suspends to the shell. Once you record
+    something, your song saves as you go and when you quit.
 
   Colors
     Set NO_COLOR to draw without colors. The playhead, lit keys and the
