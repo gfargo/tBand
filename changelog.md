@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/gfargo/tBand/compare/v0.10.0...v0.11.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* a piano roll for the selected track ([ab39e4f](https://github.com/gfargo/tBand/commit/ab39e4f41d0c217a7f1440bb352f95655ffd9373))
+* settings for volume, click volume and the export folder ([4e18911](https://github.com/gfargo/tBand/commit/4e18911023e6616027291a33904741e2c0914e37))
+
 ## [0.10.0](https://github.com/gfargo/tBand/compare/v0.9.0...v0.10.0) (2026-12-13)
 
 
