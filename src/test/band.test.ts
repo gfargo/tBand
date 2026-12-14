@@ -168,3 +168,30 @@ test('opening another song while overdubbing keeps the pass being recorded', (t)
   t.is(trackEvents(saved.tracks[0]!).length, 2)
   fs.rmSync(directory, { recursive: true })
 })
+
+test('changing chords keeps the notes both chords share ringing', (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 0 })
+  // A sound card clock that moves on a little every time it is read.
+  let reads = 0
+  band.output = {
+    kind: 'stream',
+    name: 'fake',
+    latency: 0,
+    heardFrame: () => band.engine.frame,
+    playFrame: () => band.engine.frame + 100 + reads++,
+    close() {},
+  }
+  band.selectTrack(2)
+  band.keyDown('z')
+  band.engine.render(512)
+  band.keyDown('c')
+  advance(band, 0.25)
+  const track = band.engine.tracks[2] as unknown as {
+    synthVoices: Array<{ held: boolean; note: number }>
+  }
+  const voices = track.synthVoices
+  const held = voices.filter((voice) => voice.held).map((voice) => voice.note)
+  t.is(held.length, 4)
+  t.true(held.includes(51))
+  t.true(held.includes(55))
+})
