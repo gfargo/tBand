@@ -247,6 +247,30 @@ test("tBand's own export comes back part by part", (t) => {
   t.is(bass.loopTicks, BAR_TICKS)
 })
 
+test('every part of a track on three channels says its channel', (t) => {
+  const note = (channel: number) => ({
+    track: 1,
+    channel,
+    note: 60,
+    tick: 0,
+    duration: 96,
+    velocity: 100,
+  })
+  const file: MidiFile = {
+    format: 1,
+    ticksPerBeat: 96,
+    tempo: undefined,
+    timeSignature: undefined,
+    trackNames: [undefined, 'Piano'],
+    notes: [note(0), note(1), note(2)],
+    end: 384,
+  }
+  t.deepEqual(
+    midiParts(file).map((part) => part.name),
+    ['Piano (channel 1)', 'Piano (channel 2)', 'Piano (channel 3)']
+  )
+})
+
 test('times scale from the file’s beat length, and snap to the grid', (t) => {
   const midi = encodeMidi(
     [
