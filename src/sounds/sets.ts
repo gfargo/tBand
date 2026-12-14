@@ -1,0 +1,247 @@
+import path from 'node:path'
+import {
+  instrumentFromSet,
+  type SampledInstrument,
+} from '@gfargo/tsoundkit/instrument'
+import {
+  isSliceSet,
+  listSliceSets,
+  loadSliceSet,
+  slicesDirectory,
+  type LoadedSliceSet,
+  type SliceSetEntry,
+} from '@gfargo/tsoundkit/slices'
+import { KITS } from '../drums/kits.js'
+import { PADS } from '../drums/pads.js'
+import { kitSounds } from '../drums/sounds.js'
+import { SYNTH_RATE } from '../drums/synth.js'
+import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
+import type { NoteSamples } from '../engine/track.js'
+import { addSampleSet } from './drums.js'
+import { LIBRARY } from './library.js'
+
+/**
+Slice sets are the sounds cut in tSampler (or any app that uses tSoundKit's
+slices), kept in one folder the apps share. A drums track plays a set's
+slices on its pads, and bass, chords and lead play a set as an instrument,
+pitched to each note.
+*/
+
+/**
+How a set shows in the sound list: "Set: drum-loop".
+*/
+export const setSoundName = (set: string): string => `Set: ${set}`
+
+/**
+Whether `name` can be a set's folder name. A song or kit file names its set
+by folder, so a name that would reach outside the slices folder is refused.
+*/
+export const isSetName = (name: unknown): name is string =>
+  typeof name === 'string' &&
+  name.trim() !== '' &&
+  name !== '.' &&
+  name !== '..' &&
+  !/[\0\/\\]/v.test(name)
+
+/**
+The sets a track can play, newest first: on drums, sets of hits; on bass,
+chords and lead, instrument sets first, then sets of hits, which play
+pitched too.
+*/
+export const setsFor = (kind: TrackKind): SliceSetEntry[] => {
+  const sets = listSliceSets(slicesDirectory())
+  if (kind === 'drums') {
+    return sets.filter((set) => set.kind === 'hits')
+  }
+
+  return [
+    ...sets.filter((set) => set.kind === 'instrument'),
+    ...sets.filter((set) => set.kind !== 'instrument'),
+  ]
+}
+
+const describe = ({
+  name,
+  kind,
+  slices,
+}: Pick<SliceSetEntry, 'name' | 'kind' | 'slices'>) =>
+  `Your slice set ${name}: ${slices} ${kind === 'instrument' ? 'note' : 'hit'}${slices === 1 ? '' : 's'}`
+
+/**
+A sound that plays a set on a track of `kind`. It starts from the track's
+first built-in sound, so its effects and, on drums, the pads with no slice
+come from there.
+*/
+export const setSound = (
+  set: Pick<SliceSetEntry, 'name' | 'kind' | 'slices'>,
+  kind: TrackKind
+): Sound => {
+  const sound: Sound = {
+    ...cloneSound(LIBRARY[kind][0]!),
+    name: setSoundName(set.name),
+    description: describe(set),
+    sampleSet: set.name,
+  }
+  if (kind === 'drums') {
+    sound.drumKit = sound.name
+    sound.pads = {}
+    return sound
+  }
+
+  // A recording is as loud as it was made: no level match for a synth.
+  sound.trim = 1
+  sound.sampleMode = 'pitched'
+  return sound
+}
+
+/**
+The sound list's entries for the sets a track can play.
+*/
+export const setSoundsFor = (kind: TrackKind): Sound[] =>
+  setsFor(kind).map((set) => setSound(set, kind))
+
+type LoadedSet = {
+  set: LoadedSliceSet
+  /**
+  An instrument for each way of playing it, made when first played.
+  */
+  instruments: Map<string, SampledInstrument>
+}
+
+/**
+Sets loaded for bass, chords and lead, by name and sample rate.
+*/
+const loaded = new Map<string, LoadedSet>()
+
+const loadedKey = (name: string, sampleRate: number) =>
+  `${name}\u0000${sampleRate}`
+
+export type SetLoad = {
+  /**
+  Whether the set plays. When it doesn't, `problems` says why.
+  */
+  loaded: boolean
+  /**
+  Slices left out, or why the set can't be played.
+  */
+  problems: string[]
+}
+
+/**
+Read the set a sound plays from the slices folder, so the engine can play
+it at `sampleRate`: on drums, as the kit `sound.drumKit` (each slice on a
+pad, in pad order, and the first built-in kit on pads with none); on the
+other tracks, as an instrument. Reading it again picks up a set cut again
+under the same name.
+*/
+export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
+  const name = sound.sampleSet
+  if (!isSetName(name)) {
+    return { loaded: false, problems: ["it doesn't name a slice set"] }
+  }
+
+  const folder = path.join(slicesDirectory(), name)
+  if (!isSliceSet(folder)) {
+    return {
+      loaded: false,
+      problems: [`can't find the slice set ${name}`],
+    }
+  }
+
+  const drums = sound.kind === 'drums'
+  let set: LoadedSliceSet
+  try {
+    // Drum sounds are made at the drum synth's rate, like every kit.
+    set = loadSliceSet(folder, drums ? SYNTH_RATE : sampleRate)
+  } catch (error) {
+    return {
+      loaded: false,
+      problems: [
+        `can't read the slice set ${name}: ${(error as Error).message}`,
+      ],
+    }
+  }
+
+  const problems = set.problems.map((problem) => `${name}: ${problem}`)
+  if (set.slices.length === 0) {
+    return {
+      loaded: false,
+      problems: [`the slice set ${name} has no slice that plays`, ...problems],
+    }
+  }
+
+  if (drums) {
+    const sounds = { ...kitSounds(KITS[0]!).sounds }
+    for (const slice of set.slices) {
+      // A slice that couldn't be read leaves its own pad, not the next one,
+      // on the built-in sound.
+      const pad = PADS[Number(slice.name) - 1]
+      if (pad !== undefined) {
+        sounds[pad.id] = slice.sound
+      }
+    }
+
+    sound.drumKit ??= setSoundName(name)
+    addSampleSet({ name: sound.drumKit, sounds })
+  } else {
+    loaded.set(loadedKey(name, sampleRate), { set, instruments: new Map() })
+  }
+
+  return { loaded: true, problems }
+}
+
+/**
+The engine's source of slice-set notes: the set the sound names, played as
+the sound's mode says, pitched and kept by tSoundKit's SampledInstrument.
+*/
+export const noteSamples: NoteSamples = (sound, note, sampleRate) => {
+  if (sound.sampleSet === undefined) {
+    return undefined
+  }
+
+  const entry = loaded.get(loadedKey(sound.sampleSet, sampleRate))
+  if (entry === undefined) {
+    return undefined
+  }
+
+  const mode = sound.sampleMode ?? 'pitched'
+  let instrument = entry.instruments.get(mode)
+  if (instrument === undefined) {
+    instrument = instrumentFromSet(entry.set, { sampleRate, mode })
+    entry.instruments.set(mode, instrument)
+  }
+
+  return instrument.soundFor(note)
+}
+
+/**
+Load the sets a song's tracks play. A track whose set is gone, or has no
+slice that plays, goes back to its first built-in sound, and the returned
+messages say so, with any slices left out.
+*/
+export const loadSongSets = (
+  tracks: ReadonlyArray<{ sound: Sound }>,
+  sampleRate: number
+): string[] => {
+  const messages: string[] = []
+  for (const track of tracks) {
+    if (track.sound.sampleSet === undefined) {
+      continue
+    }
+
+    const result = loadSet(track.sound, sampleRate)
+    if (result.loaded) {
+      messages.push(...result.problems)
+      continue
+    }
+
+    const { kind } = track.sound
+    const fallback = LIBRARY[kind][0]!
+    track.sound = cloneSound(fallback)
+    messages.push(
+      `${result.problems[0] ?? "can't play its slice set"}, so ${kind} plays ${fallback.name}`
+    )
+  }
+
+  return messages
+}

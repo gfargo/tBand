@@ -4,6 +4,7 @@ import {
   LFO_WAVES,
   MOD_DESTINATIONS,
   MOD_SOURCES,
+  SAMPLE_MODES,
   SYNC_DIVISIONS,
   WAVES,
   type DrumPadTweak,
@@ -699,21 +700,62 @@ const padParameters = (pad: PadId): Parameter[] => {
 }
 
 /**
-Settings shown for a track's sound. Drum kits edit the last pad played.
+How a slice set plays on bass, chords or lead: pitched or a slice a key,
+and the synth's release, velocity and mono, which it plays by too.
+*/
+const sampleParameters = (): Parameter[] => {
+  const synthParameter = (id: string, label: string): Parameter => ({
+    ...synthParameters().find((parameter) => parameter.id === id)!,
+    group: 'Sample',
+    label,
+  })
+  return [
+    choice(
+      'sampleMode',
+      'Sample',
+      'Play as',
+      SAMPLE_MODES,
+      (s) => s.sampleMode ?? 'pitched',
+      (s, v) => {
+        s.sampleMode = v
+      }
+    ),
+    synthParameter('ampEnv.release', 'Release'),
+    synthParameter('velocity', 'Velocity'),
+    synthParameter('mono', 'Mono'),
+  ]
+}
+
+/**
+Settings shown for a track's sound. Drum kits edit the last pad played, and
+a slice set on bass, chords or lead has no synth to shape.
 */
 export const parametersFor = (
   sound: Sound,
   pad: PadId = 'kick'
-): Parameter[] =>
-  sound.kind === 'drums'
-    ? [
-        ...padParameters(pad),
-        ...lfoParameters('lfo1', 'LFO 1'),
-        ...matrixParameters(0),
-        ...matrixParameters(1),
-        ...effectParameters(),
-      ]
-    : [...synthParameters(), ...effectParameters()]
+): Parameter[] => {
+  if (sound.kind === 'drums') {
+    return [
+      ...padParameters(pad),
+      ...lfoParameters('lfo1', 'LFO 1'),
+      ...matrixParameters(0),
+      ...matrixParameters(1),
+      ...effectParameters(),
+    ]
+  }
+
+  if (sound.sampleSet !== undefined) {
+    return [
+      ...sampleParameters(),
+      ...lfoParameters('lfo1', 'LFO 1'),
+      ...matrixParameters(0),
+      ...matrixParameters(1),
+      ...effectParameters(),
+    ]
+  }
+
+  return [...synthParameters(), ...effectParameters()]
+}
 
 /**
 Every setting a sound of this kind has, each pad and mod slot included, for
