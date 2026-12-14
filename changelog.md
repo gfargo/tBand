@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.1](https://github.com/gfargo/tBand/compare/v0.11.0...v0.11.1) (2026-12-14)
+
+
+### 🐞 Bug Fixes
+
+* keep playing when a scene with a loop follows an empty one ([faf3222](https://github.com/gfargo/tBand/commit/faf32225bb0687e938e68ac07df1c1cf22a88cc4))
+* list a late note in the sixteenth it falls in ([5187a76](https://github.com/gfargo/tBand/commit/5187a76385b6663f5b5ed962882d126ea768eea5))
+* listen only to as much of a recording as can fit ([ccf7bdb](https://github.com/gfargo/tBand/commit/ccf7bdb41d28a1559a3060010070deb74ab8ce04))
+* name tband export's file after the song, as the app does ([4151504](https://github.com/gfargo/tBand/commit/415150400aa5a4dda01f93a903bd5714c3ee288b))
+* start a microphone take when the count-in is heard ([372b9a7](https://github.com/gfargo/tBand/commit/372b9a771118c6c5ce3aed2a72bec8b96f1ba274))
+
+
+### 📝 Documentation
+
+* retake the readme screenshots as SVG ([f9341b8](https://github.com/gfargo/tBand/commit/f9341b86fc874e7729ec027085b0e15964176c82))
+
 ## [0.11.0](https://github.com/gfargo/tBand/compare/v0.10.0...v0.11.0) (2026-12-14)
 
 
