@@ -246,6 +246,56 @@ test('cancelling the microphone count-in stops its clicks and keeps no take', as
   await converter.dispose()
 })
 
+test('a microphone take starts when the player hears the count-in end', async (t) => {
+  const band = new Band(RATE)
+  band.song.metronome = false
+  // An output that plays everything 0.15 seconds after it is rendered.
+  const latency = Math.round(0.15 * RATE)
+  let heard: number | undefined
+  band.output = {
+    kind: 'stream',
+    name: 'fake',
+    latency: 0.15,
+    heardFrame: () => heard ?? band.engine.frame - latency,
+    playFrame: () => band.engine.frame,
+    close() {},
+  }
+  band.engine.render(RATE)
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-mic-'))
+  const converter = new Converter(band, {
+    recorder: {
+      name: 'fake',
+      command: process.execPath,
+      args: [
+        '-e',
+        'setInterval(() => process.stdout.write(Buffer.alloc(4410)), 50)',
+      ],
+    },
+    directory,
+  })
+  converter.run()
+  const clicks = (
+    band.engine as unknown as {
+      queue: Array<{ frame: number; event: { type: string } }>
+    }
+  ).queue.filter((entry) => entry.event.type === 'click')
+  // The fifth click is the first beat of the take.
+  const first = clicks[4]!.frame
+  try {
+    heard = first - 1
+    await wait(250)
+    t.regex(converter.getState().status ?? '', /Get ready/v)
+    heard = first
+    await wait(250)
+    t.regex(converter.getState().status ?? '', /Recording bar 1/v)
+  } finally {
+    // Enter stops the take early.
+    converter.run()
+    await wait(500)
+    await converter.dispose()
+  }
+})
+
 test('hits past eight bars are counted as left out, in plain words', (t) => {
   // At 120 BPM a bar is 2 seconds: hits at 0 s and 20 s set an 8 bar loop and
   // leave the second one out.
