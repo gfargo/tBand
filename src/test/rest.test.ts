@@ -1,6 +1,7 @@
 import test from 'ava'
 import { Engine } from '../engine/engine.js'
 import { TRACK_KINDS } from '../engine/patch.js'
+import { TrackChannel } from '../engine/track.js'
 import { drumSounds } from '../sounds/drums.js'
 import { LIBRARY } from '../sounds/library.js'
 import { RATE } from './helpers.js'
@@ -81,4 +82,54 @@ test('a resting track wakes on the next note', (t) => {
   const audio = engine.render(2205)
   t.false(engine.tracks[2]!.resting)
   t.true(audio.some((value) => Math.abs(value) > 0.01))
+})
+
+/**
+A drum track whose tone filter runs during a kick, then is bypassed by
+turning the tone up, then plays silence for `seconds`.
+*/
+const bypassedMidKick = (seconds: number, rests: boolean) => {
+  const channel = new TrackChannel(LIBRARY.drums[0]!, RATE, drumSounds)
+  channel.rests = rests
+  const out: [Float32Array, Float32Array] = [
+    new Float32Array(512),
+    new Float32Array(512),
+  ]
+  const send: [Float32Array, Float32Array] = [
+    new Float32Array(512),
+    new Float32Array(512),
+  ]
+  const block = () => {
+    for (const buffer of [...out, ...send]) {
+      buffer.fill(0)
+    }
+
+    channel.render(out, send, 0, 512, 100, true)
+    return out[0]
+  }
+
+  channel.tone = 0.2
+  channel.hit('kick', 1)
+  for (let index = 0; index < 6; index++) {
+    block()
+  }
+
+  // A tone this bright opens the filter past hearing, so it is skipped.
+  channel.tone = 0.5
+  for (let frame = 0; frame < RATE * seconds; frame += 512) {
+    block()
+  }
+
+  return { channel, block }
+}
+
+test('a track rests after its filter is switched off mid-sound', (t) => {
+  const { channel } = bypassedMidKick(10, true)
+  t.true(channel.resting)
+})
+
+test('turning a filter back on out of silence makes no sound', (t) => {
+  const { channel, block } = bypassedMidKick(3, false)
+  channel.tone = 0.2
+  t.true(block().every((value) => value === 0))
 })

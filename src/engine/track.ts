@@ -97,6 +97,11 @@ export class TrackChannel {
 
   private readonly trackSums = emptySums()
   private readonly filter: [Svf, Svf]
+  /**
+  Whether the track filter ran last block. A bypassed filter forgets what it
+  held, or turning it back on would play that out as a click.
+  */
+  private filterWasOn = true
   private readonly chorus: Chorus
   private readonly delay: StereoDelay
   private readonly frame: [number, number] = [0, 0]
@@ -498,7 +503,12 @@ export class TrackChannel {
         const resonance = effects.filterResonance
         this.filter[0].set(trackCutoff, resonance)
         this.filter[1].set(trackCutoff, resonance)
+      } else if (this.filterWasOn) {
+        this.filter[0].reset()
+        this.filter[1].reset()
       }
+
+      this.filterWasOn = filterOn
 
       const { space } = modulation
       const delayMix = Math.min(
