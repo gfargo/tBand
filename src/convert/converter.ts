@@ -476,11 +476,13 @@ export class Converter implements ConvertControls {
       startFrame = looper.frameAt(tick)
       lengthTicks = loop
     } else {
-      // A bar to count in, then the recording.
+      // A bar to count in, then the recording. Clicks are queued in engine
+      // frames, which are heard frames too: the take starts when the player
+      // hears the fifth click, not when it is rendered.
       const beat = framesPerTick * 96
       const countIn = engine.frame + Math.round(rate * 0.3)
       lengthTicks = this.bars * BAR_TICKS
-      startFrame = countIn + 4 * beat - (engine.frame - band.heard())
+      startFrame = countIn + 4 * beat
       for (let index = 0; index < 4 + this.bars * 4; index++) {
         engine.schedule(Math.round(countIn + index * beat), {
           type: 'click',
