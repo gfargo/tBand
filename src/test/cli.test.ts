@@ -71,6 +71,74 @@ test('export writes the scene picked with --scene', (t) => {
   fs.rmSync(directory, { recursive: true })
 })
 
+test('export names its file after the song, and keeps a file already there', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-names-'))
+  const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
+  const exported = (name: string) => {
+    const song = path.join(directory, 'song.json')
+    fs.writeFileSync(
+      song,
+      JSON.stringify({
+        app: 'tband',
+        version: 1,
+        name,
+        loopTicks: 384,
+        tracks: [{ layers: [{ events: [hit] }] }],
+      })
+    )
+    const result = spawnSync(
+      process.execPath,
+      [cli, 'export', '--song', song, '--passes', '1'],
+      {
+        cwd: directory,
+        encoding: 'utf8',
+        env: { ...process.env, XDG_CONFIG_HOME: '/nonexistent-tband-test' },
+      }
+    )
+    t.is(result.status, 0, result.stderr)
+    return path.basename(
+      / to (?<file>.+)\n$/v.exec(result.stdout)!.groups!['file']!
+    )
+  }
+
+  t.is(exported('Night bus!'), 'night-bus.wav')
+  t.is(exported('Night bus!'), 'night-bus-2.wav')
+  const other = exported('夜のバス')
+  t.regex(other, /^untitled-[\da-f]{8}\.wav$/v)
+  t.not(exported('夜の歌'), other)
+  t.true(fs.existsSync(path.join(directory, 'night-bus.wav')))
+  t.true(fs.existsSync(path.join(directory, 'night-bus-2.wav')))
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('convert lists a note late in a beat in the sixteenth it falls in', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-late-'))
+  const song = path.join(directory, 'late.json')
+  // Tick 90 of a 96-tick beat: in its fourth sixteenth, near the next beat.
+  const note = { tick: 90, length: 48, velocity: 0.8, notes: [60], cycle: -1 }
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'Late',
+      loopTicks: 384,
+      tracks: [
+        { layers: [] },
+        { layers: [] },
+        { layers: [] },
+        { layers: [{ events: [note] }] },
+      ],
+    })
+  )
+  const file = path.join(directory, 'late.mid')
+  t.is(run('export', file, '--song', song).status, 0)
+  const result = run('convert', file, '--track', 'lead', '--quantize', 'off')
+  t.is(result.status, 0, result.stderr)
+  t.regex(result.stdout, /^1\.1\.4 +C4 /mv)
+  fs.rmSync(directory, { recursive: true })
+})
+
 test('export names a song that was never saved', (t) => {
   const result = run('export', 'out.wav', '--song', 'never-saved')
   t.is(result.status, 1)

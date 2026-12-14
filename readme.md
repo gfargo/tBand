@@ -199,7 +199,7 @@ tband convert tpiano-loop.mid --track lead               # a MIDI file's notes, 
 
 ```text
 tband                           Play
-tband export <file.wav|.mid>    Write a saved song (--song) to a file
+tband export [file.wav|.mid]    Write a saved song (--song) to a file
 tband convert <file.wav|.mid>   Show the notes or hits in a recording or MIDI file; --out writes MIDI
 tband kits                      List the sounds for every track
 
@@ -225,7 +225,7 @@ tband kits                      List the sounds for every track
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
-Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files.
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files. With no file named, `export` writes a WAV named after the song in the folder you're in, and never over an earlier one.
 
 Songs, your own sounds, mic recordings and your settings are kept in your config folder:
 
