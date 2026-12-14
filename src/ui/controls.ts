@@ -1151,7 +1151,8 @@ export class Controls {
     }
 
     if (view === 'layers') {
-      this.band.muteLayer(this.selectedLayer())
+      // ← mutes the layer and → turns it back on; Enter flips it.
+      this.band.muteLayer(this.selectedLayer(), direction < 0)
       return
     }
 
