@@ -48,7 +48,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 
 | Lead                                                            | Chords                                                                       |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| ![Playing the lead track in C minor](media/tband-play-lead.png) | ![The chords track, one chord per scale degree](media/tband-play-chords.png) |
+| ![Playing the lead track in C minor](media/tband-play-lead.svg) | ![The chords track, one chord per scale degree](media/tband-play-chords.svg) |
 
 | Keys                        | What they do                                      |
 | --------------------------- | ------------------------------------------------- |
@@ -78,6 +78,8 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 
 The help lays every key out in as many columns as fit. In a small window it goes on over more pages: `PgUp` `PgDn` turn them, since `↑` `↓` still change the echo and reverb, and every other key still works while it's open.
 
+![The tBand help screen, with the keys grouped into Play, Loop, Screens and Drum pads](media/tband-help.svg)
+
 Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR` to draw without colors; the playhead, lit keys and the chosen item then show in reverse video instead.
 
 ### Sounds
@@ -105,11 +107,13 @@ Press `;` for the Layers screen to see every layer on the track, oldest first, w
 
 Notes snap to the quantize grid: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
-![Playing the drums track over the loop](media/tband-play-drums.png)
+![Playing the drums track over the loop](media/tband-play-drums.svg)
 
 ### Piano roll
 
 Press `` ` `` to see the selected track's loop as a piano roll under the keys, again to move it beside them, and again to hide it. Each note gets a row, named for the song's key, with the notes outside the key dimmed; on the drums track each pad the loop uses gets a row. Bar numbers run along the top with `│` at each bar, `┊` at each beat and `·` on the grid. Notes in the newest layer, the one `Delete` takes back, start with `●` and hold with `━`; older ones with `•` and `─`. Accents start with `◆` (`♦` in an older layer). While the loop plays, `▼` over the bar numbers marks where it is (red while recording) and the notes sounding show in reverse video; the names of notes you hold light up. The roll shrinks to fit: when it has more notes than rows, neighbouring notes share a row (`F2+`), the keys go down to one line each to make room, and beside the keys becomes below them in a narrow window. When even a small roll has no room, it hides and says so. Muted layers don't show, as they don't play.
+
+![The chords track's two-bar loop on a piano roll under the keys, one row per note, with the chords sounding in reverse video](media/tband-roll.svg)
 
 ## Scenes
 
@@ -136,7 +140,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 | Sound                                                         | Song                                                                |
 | ------------------------------------------------------------- | ------------------------------------------------------------------- |
-| ![The Sound screen for the bass track](media/tband-sound.png) | ![The Song screen with save, open and export](media/tband-song.png) |
+| ![The Sound screen for the bass track](media/tband-sound.svg) | ![The Song screen with save, open and export](media/tband-song.svg) |
 
 ## Song screen
 
@@ -181,7 +185,7 @@ A `.mid` file, such as a loop saved from [tPiano](https://github.com/gfargo/tPia
 
 With no loop yet, the file sets the loop's length, rounded up to whole bars (up to 32). With a loop, the file's notes start at its top, and any past its end are left out. Notes snap to the song's quantize grid, and the song keeps its tempo; the Convert screen says when the file was saved at another.
 
-![Converting a hummed melody into a lead line](media/tband-convert.png)
+![Converting a hummed melody into a lead line](media/tband-convert.svg)
 
 The same works from the command line:
 
@@ -281,7 +285,7 @@ Everywhere else every key still plays, and tBand estimates releases from your ke
 
 tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18:
 
-![tBand in a 64-column window](media/tband-narrow.png)
+![tBand in a 64-column window](media/tband-narrow.svg)
 
 ## Sound
 
@@ -318,6 +322,7 @@ yarn build    # compile to dist
 yarn dev      # recompile on change
 yarn test     # build, then run the tests
 yarn lint     # prettier and xo
+yarn screenshots  # retake the readme's screenshots (needs tmux; ffmpeg for the GIFs)
 ```
 
 - `src/engine` is the synth: voices, the four track channels, effects and the frame-exact scheduler.
