@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
 import { mergeOptions } from '@gfargo/tsoundkit/settings'
+import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
@@ -53,6 +54,7 @@ import { bounceSong, songToMidi } from './song/export.js'
 import {
   BAR_TICKS,
   enterScene,
+  fileSlug,
   hasNotes,
   MAX_SCENES,
   sceneAt,
@@ -75,7 +77,7 @@ const cli = meow(
   `
   Usage
     $ tband                           Play
-    $ tband export <file.wav|.mid>    Write a saved song (--song) to a file
+    $ tband export [file.wav|.mid]    Write a saved song (--song) to a file
     $ tband convert <file.wav|.mid>   Show the notes or hits in a recording
                                       or a MIDI file, and with --out, write
                                       them as MIDI
@@ -359,7 +361,9 @@ switch (command) {
       )
     }
 
-    const extension = path.extname(rest[0] ?? '.wav').toLowerCase()
+    // With no file named, the song's own name and .wav.
+    const extension =
+      rest[0] === undefined ? '.wav' : path.extname(rest[0]).toLowerCase()
     if (extension !== '.wav' && extension !== '.mid') {
       fail(
         `Export writes a .wav or .mid file${extension === '' ? '; add one to the name' : `, not ${extension}`}`
@@ -386,18 +390,22 @@ switch (command) {
       )
     }
 
-    const file = path.resolve(
-      rest[0] ?? `${song.name.toLowerCase().replaceAll(/[^\da-z]+/gv, '-')}.wav`
-    )
+    // A file named on the command line is written over, as asked. One named
+    // after the song keeps a file already there: the new one gets a number
+    // on the end instead, as an export from the app does.
+    const base = fileSlug(song.name, 'untitled')
+    let file = path.resolve(rest[0] ?? `${base}.wav`)
     const midi = extension === '.mid'
     const passes = passesFlag ?? (midi ? 1 : 2)
     try {
-      fs.writeFileSync(
-        file,
-        midi
-          ? songToMidi(song, passes)
-          : encodeWav(bounceSong(song, SAMPLE_RATE, passes), SAMPLE_RATE, 2)
-      )
+      const bytes = midi
+        ? songToMidi(song, passes)
+        : encodeWav(bounceSong(song, SAMPLE_RATE, passes), SAMPLE_RATE, 2)
+      if (rest[0] === undefined) {
+        file = writeNewFile(process.cwd(), base, '.wav', bytes)
+      } else {
+        fs.writeFileSync(file, bytes)
+      }
     } catch (error) {
       fail(`Couldn't write ${file}: ${(error as Error).message}`)
     }
