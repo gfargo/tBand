@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.0](https://github.com/gfargo/tBand/compare/v0.11.1...v0.12.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* name the keys that turn the help pages ([3771320](https://github.com/gfargo/tBand/commit/3771320167fbaea23381cae17f1fd334a6fd2834))
+
+
+### 🐞 Bug Fixes
+
+* fade a track out when it is muted instead of clicking ([141566d](https://github.com/gfargo/tBand/commit/141566df060f6bed7ca1b223925048676cacc537))
+* keep the notes two chords share ringing when the chord changes ([43d55df](https://github.com/gfargo/tBand/commit/43d55dfe2484106f4ed864e01c8ab1085a839607))
+* make ← mute and → turn on a layer on the layers screen, as the readme says ([9d54a99](https://github.com/gfargo/tBand/commit/9d54a99935f02334c28931bf6913ef8a777d6cea))
+* name every part of a midi track that plays on three or more channels ([bd3ef2d](https://github.com/gfargo/tBand/commit/bd3ef2defaedbbb5e5afff8f05ecdb7d78699d68))
+* stop a click when a track's filter turns back on, and let the track go quiet ([4a7b625](https://github.com/gfargo/tBand/commit/4a7b6259d52109c38ad7b59e82b9a9ef933ee2c5))
+
+
+### 📝 Documentation
+
+* name tBass alongside the other apps ([630d280](https://github.com/gfargo/tBand/commit/630d2800950b721db79f34b01f96a903a64dbb6b))
+
 ## [0.11.1](https://github.com/gfargo/tBand/compare/v0.11.0...v0.11.1) (2026-12-14)
 
 
