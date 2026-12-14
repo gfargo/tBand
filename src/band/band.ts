@@ -137,6 +137,11 @@ export class Band {
   settings file.
   */
   defaultQuantize: Quantize = DEFAULT_QUANTIZE
+  /**
+  Where exports from inside tBand go. Default: the folder tBand was started
+  in.
+  */
+  exportFolder: string | undefined
   private readonly held = new Map<string, HeldKey>()
   private readonly watchers = new Set<() => void>()
   private readonly loadWatchers = new Set<() => void>()

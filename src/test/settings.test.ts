@@ -137,6 +137,27 @@ test('a setting that cannot be used is skipped, and the rest still count', (t) =
   )
 })
 
+test('volumes and the export folder are read and checked', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  const folder = path.join(os.tmpdir(), 'tband-exports')
+  write(file, { volume: 0.5, clickVolume: 0, exportFolder: folder })
+  t.deepEqual(readSettings(file, 'linux'), {
+    values: { volume: 0.5, clickVolume: 0, exportFolder: folder },
+    problems: [],
+  })
+  write(file, { volume: 1.5, clickVolume: -1, exportFolder: 'exports' })
+  const { values, problems } = readSettings(file, 'linux')
+  t.deepEqual(values, {})
+  t.deepEqual(
+    problems.map((problem) => problem.replace(file, 'FILE')),
+    [
+      '"volume" in FILE must be a number from 0 to 1, so it was skipped',
+      '"clickVolume" in FILE must be a number from 0 to 1, so it was skipped',
+      '"exportFolder" in FILE must be a full path, starting from the top of the disk, so it was skipped',
+    ]
+  )
+})
+
 test('a broken or missing settings file reads as no settings', (t) => {
   const directory = temporary()
   t.deepEqual(readSettings(path.join(directory, 'none.json')), {

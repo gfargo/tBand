@@ -570,6 +570,15 @@ if (cli.flags.calibrate) {
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
 const band = new Band(SAMPLE_RATE, song, { undoNotes: options.undo })
 band.file = opened?.file
+band.exportFolder = options.exportFolder
+if (options.volume !== undefined) {
+  band.engine.masterVolume = options.volume
+}
+
+if (options.clickVolume !== undefined) {
+  band.engine.metronomeVolume = options.clickVolume
+}
+
 band.defaultQuantize = parseQuantize(options.quantize) ?? band.defaultQuantize
 // The grid picked in the app is where the next new song starts.
 band.onQuantize = (quantize) => {
