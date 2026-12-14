@@ -95,6 +95,32 @@ test.serial('a small window says how to turn the pages', async (t) => {
   t.regex(second!, /page 2 of/v)
 })
 
+test.serial(
+  'the help names Page Up and Down, the keys that turn it',
+  async (t) => {
+    const { shown } = await frames(MIN_COLUMNS, MIN_ROWS, [
+      '?',
+      PAGE_DOWN,
+      PAGE_DOWN,
+      PAGE_DOWN,
+      PAGE_DOWN,
+    ])
+    const pages = Number(
+      /PgDn more below \(page 1 of (?<pages>\d+)\)/v.exec(shown[0]!)?.groups?.[
+        'pages'
+      ]
+    )
+    t.true(pages > 1 && pages <= 5)
+    t.regex(
+      shown[1]!,
+      /PgUp (?:PgDn more above and below|more above) \(page 2 of/v
+    )
+    t.true(shown.at(-1)!.includes(`PgUp more above (page ${pages} of`))
+    // ↑ ↓ shape the sound here, so the help never offers them for its pages.
+    t.notRegex(shown.join('\n'), /[↑↓] more/v)
+  }
+)
+
 test.serial('a big window shows the help on one page', async (t) => {
   const { shown } = await frames(160, 40, ['?'])
   t.notRegex(shown[0]!, /more below|PgDn/v)
