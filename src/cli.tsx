@@ -505,7 +505,8 @@ switch (command) {
 
     const beat = (tick: number) => {
       const beats = tick / 96
-      return `${Math.floor(beats / 4) + 1}.${(Math.floor(beats) % 4) + 1}.${Math.round((beats % 1) * 4) + 1}`
+      // Bar, beat and the sixteenth the tick falls in, from 1.1.1.
+      return `${Math.floor(beats / 4) + 1}.${(Math.floor(beats) % 4) + 1}.${Math.floor((beats % 1) * 4) + 1}`
     }
 
     for (const event of converted.events) {

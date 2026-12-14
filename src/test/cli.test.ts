@@ -109,6 +109,34 @@ test('export names its file after the song, and keeps a file already there', (t)
   fs.rmSync(directory, { recursive: true })
 })
 
+test('convert lists a note late in a beat in the sixteenth it falls in', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-late-'))
+  const song = path.join(directory, 'late.json')
+  // Tick 90 of a 96-tick beat: in its fourth sixteenth, near the next beat.
+  const note = { tick: 90, length: 48, velocity: 0.8, notes: [60], cycle: -1 }
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'Late',
+      loopTicks: 384,
+      tracks: [
+        { layers: [] },
+        { layers: [] },
+        { layers: [] },
+        { layers: [{ events: [note] }] },
+      ],
+    })
+  )
+  const file = path.join(directory, 'late.mid')
+  t.is(run('export', file, '--song', song).status, 0)
+  const result = run('convert', file, '--track', 'lead', '--quantize', 'off')
+  t.is(result.status, 0, result.stderr)
+  t.regex(result.stdout, /^1\.1\.4 +C4 /mv)
+  fs.rmSync(directory, { recursive: true })
+})
+
 test('export names a song that was never saved', (t) => {
   const result = run('export', 'out.wav', '--song', 'never-saved')
   t.is(result.status, 1)
