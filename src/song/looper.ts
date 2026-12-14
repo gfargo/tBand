@@ -145,6 +145,11 @@ export class Looper {
   */
   nextScene: number | undefined
   /**
+  Whether `armed` came from a scene change, with the band playing on into
+  a scene with no loop yet, rather than from the record key.
+  */
+  private armedByScene = false
+  /**
   With `--sync`: where bars start, so the loop plays in time with the other
   apps. Without it the looper keeps its own time.
   */
@@ -343,6 +348,7 @@ export class Looper {
     this.anchor = this.startFrame()
     this.lastCycle = 0
     this.state = 'armed'
+    this.armedByScene = false
     this.engine.cancel()
     this.changed()
   }
@@ -390,8 +396,10 @@ export class Looper {
 
   /**
   Play another scene. While the loop plays it starts on the next bar, from
-  its top; stopped, or waiting for a first note, it's there right away.
-  Recording stops when the scene changes.
+  its top; stopped, or waiting for a first note, it's there right away. A
+  scene with a loop also waits for the next bar when the band played on into
+  an empty scene and its click is counting. Recording stops when the scene
+  changes.
   */
   goToScene(index: number): SceneChange {
     if (index < 0 || index >= this.song.scenes.length) {
@@ -415,6 +423,18 @@ export class Looper {
     if (
       this.hasLoop &&
       (this.state === 'playing' || this.state === 'overdub')
+    ) {
+      this.nextScene = index
+      this.changed()
+      return 'next-bar'
+    }
+
+    // Moved on from a playing loop into an empty scene, the click keeps the
+    // bars going: a scene with a loop comes in on the next of them.
+    if (
+      this.state === 'armed' &&
+      this.armedByScene &&
+      (this.song.scenes[index]?.loopTicks ?? 0) > 0
     ) {
       this.nextScene = index
       this.changed()
@@ -459,6 +479,7 @@ export class Looper {
 
     // A scene with no loop yet waits for its first note, the click going on.
     this.state = this.hasLoop ? 'playing' : 'armed'
+    this.armedByScene = this.state === 'armed'
     this.changed()
   }
 
@@ -550,6 +571,8 @@ export class Looper {
       this.scheduledTick = undefined
       this.checkedBar = undefined
       this.state = 'first'
+      // Recording here: a scene picked to come next waits no longer.
+      this.nextScene = undefined
       this.changed()
     }
 
@@ -925,8 +948,9 @@ export class Looper {
     let toTick = Math.max(fromTick, this.tickAt(to))
     if (
       this.nextScene !== undefined &&
-      this.hasLoop &&
-      (this.state === 'playing' || this.state === 'overdub')
+      ((this.hasLoop &&
+        (this.state === 'playing' || this.state === 'overdub')) ||
+        this.state === 'armed')
     ) {
       const bar = Math.ceil(fromTick / BAR_TICKS) * BAR_TICKS
       if (bar < toTick) {
