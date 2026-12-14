@@ -22,6 +22,7 @@ import {
 import { readMidi } from './convert/midi-file.js'
 import { findRecorder } from './convert/recorder.js'
 import {
+  fitRecording,
   hitsToEvents,
   leftOut,
   notesToEvents,
@@ -479,20 +480,23 @@ switch (command) {
         fail(`Couldn't read ${input}: ${(error as Error).message}`)
       }
 
+      const audio = fitRecording(decoded.data, decoded.sampleRate, placement)
       const analysis = analyse(
-        decoded.data,
+        audio,
         decoded.sampleRate,
         kind === 'drums' ? 'hits' : 'notes'
       )
-      converted =
-        kind === 'drums'
+      converted = {
+        ...(kind === 'drums'
           ? hitsToEvents(analysis.hits, placement)
           : notesToEvents(
               analysis.notes,
               kind,
               { key: song.key, scale: song.scale, octave: 0, snap: 'scale' },
               placement
-            )
+            )),
+        cut: audio.length < decoded.data.length,
+      }
     }
 
     const beat = (tick: number) => {

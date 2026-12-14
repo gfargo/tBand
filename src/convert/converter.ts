@@ -39,6 +39,7 @@ import {
   type RecorderCommand,
 } from './recorder.js'
 import {
+  fitRecording,
   hitsToEvents,
   leftOut,
   notesToEvents,
@@ -359,8 +360,14 @@ export class Converter implements ConvertControls {
       grid: quantizeTicks(song.quantize),
     }
     const label = band.trackLabel(track)
+    // A kit alone places no hits, so it can use all of the recording.
+    const heard =
+      kind === 'drums' && this.drumTarget === 'kit'
+        ? audio
+        : fitRecording(audio, rate, placement)
+    const cut = heard.length < audio.length
     if (kind === 'drums') {
-      const analysis = analyse(audio, rate, 'hits')
+      const analysis = analyse(heard, rate, 'hits')
       if (analysis.hits.length === 0) {
         return "Didn't hear any hits. Try tapping or beatboxing closer to the mic."
       }
@@ -402,7 +409,7 @@ export class Converter implements ConvertControls {
       }
 
       if (this.drumTarget !== 'kit') {
-        const converted = hitsToEvents(hits, placement)
+        const converted = { ...hitsToEvents(hits, placement), cut }
         band.looper.addLayer(track, converted.events, converted.loopTicks)
         parts.push(
           `Added the beat to ${label} as a new layer; Backspace undoes it.`
@@ -417,22 +424,25 @@ export class Converter implements ConvertControls {
       return parts.join(' ')
     }
 
-    const analysis = analyse(audio, rate, 'notes')
+    const analysis = analyse(heard, rate, 'notes')
     if (analysis.notes.length === 0) {
       return "Didn't hear any clear notes. Hum or sing one note at a time, close to the mic."
     }
 
-    const converted = notesToEvents(
-      analysis.notes,
-      kind,
-      {
-        key: song.key,
-        scale: song.scale,
-        octave: band.song.tracks[track]!.octave,
-        snap: this.snap,
-      },
-      placement
-    )
+    const converted = {
+      ...notesToEvents(
+        analysis.notes,
+        kind,
+        {
+          key: song.key,
+          scale: song.scale,
+          octave: band.song.tracks[track]!.octave,
+          snap: this.snap,
+        },
+        placement
+      ),
+      cut,
+    }
     band.looper.addLayer(track, converted.events, converted.loopTicks)
     band.changed()
     const flats = usesFlats(song.key)

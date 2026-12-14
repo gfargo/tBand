@@ -6,6 +6,8 @@ import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { hum, RATE } from './helpers.js'
 import { parseMidi } from './midi-file.js'
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
@@ -229,4 +231,19 @@ test('--key on a saved song moves its notes, as the app does', (t) => {
   )
   t.deepEqual(notes, [38, 41])
   fs.rmSync(directory, { recursive: true })
+})
+
+test('convert listens to a long WAV only as far as eight bars', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-long-'))
+  const file = path.join(directory, 'long.wav')
+  // 20 notes two beats apart at 192 BPM: ten bars, two past the longest
+  // loop.
+  const melody = Array.from({ length: 20 }, (_, index) =>
+    index % 2 === 0 ? 60 : 67
+  )
+  fs.writeFileSync(file, encodeWav(hum(melody, 60 / 96), RATE, 1))
+  const result = run('convert', file, '--track', 'lead', '--tempo', '192')
+  t.is(result.status, 0, result.stderr)
+  t.regex(result.stdout, /^16 notes in 8 bars at 192 BPM$/mv)
+  t.regex(result.stdout, /^Left out the recording past 8 bars\.$/mv)
 })

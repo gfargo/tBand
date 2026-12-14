@@ -12,6 +12,7 @@ import { analyse } from '../convert/analyse.js'
 import { Converter } from '../convert/converter.js'
 import { makeKit } from '../convert/kit.js'
 import {
+  fitRecording,
   hitsToEvents,
   leftOut,
   notesToEvents,
@@ -104,6 +105,49 @@ test('notes land on the grid, in the scale and in the track range', (t) => {
   t.true(chords.events.every((event) => event.notes!.length >= 3))
 })
 
+test('with no loop, only as much of a recording as fits is listened to', (t) => {
+  // At 192 BPM, 20 notes a beat of 96 BPM apart: ten bars of 192, two past
+  // the longest loop.
+  const melody = Array.from(
+    { length: 20 },
+    (_, index) => [60, 63, 65, 67, 70, 67][index % 6]!
+  )
+  const audio = hum(melody, BEAT)
+  const placement = { startTick: 0, tempo: 192, loopTicks: 0, grid: 24 }
+  const fitted = fitRecording(audio, RATE, placement)
+  // Eight bars of 1.25 seconds, and a second more.
+  t.is(fitted.length, 11 * RATE)
+  t.is(fitRecording(audio, RATE, { ...placement, loopTicks: BAR_TICKS }), audio)
+  const short = hum([60, 63], BEAT)
+  t.is(fitRecording(short, RATE, placement), short)
+
+  const musical = {
+    key: cMinor,
+    scale: 'pentatonic' as const,
+    octave: 0,
+    snap: 'scale' as const,
+  }
+  const all = analyse(audio, RATE, 'notes')
+  const heard = analyse(fitted, RATE, 'notes')
+  t.is(heard.seconds, 11)
+  const whole = notesToEvents(all.notes, 'lead', musical, placement)
+  const part = notesToEvents(heard.notes, 'lead', musical, placement)
+  t.is(part.loopTicks, 8 * BAR_TICKS)
+  t.is(part.events.length, 16)
+  // The same notes; levels move in the fourth decimal place at most.
+  const unlevelled = (events: typeof part.events) =>
+    events.map(({ velocity, ...event }) => event)
+  t.deepEqual(unlevelled(part.events), unlevelled(whole.events))
+  for (const [index, event] of part.events.entries()) {
+    t.true(Math.abs(event.velocity - whole.events[index]!.velocity) < 0.001)
+  }
+
+  t.is(
+    leftOut({ ...part, cut: true }, 'note'),
+    'Left out the recording past 8 bars.'
+  )
+})
+
 test('octave shifts move a melody near the middle of a range', (t) => {
   t.is(octaveShift([60, 62, 64], 43), -24)
   t.is(octaveShift([60, 62, 64], 67), 0)
@@ -174,6 +218,32 @@ test('the Convert screen adds a file as a layer that undo removes', async (t) =>
   t.regex(converter.getState().status ?? '', /Added 4 notes/v)
   band.undo()
   t.is(lead.layers.length, 0)
+  await converter.dispose()
+})
+
+test('the Convert screen listens to a long file only as far as it fits', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-wav-'))
+  const file = path.join(directory, 'long.wav')
+  const melody = Array.from({ length: 20 }, (_, index) =>
+    index % 2 === 0 ? 60 : 67
+  )
+  fs.writeFileSync(file, encodeWav(hum(melody, BEAT), RATE, 1))
+  const band = new Band(RATE)
+  band.setTempo(192)
+  band.selectTrack(3)
+  const converter = new Converter(band, { files: [file], directory })
+  converter.run()
+  for (let tries = 0; tries < 100 && converter.getState().busy; tries++) {
+    // eslint-disable-next-line no-await-in-loop
+    await wait(100)
+  }
+
+  t.is(band.song.loopTicks, 8 * BAR_TICKS)
+  t.is(band.song.tracks[3]!.layers[0]!.events.length, 16)
+  t.regex(
+    converter.getState().status ?? '',
+    /Left out the recording past 8 bars\./v
+  )
   await converter.dispose()
 })
 
