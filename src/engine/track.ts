@@ -25,6 +25,34 @@ export type DrumSounds = (
   tweak: DrumPadTweak
 ) => Float32Array
 
+/**
+Gives a bass, chords or lead track playing a slice set (`sound.sampleSet`)
+the sound for a note, already pitched, at `sampleRate`. Undefined plays
+nothing: a note out of the set's range, or a set that isn't loaded.
+*/
+export type NoteSamples = (
+  sound: Sound,
+  note: number,
+  sampleRate: number
+) => Float32Array | undefined
+
+/**
+A track with no slice sets to play.
+*/
+export const noNoteSamples: NoteSamples = () => undefined
+
+/**
+A note from a slice set, sounding: held until its key is let go, then faded
+out over the sound's release.
+*/
+type NoteVoice = { note: number; voice: SampleVoice; held: boolean }
+
+/**
+How loud a slice plays at full velocity: slices are cut from recordings that
+can peak at full scale, and a chord plays several at once.
+*/
+const SAMPLE_LEVEL = 0.6
+
 export const DEFAULT_TWEAK: DrumPadTweak = {
   tune: 0,
   decay: 1,
@@ -83,6 +111,10 @@ export class TrackChannel {
   private readonly synthVoices: SynthVoice[] = []
   private sampleVoices: SampleVoice[] = []
   /**
+  Notes playing from a slice set.
+  */
+  private noteVoices: NoteVoice[] = []
+  /**
   Notes held down, oldest first (for mono last-note priority).
   */
   private readonly noteStack: Array<{ note: number; velocity: number }> = []
@@ -133,6 +165,10 @@ export class TrackChannel {
   Whether the track may rest at all.
   */
   rests = true
+  /**
+  Where notes from a slice set come from.
+  */
+  noteSamples: NoteSamples = noNoteSamples
 
   constructor(
     sound: Sound,
@@ -163,11 +199,25 @@ export class TrackChannel {
   get voicesActive(): number {
     return this.sound.kind === 'drums'
       ? this.sampleVoices.length
-      : this.synthVoices.filter((voice) => voice.active).length
+      : this.synthVoices.filter((voice) => voice.active).length +
+          this.noteVoices.length
+  }
+
+  /**
+  Whether notes play from a slice set rather than the synth.
+  */
+  get sampled(): boolean {
+    return this.sound.kind !== 'drums' && this.sound.sampleSet !== undefined
   }
 
   setSound(sound: Sound): void {
     const kindChanged = sound.kind !== this.sound.kind
+    if (sound !== this.sound) {
+      // Another sound, perhaps a set cut again under the same name: look
+      // its pads up afresh.
+      this.drumKey = ''
+    }
+
     this.sound = sound
     if (kindChanged) {
       this.allNotesOff(true)
@@ -224,6 +274,11 @@ export class TrackChannel {
   }
 
   noteOn(note: number, velocity: number): void {
+    if (this.sampled) {
+      this.sampleOn(note, velocity)
+      return
+    }
+
     const patch = this.sound.synth
     if (!patch) {
       return
@@ -250,6 +305,57 @@ export class TrackChannel {
     voice.start(note, velocity, patch, false)
   }
 
+  /**
+  Play a note from the slice set: the set's sound for it, at the velocity,
+  cut off by the next note when the sound is mono.
+  */
+  private sampleOn(note: number, velocity: number): void {
+    const sound = this.noteSamples(this.sound, note, this.sampleRate)
+    if (sound === undefined) {
+      return
+    }
+
+    const patch = this.sound.synth
+    const mono = patch?.mono === true
+    for (const playing of this.noteVoices) {
+      if (!mono && playing.note !== note) {
+        continue
+      }
+
+      playing.held = false
+      playing.voice.choke(this.sampleRate, STEAL_FADE)
+    }
+
+    const sensitivity = patch?.velocity ?? 0.5
+    const gain = SAMPLE_LEVEL * (1 - sensitivity * (1 - velocity))
+    this.noteVoices.push({
+      note,
+      voice: new SampleVoice(sound, gain, 0, undefined, String(note)),
+      held: true,
+    })
+    const ringing = this.noteVoices.filter(({ voice }) => !voice.isFading)
+    if (ringing.length > POLYPHONY[this.sound.kind]) {
+      ringing[0]!.voice.choke(this.sampleRate, STEAL_FADE)
+    }
+  }
+
+  /**
+  Let go of slice-set notes: fade them out over the sound's release.
+  */
+  private sampleOff(which: (playing: NoteVoice) => boolean, hard = false) {
+    const release = hard
+      ? STEAL_FADE
+      : Math.max(0.005, this.sound.synth?.ampEnv.release ?? 0.2)
+    for (const playing of this.noteVoices) {
+      if (!playing.held || !which(playing)) {
+        continue
+      }
+
+      playing.held = false
+      playing.voice.choke(this.sampleRate, release)
+    }
+  }
+
   noteOff(note: number): void {
     const patch = this.sound.synth
     const index = this.noteStack.findIndex((held) => held.note === note)
@@ -257,7 +363,8 @@ export class TrackChannel {
       this.noteStack.splice(index, 1)
     }
 
-    if (patch?.mono) {
+    this.sampleOff((playing) => playing.note === note)
+    if (patch?.mono && !this.sampled) {
       const voice = this.synthVoices[0]
       if (voice?.note !== note) {
         return
@@ -295,6 +402,12 @@ export class TrackChannel {
       for (const voice of this.sampleVoices) {
         voice.choke(this.sampleRate)
       }
+
+      for (const { voice } of this.noteVoices) {
+        voice.choke(this.sampleRate)
+      }
+    } else {
+      this.sampleOff(() => true)
     }
   }
 
@@ -364,6 +477,7 @@ export class TrackChannel {
   private restInstead(count: number, tempo: number, audible: boolean): boolean {
     this.quiet =
       this.sampleVoices.length === 0 &&
+      this.noteVoices.length === 0 &&
       this.synthVoices.every((voice) => !voice.active)
     if (!this.quiet) {
       this.resting = false
@@ -494,6 +608,12 @@ export class TrackChannel {
         }
       }
 
+      // Notes from a slice set, which can ring on just after the track
+      // goes back to its synth.
+      for (const { voice } of this.noteVoices) {
+        voice.render(dryLeft, dryRight, start, size)
+      }
+
       // Effects, per sample within the block.
       const { tone } = modulation
       const drive = Math.max(
@@ -583,6 +703,7 @@ export class TrackChannel {
     }
 
     this.sampleVoices = this.sampleVoices.filter((voice) => !voice.done)
+    this.noteVoices = this.noteVoices.filter(({ voice }) => !voice.done)
     // Meters fall back slowly so a hit is visible.
     this.meter = Math.max(peak, this.meter * 0.85)
     if (this.quiet) {

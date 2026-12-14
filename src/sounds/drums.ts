@@ -15,8 +15,15 @@ recording on the Convert screen lands here too.
 */
 const sampleSets = new Map<string, SoundSet>()
 
+/**
+Pad sounds tuned or shortened, by kit, pad and tweak.
+*/
+const shaped = new Map<string, Float32Array>()
+
 export const addSampleSet = (set: SoundSet): void => {
   sampleSets.set(set.name.toLowerCase(), set)
+  // A kit loaded again, such as a slice set cut again, has new sounds.
+  shaped.clear()
 }
 
 /**
@@ -34,8 +41,6 @@ export const loadDrumFolder = (
 
 const setFor = (kit: string): SoundSet =>
   sampleSets.get(kit.toLowerCase()) ?? kitSounds(findKit(kit) ?? KITS[0]!)
-
-const shaped = new Map<string, Float32Array>()
 
 /**
 The engine's drum sound source: synthesized kits and sample kits, tuned and

@@ -17,6 +17,7 @@ import {
   type Key,
 } from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
+import { loadSet, loadSongSets, noteSamples } from '../sounds/sets.js'
 import {
   loadSongSampleKits,
   saveUserKit,
@@ -176,6 +177,7 @@ export class Band {
       drumSounds,
       song.tempo
     )
+    this.engine.playSetsFrom(noteSamples)
     this.looper = new Looper(song, this.engine, sampleRate, undoNotes)
     this.looper.onChange = () => {
       // Once the scene that waited has started, its word has done its job.
@@ -515,9 +517,29 @@ export class Band {
 
   setSound(sound: Sound): void {
     this.releaseAll()
-    this.trackState.sound = cloneSound(sound)
+    const next = cloneSound(sound)
+    const label = this.trackLabel(this.track)
+    // A slice set is read from its folder each time it's picked, so a set
+    // cut again in tSampler plays as it is now.
+    let problems: string[] = []
+    if (next.sampleSet !== undefined) {
+      const result = loadSet(next, this.sampleRate)
+      if (!result.loaded) {
+        this.say(`${label} can't play ${sound.name}: ${result.problems[0]}`)
+        return
+      }
+
+      problems = result.problems
+    }
+
+    this.trackState.sound = next
     this.syncTrack(this.track)
-    this.say(`${this.trackLabel(this.track)}: ${sound.name}`)
+    this.say(
+      [
+        `${label}: ${sound.name}`,
+        ...problems.map((problem) => `skipped ${problem}`),
+      ].join('; ')
+    )
   }
 
   /**
@@ -1147,6 +1169,7 @@ export class Band {
     this.keyChanges.clear()
     this.sceneEdits.clear()
     const missing = loadSongSampleKits(song.tracks.map((track) => track.sound))
+    const sets = loadSongSets(song.tracks, this.sampleRate)
     Object.assign(this.song, song)
     this.engine.tempo = song.tempo
     this.onTempo?.(song.tempo)
@@ -1162,9 +1185,13 @@ export class Band {
     }
 
     this.say(
-      missing.length > 0
-        ? `Loaded ${song.name}; can't find its drum samples in ${missing[0]}`
-        : `Loaded ${song.name}`
+      [
+        `Loaded ${song.name}`,
+        ...missing
+          .slice(0, 1)
+          .map((folder) => `can't find its drum samples in ${folder}`),
+        ...sets,
+      ].join('; ')
     )
   }
 

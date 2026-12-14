@@ -32,7 +32,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       ['Z–M A–J Q–U', 'play (Shift: accent)'],
       ['1–4  Tab', 'pick a track (⇧Tab back)'],
-      [', .  [ ]', 'kit, octave down / up'],
+      [', .  [ ]', 'kit or slice set, octave'],
       ['← →', 'tone (⇧ bigger steps)'],
       ['↑ ↓', 'echo, reverb (⇧ bigger)'],
       ['6  7', 'mute / solo'],

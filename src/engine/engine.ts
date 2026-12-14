@@ -3,7 +3,12 @@ import { Limiter } from '@gfargo/tsoundkit/dsp'
 import { SYNTH_RATE } from '../drums/synth.js'
 import type { PadId } from '../drums/pads.js'
 import type { Sound } from './patch.js'
-import { SILENCE, TrackChannel, type DrumSounds } from './track.js'
+import {
+  SILENCE,
+  TrackChannel,
+  type DrumSounds,
+  type NoteSamples,
+} from './track.js'
 import { MasterBus, Reverb } from './units.js'
 import { SampleVoice } from './voice.js'
 
@@ -76,6 +81,15 @@ export class Engine {
     this.limiter = new Limiter({ sampleRate })
     this.out = [new Float32Array(2048), new Float32Array(2048)]
     this.send = [new Float32Array(2048), new Float32Array(2048)]
+  }
+
+  /**
+  Have bass, chords and lead find the notes of slice sets in `source`.
+  */
+  playSetsFrom(source: NoteSamples): void {
+    for (const track of this.tracks) {
+      track.noteSamples = source
+    }
   }
 
   /**

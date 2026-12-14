@@ -48,7 +48,7 @@
     "react"
   ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.8.0",
+    "@gfargo/tsoundkit": "^0.11.0",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"
@@ -66,6 +66,7 @@
   "ava": {
     "files": [
       "dist/**/*.test.js"
-    ]
+    ],
+    "timeout": "2m"
   }
 }

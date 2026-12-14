@@ -239,6 +239,10 @@ export type Macros = {
   space: number
 }
 
+export type SampleMode = 'pitched' | 'keys'
+
+export const SAMPLE_MODES: readonly SampleMode[] = ['pitched', 'keys']
+
 /**
 Everything one track sounds like. Drum kits name a set of drum sounds and
 carry per-pad tweaks; the other tracks carry a synth patch.
@@ -257,6 +261,18 @@ export type Sound = {
   song finds the kit again when it's opened.
   */
   samples?: string
+  /**
+  The slice set this sound plays, by its folder name in tSoundKit's shared
+  slices folder (cut in tSampler). On drums its slices are the pads, in pad
+  order; on bass, chords and lead it's an instrument played from each note.
+  */
+  sampleSet?: string
+  /**
+  How bass, chords or lead play a slice set: `pitched` moves the nearest
+  slice to each note, `keys` puts slice 1 on C3, slice 2 on the key above
+  and so on.
+  */
+  sampleMode?: SampleMode
   pads?: Partial<Record<string, DrumPadTweak>>
   lfo1: Lfo
   lfo2: Lfo

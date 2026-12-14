@@ -46,6 +46,7 @@ import {
 } from './settings.js'
 import { loadDrumFolder } from './sounds/drums.js'
 import { LIBRARY } from './sounds/library.js'
+import { loadSongSets } from './sounds/sets.js'
 import {
   addSampleKit,
   loadSongSampleKits,
@@ -82,7 +83,8 @@ const cli = meow(
     $ tband convert <file.wav|.mid>   Show the notes or hits in a recording
                                       or a MIDI file, and with --out, write
                                       them as MIDI
-    $ tband kits                      List the sounds for every track
+    $ tband kits                      List the sounds and slice sets for
+                                      every track
 
   Options
     --song, -s       A song to open: a name or a .json file. A new name
@@ -287,6 +289,13 @@ for (const folder of loadSongSampleKits(
   notices.push(`Can't find this song's drum samples in ${folder}`)
 }
 
+// Slice sets are read from tSoundKit's shared folder; a track whose set is
+// gone plays its first built-in sound instead.
+const slicesNotices = loadSongSets(song.tracks, SAMPLE_RATE).map(
+  (notice) => `${notice[0]!.toUpperCase()}${notice.slice(1)}`
+)
+notices.push(...slicesNotices)
+
 // A new song starts at the tempo, key and scale in the settings file; a
 // saved song keeps its own unless a flag says otherwise.
 const start = opened?.fresh === false ? flags : options
@@ -389,6 +398,10 @@ switch (command) {
       fail(
         `Scene ${song.scene + 1} of ${song.name} has nothing recorded yet; pick another with --scene.`
       )
+    }
+
+    for (const notice of slicesNotices) {
+      console.error(notice)
     }
 
     // A file named on the command line is written over, as asked. One named

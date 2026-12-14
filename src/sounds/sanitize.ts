@@ -2,10 +2,13 @@ import { PADS } from '../drums/pads.js'
 import {
   cloneSound,
   MATRIX_SLOTS,
+  SAMPLE_MODES,
   type ModulationSlot,
+  type SampleMode,
   type Sound,
 } from '../engine/patch.js'
 import { everyParameter } from '../ui/parameters.js'
+import { isSetName } from './sets.js'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -43,6 +46,25 @@ const shapedLike = <T>(base: T, saved: unknown): T => {
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value))
+
+/**
+A slice set is kept by its folder name, and played the way it was.
+*/
+const keepSampleSet = (sound: Sound, saved: Record<string, unknown>): void => {
+  if (!isSetName(saved['sampleSet'])) {
+    return
+  }
+
+  sound.sampleSet = saved['sampleSet']
+  if (sound.kind === 'drums') {
+    return
+  }
+
+  const mode = saved['sampleMode']
+  sound.sampleMode = SAMPLE_MODES.includes(mode as SampleMode)
+    ? (mode as SampleMode)
+    : 'pitched'
+}
 
 /**
 A sound read from a song or kit file, made safe to play: every setting it
@@ -106,6 +128,8 @@ export const sanitizeSound = (saved: unknown, base: Sound): Sound => {
   if (base.synth) {
     sound.synth = shapedLike(base.synth, saved['synth'])
   }
+
+  keepSampleSet(sound, saved)
 
   if (base.kind === 'drums') {
     if (typeof saved['drumKit'] === 'string') {

@@ -9,6 +9,7 @@ import {
 import { PADS } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
+import { noteSamples } from '../sounds/sets.js'
 import { Looper } from './looper.js'
 import { heardEvents, isAudible, PPQ, type Song } from './song.js'
 
@@ -103,6 +104,7 @@ export const createBouncer = (
     drumSounds,
     copy.tempo
   )
+  engine.playSetsFrom(noteSamples)
   for (const [index, track] of copy.tracks.entries()) {
     const channel = engine.tracks[index]!
     channel.muted = track.muted

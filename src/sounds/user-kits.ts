@@ -5,6 +5,7 @@ import { configDirectory, fileSlug, writeFileAtomic } from '../song/song.js'
 import { loadDrumFolder } from './drums.js'
 import { LIBRARY } from './library.js'
 import { sanitizeSound } from './sanitize.js'
+import { setSoundsFor } from './sets.js'
 
 export const kitsDirectory = (kind: TrackKind): string =>
   path.join(configDirectory(), 'kits', kind)
@@ -125,14 +126,22 @@ export const loadUserKits = (kind: TrackKind): Sound[] => {
 }
 
 /**
-Every kit for a track: the built-in ones, the user's, then the ones made
-with --samples.
+Every kit for a track: the built-in ones, the user's, the ones made with
+--samples, then the slice sets it can play.
 */
 export const soundsFor = (kind: TrackKind): Sound[] => {
   const kits = [...LIBRARY[kind], ...loadUserKits(kind)]
   const names = new Set(kits.map((kit) => kit.name))
+  const samples = sampleKits.filter(
+    (kit) => kit.kind === kind && !names.has(kit.name)
+  )
+  for (const kit of samples) {
+    names.add(kit.name)
+  }
+
   return [
     ...kits,
-    ...sampleKits.filter((kit) => kit.kind === kind && !names.has(kit.name)),
+    ...samples,
+    ...setSoundsFor(kind).filter((sound) => !names.has(sound.name)),
   ]
 }
