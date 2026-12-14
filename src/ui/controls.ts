@@ -13,6 +13,11 @@ import {
 } from '../song/browser.js'
 import { MAX_SCENES } from '../song/song.js'
 import { parameterName, parametersFor, sectionStep } from './parameters.js'
+import {
+  nextRollSetting,
+  type RollPlacement,
+  type RollSetting,
+} from './roll-layout.js'
 import { sharedAction, type BandAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
@@ -88,6 +93,10 @@ export type ControlsState = {
   The song's new name as it's typed, while renaming.
   */
   readonly naming: string | undefined
+  /**
+  Where the piano roll of the selected track goes on the play screen.
+  */
+  readonly roll: RollSetting
 }
 
 /**
@@ -112,6 +121,18 @@ export type ControlsOptions = {
   Hand the terminal back to the shell (Ctrl+Z). The loop stops first.
   */
   readonly onSuspend?: () => void
+  /**
+  Where the piano roll starts: hidden unless given.
+  */
+  readonly initialRoll?: RollSetting
+  /**
+  Where a roll set to `setting` would go in the window now, to say so when
+  it doesn't fit.
+  */
+  readonly placeRoll?: (
+    setting: RollSetting,
+    room: { width: number; height: number }
+  ) => RollPlacement['kind']
 }
 
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
@@ -200,6 +221,8 @@ export class Controls {
   private readonly convert: ControlsOptions['convert']
   private readonly onQuit: ControlsOptions['onQuit']
   private readonly onSuspend: ControlsOptions['onSuspend']
+  private readonly placeRoll: ControlsOptions['placeRoll']
+  private room = { width: 80, height: 24 }
   private confirmText: string | undefined
 
   constructor({
@@ -208,11 +231,14 @@ export class Controls {
     convert,
     onQuit,
     onSuspend,
+    initialRoll = 'off',
+    placeRoll,
   }: ControlsOptions) {
     this.band = band
     this.convert = convert
     this.onQuit = onQuit
     this.onSuspend = onSuspend
+    this.placeRoll = placeRoll
     this.state = {
       view: initialView,
       showHelp: false,
@@ -226,6 +252,7 @@ export class Controls {
       confirm: undefined,
       browser: undefined,
       naming: undefined,
+      roll: initialRoll,
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -948,9 +975,46 @@ export class Controls {
         break
       }
 
+      case '`': {
+        if (!press.shift) {
+          this.cycleRoll()
+        }
+
+        break
+      }
+
       default: {
         break
       }
+    }
+  }
+
+  /**
+  The window's size as last drawn, for saying where the piano roll went.
+  */
+  setRoom(room: { width: number; height: number }): void {
+    this.room = room
+  }
+
+  /**
+  Show the piano roll below the keys, then beside them, then hide it, and
+  say where it went.
+  */
+  private cycleRoll(): void {
+    const roll = nextRollSetting(this.state.roll)
+    this.set({ roll })
+    if (roll === 'off') {
+      this.band.say('Piano roll hidden')
+      return
+    }
+
+    const placed = this.placeRoll?.(roll, this.room) ?? roll
+    if (placed === 'hidden') {
+      this.band.say('No room for the piano roll: make the window taller')
+    } else if (placed === roll) {
+      this.band.say(`Piano roll ${roll} the keys`)
+    } else {
+      this.band.say(`Piano roll ${placed} the keys: no room ${roll} them`)
     }
   }
 

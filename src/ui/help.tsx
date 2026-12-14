@@ -36,6 +36,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['↑ ↓', 'echo, reverb (⇧ bigger)'],
       ['6  7', 'mute / solo'],
       ['/', 'next scene, at a bar line'],
+      ['`', 'piano roll: below, beside, off'],
     ],
   ],
   [

@@ -74,6 +74,10 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     keys: chars('/', false),
     label: 'Next scene, on the next bar',
   },
+  roll: {
+    keys: chars('`', false),
+    label: 'Piano roll below or beside the keys, or off',
+  },
   pad: { keys: chars('p'), label: 'Hear the pad (Sound)' },
   reset: { keys: chars('l'), label: 'Reset (Sound)' },
   arrows: {

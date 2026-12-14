@@ -410,6 +410,22 @@ export class Band {
   }
 
   /**
+  The notes held on the selected track's keys right now.
+  */
+  heldNotes(): Set<number> {
+    const notes = new Set<number>()
+    for (const { track, played } of this.held.values()) {
+      if (track === this.track && played.kind === 'notes') {
+        for (const note of played.notes) {
+          notes.add(note)
+        }
+      }
+    }
+
+    return notes
+  }
+
+  /**
   Play a drum pad from the screen (the Sound screen's audition).
   */
   audition(pad: PadId = 'kick'): void {

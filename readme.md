@@ -70,6 +70,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `;`                         | The Layers screen: mute or delete any take        |
 | `'`                         | The Scenes screen: add, copy and switch loops     |
 | `/`                         | Next scene, on the next bar                       |
+| `` ` ``                     | Piano roll below or beside the keys, or hidden    |
 | `?`                         | Show every key                                    |
 | `Esc`                       | Back, or silence everything                       |
 | `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)        |
@@ -105,6 +106,10 @@ Press `;` for the Layers screen to see every layer on the track, oldest first, w
 Notes snap to the quantize grid: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
 ![Playing the drums track over the loop](media/tband-play-drums.png)
+
+### Piano roll
+
+Press `` ` `` to see the selected track's loop as a piano roll under the keys, again to move it beside them, and again to hide it. Each note gets a row, named for the song's key, with the notes outside the key dimmed; on the drums track each pad the loop uses gets a row. Bar numbers run along the top with `│` at each bar, `┊` at each beat and `·` on the grid. Notes in the newest layer, the one `Delete` takes back, start with `●` and hold with `━`; older ones with `•` and `─`. Accents start with `◆` (`♦` in an older layer). While the loop plays, `▼` over the bar numbers marks where it is (red while recording) and the notes sounding show in reverse video; the names of notes you hold light up. The roll shrinks to fit: when it has more notes than rows, neighbouring notes share a row (`F2+`), the keys go down to one line each to make room, and beside the keys becomes below them in a narrow window. When even a small roll has no room, it hides and says so. Muted layers don't show, as they don't play.
 
 ## Scenes
 
