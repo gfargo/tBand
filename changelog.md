@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/gfargo/tBand/compare/v0.12.0...v0.13.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* play tSampler sets on every track ([7942386](https://github.com/gfargo/tBand/commit/79423861cd319f7a86bed5d2eb9f749193977f3c))
+
 ## [0.12.0](https://github.com/gfargo/tBand/compare/v0.11.1...v0.12.0) (2026-12-14)
 
 
