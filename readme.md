@@ -7,7 +7,7 @@
 
 A four-track groovebox for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
-Play drums, bass, chords and lead on your keyboard, locked to a key so nothing sounds wrong. Loop what you play, layer more on top, and shape every sound. Hum a melody or beatbox into the mic, and tBand turns it into notes, chords or a brand-new drum kit. Every sound is synthesized by tBand itself, so there's nothing to download.
+Play drums, bass, chords and lead on your keyboard, locked to a key so nothing sounds wrong. Loop what you play, layer more on top, and shape every sound. Hum a melody or beatbox into the mic, and tBand turns it into notes, chords or a brand-new drum kit. Every built-in sound is synthesized by tBand itself, so there's nothing to download, and sounds you cut into slices in [tSampler](https://github.com/gfargo/tSampler) play on any track.
 
 ![tBand looping drums, bass and chords while a lead line is played on the keyboard](media/tband-loop.gif)
 
@@ -16,6 +16,7 @@ Play drums, bass, chords and lead on your keyboard, locked to a key so nothing s
 - **A smart looper** that starts on your first note, rounds to whole bars, and keeps every overdub as a layer you can undo
 - **Scenes:** up to eight loops in a song, such as a verse and a chorus, switched on the bar
 - **A full synth per track:** two oscillators with FM and unison, a filter, envelopes, two LFOs, six modulation slots and an effects chain
+- **Your own sounds:** play slice sets cut in tSampler as a drum kit, or as an instrument pitched to every note
 - **Audio to music:** hum, sing or beatbox into the mic, or load a WAV, and get a bass line, a lead, chords, a beat or a new kit
 - **MIDI and WAV export**, and songs that save when you quit
 
@@ -53,7 +54,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | Keys                        | What they do                                      |
 | --------------------------- | ------------------------------------------------- |
 | `1`–`4` / `Tab`             | Pick a track (`Shift+Tab` goes back)              |
-| `,` `.`                     | Previous / next sound                             |
+| `,` `.`                     | Previous / next sound, slice sets included        |
 | `[` `]`                     | Octave down / up                                  |
 | `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)   |
 | `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)    |
@@ -92,6 +93,15 @@ Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR`
 | Lead   | Soft Square, Saw Lead, Whistle, Sync Sweep, Flute-ish, Chip, Mono Glide, Pluck Arp |
 
 `tband kits` lists them all with a short description, along with any you've saved.
+
+### Slice sets
+
+Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tSampler) show up at the end of each track's sound list as `Set:` and the set's name, so `,` and `.` reach them like any other sound, and `tband kits` lists them.
+
+- **On drums,** a set of hits is a kit: slice 1 on the kick, then the snare, clap, rim, hat, open hat, low, mid and high toms, crash, ride and cowbell. Pads with no slice keep the Circuit sound, and slices past the twelfth are left out. Tune, decay, level and pan each pad as on any kit.
+- **On bass, chords and lead,** a set plays as an instrument: each note plays the slice nearest to it, pitched up or down to the note, up to three octaves away. Instrument sets, whose slices know their notes, come first in the list; a set of hits plays too, from its first slice at middle C. On the Sound screen, `Play as` switches to `keys`, with slice 1 on C3, slice 2 on the key above and so on (the chromatic scale reaches every slice), and `Release`, `Velocity` and `Mono` shape how the slices play. The effects work as on any sound, and chords play a slice for each note.
+
+Sets live in the folder every tSoundKit app shares: `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows, or `$TSOUNDKIT_SLICES_DIR` when that's set to an absolute path. tBand reads a set each time you pick it, so one you cut again plays as it is now. The song remembers the set by name and plays it again when you open the song, and export and bounce play it too. If the set is gone by then, the track plays its first sound (Circuit, Round Sub, Glass Keys or Soft Square) and tBand says so.
 
 `--samples <folder>` plays a folder of your own drum WAVs (kick.wav, snare.wav, ...) as a drum kit. It sits in the kit list with the others, so `,` and `.` can get back to it, and the song remembers the folder, so it plays the same kit when you open it again. Each file can last up to 20 seconds; a longer one, or one that isn't a WAV, is skipped with a message and its pad keeps the built-in sound. A song or kit file with a setting tBand can't use plays that setting as the built-in sound has it.
 
@@ -201,7 +211,7 @@ tband convert tpiano-loop.mid --track lead               # a MIDI file's notes, 
 tband                           Play
 tband export [file.wav|.mid]    Write a saved song (--song) to a file
 tband convert <file.wav|.mid>   Show the notes or hits in a recording or MIDI file; --out writes MIDI
-tband kits                      List the sounds for every track
+tband kits                      List the sounds and slice sets for every track
 
 --song, -s     A song to open: a name or a .json file (a new one starts a new song)
 --tempo, -t    Tempo in BPM (40-240)
