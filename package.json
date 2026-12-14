@@ -25,6 +25,7 @@
     "prepack": "yarn build",
     "lint": "prettier --check . && xo",
     "lint:fix": "prettier --write . && xo --fix",
+    "screenshots": "node scripts/screenshots.mjs",
     "pretest": "yarn build",
     "test": "ava"
   },
