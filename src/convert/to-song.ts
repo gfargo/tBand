@@ -59,6 +59,11 @@ export type Converted = {
   again.
   */
   folded: number
+  /**
+  Whether the recording ran on past the longest loop and the rest of it was
+  left out unheard.
+  */
+  cut?: boolean
 }
 
 export const plural = (count: number, word: string): string =>
@@ -66,9 +71,14 @@ export const plural = (count: number, word: string): string =>
 
 /**
 What fell past the longest loop and was left out, or past the loop and was
-laid over it again, as a sentence, or ''.
+laid over it again, as a sentence, or ''. A recording cut short at the
+longest loop says so, as what was past it wasn't counted.
 */
 export const leftOut = (converted: Converted, word: string): string => {
+  if (converted.cut === true) {
+    return `Left out the recording past ${plural(MAX_CONVERTED_BARS, 'bar')}.`
+  }
+
   const bars = plural(converted.loopTicks / BAR_TICKS, 'bar')
   if (converted.dropped > 0) {
     return `Left out ${plural(converted.dropped, word)} past ${bars}.`
@@ -80,6 +90,27 @@ export const leftOut = (converted: Converted, word: string): string => {
 }
 
 const ticksPerSecond = (tempo: number) => (tempo * PPQ) / 60
+
+/**
+The start of a recording that can land in a song with no loop yet: the
+longest loop a recording sets, from where the recording starts, and a second
+more for the last note to end. What comes later is left out anyway, and
+listening to it took most of the time on a long file. With a loop, all of
+the recording folds onto it, so all of it stays.
+*/
+export const fitRecording = (
+  audio: Float32Array,
+  rate: number,
+  placement: Placement
+): Float32Array => {
+  if (placement.loopTicks > 0) {
+    return audio
+  }
+
+  const ticks = MAX_CONVERTED_BARS * BAR_TICKS - placement.startTick
+  const frames = Math.ceil((ticks / ticksPerSecond(placement.tempo) + 1) * rate)
+  return audio.length > frames ? audio.subarray(0, frames) : audio
+}
 
 const snapTick = (tick: number, grid: number) =>
   grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
