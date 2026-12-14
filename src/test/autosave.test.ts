@@ -12,6 +12,15 @@ const wait = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
+/**
+Wait for the save timer, then for the save it starts, which is written in
+the background.
+*/
+const saved = async (autosaver: Autosaver, ms = 40) => {
+  await wait(ms)
+  await autosaver.settled()
+}
+
 const withFile = () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
   return path.join(directory, 'jam.json')
@@ -31,7 +40,7 @@ test('nothing recorded makes no file', async (t) => {
   const autosaver = new Autosaver(band, { delay: 10 })
   band.setTempo(120)
   band.toggleMetronome()
-  await wait(40)
+  await saved(autosaver)
   t.false(fs.existsSync(band.file))
   t.is(autosaver.saves, 0)
   autosaver.stop()
@@ -44,20 +53,20 @@ test('a new layer is saved a moment later, once', async (t) => {
   recordOne(band)
   band.setTempo(110)
   t.false(fs.existsSync(band.file))
-  await wait(40)
+  await saved(autosaver)
   t.is(autosaver.saves, 1)
   t.is(loadSong(band.file).tempo, 110)
   t.regex(band.message ?? '', /saves as you go/v)
 
   // A change that leaves the song as it was saves nothing new.
   band.say('hello')
-  await wait(40)
+  await saved(autosaver)
   t.is(autosaver.saves, 1)
 
   band.undo()
   band.setTempo(100)
   recordOne(band)
-  await wait(40)
+  await saved(autosaver)
   t.is(autosaver.saves, 2)
   t.is(loadSong(band.file).tempo, 100)
   autosaver.stop()
@@ -73,7 +82,7 @@ test('opening a saved song does not rewrite it', async (t) => {
   opened.file = file
   const autosaver = new Autosaver(opened, { delay: 10 })
   opened.say('Loaded')
-  await wait(40)
+  await saved(autosaver)
   t.is(autosaver.saves, 0)
   t.is(fs.statSync(file).mtimeMs, before)
   autosaver.stop()
@@ -85,7 +94,7 @@ test('after stop, nothing more is saved', async (t) => {
   const autosaver = new Autosaver(band, { delay: 10 })
   recordOne(band)
   autosaver.stop()
-  await wait(40)
+  await saved(autosaver)
   t.false(fs.existsSync(band.file))
 })
 
@@ -102,12 +111,12 @@ test('opening a song writes nothing until something in it changes', async (t) =>
   band.file = path.join(directory, 'jam.json')
   const autosaver = new Autosaver(band, { delay: 10 })
   band.open(other)
-  await wait(60)
+  await saved(autosaver, 60)
   t.is(fs.statSync(other).mtimeMs, written)
   t.is(autosaver.saves, 0)
   // A change after opening is saved as before.
   band.setTempo(101)
-  await wait(60)
+  await saved(autosaver, 60)
   t.is(autosaver.saves, 1)
   t.is(loadSong(other).tempo, 101)
   autosaver.stop()

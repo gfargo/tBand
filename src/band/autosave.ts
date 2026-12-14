@@ -73,6 +73,14 @@ export class Autosaver {
   }
 
   /**
+  Resolves once no save from the timer is still being written. Those saves
+  go to disk in the background, so the sound never waits on it.
+  */
+  async settled(): Promise<void> {
+    await this.saver.settled()
+  }
+
+  /**
   Something changed: save within `delay`. Changes come with every key press,
   so the first one starts the timer and the rest ride along with it.
   */

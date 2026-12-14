@@ -320,6 +320,8 @@ test('a tempo from another app is saved like any other', async (t) => {
   await new Promise((resolve) => {
     setTimeout(resolve, 50)
   })
+  // The save from the timer is written in the background.
+  await autosaver.settled()
   t.is(loadSong(band.file).tempo, 125)
   autosaver.stop()
   fs.rmSync(directory, { recursive: true })

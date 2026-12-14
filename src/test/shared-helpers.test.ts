@@ -115,11 +115,13 @@ test('a save that fails says so, stays said and stops saving', async (t) => {
   const autosaver = new Autosaver(band, { delay: 10 })
   recordOne(band)
   await wait(40)
+  await autosaver.settled()
   t.regex(band.message ?? '', /^Couldn't save: /v)
   // Once the folder could be made, nothing more is tried.
   fs.rmSync(blocked)
   band.setTempo(130)
   await wait(40)
+  await autosaver.settled()
   t.false(fs.existsSync(band.file))
   t.is(autosaver.saves, 0)
   t.regex(band.message ?? '', /^Couldn't save: /v)
