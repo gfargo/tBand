@@ -224,6 +224,32 @@ test('the Layers screen picks, mutes and deletes a layer', (t) => {
   controls.dispose()
 })
 
+test('on the Layers screen ← only mutes and → only turns on', (t) => {
+  const band = layered()
+  const controls = new Controls({ band })
+  const press = (flags: Parameters<typeof inkKey>[0]) => {
+    controls.handleInput('', inkKey(flags))
+  }
+
+  const muted = () => Boolean(band.song.tracks[0]!.layers[2]!.muted)
+  controls.handleInput(';', inkKey({}))
+  t.is(controls.getState().view, 'layers')
+  // An unmuted layer: → leaves it on, ← mutes it.
+  press({ rightArrow: true })
+  t.false(muted())
+  t.is(band.message, 'Layer 3 of 3 is already on')
+  press({ leftArrow: true })
+  t.true(muted())
+  // A muted layer: ← leaves it muted, → turns it back on.
+  press({ leftArrow: true })
+  t.true(muted())
+  t.is(band.message, 'Layer 3 of 3 is already muted')
+  press({ rightArrow: true })
+  t.false(muted())
+  t.is(band.message, 'Unmuted layer 3 of 3')
+  controls.dispose()
+})
+
 test('the Layers screen follows the track picked', (t) => {
   const band = layered()
   const controls = new Controls({ band, initialView: 'layers' })
