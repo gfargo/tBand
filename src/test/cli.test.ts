@@ -169,6 +169,14 @@ test('help, version and kits work without a terminal', (t) => {
   t.regex(kits.stdout, /drums:/v)
 })
 
+test('--help names every app --sync plays with, tBass too', (t) => {
+  const help = runBin('--help').stdout
+  const sync = help.slice(help.indexOf('--sync '), help.indexOf('--calibrate'))
+  for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass']) {
+    t.true(sync.includes(app), `--sync names ${app}`)
+  }
+})
+
 // Logs each time Ink or React is imported.
 const watchImports = `data:text/javascript,${encodeURIComponent(
   "import {registerHooks} from 'node:module'; registerHooks({resolve(name, context, next) { if (name === 'ink' || name === 'react') process.stderr.write('imported ' + name + '\\n'); return next(name, context) }})"
