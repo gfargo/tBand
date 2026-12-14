@@ -35,9 +35,9 @@ time to get the first notes rendered.
 const START_LEAD = 0.05
 
 /**
-Keeps the band in time with tPiano, tDrums or another tBand (`--sync`): its
-bars start on the shared grid's bars, and a tempo change on either side
-reaches the other.
+Keeps the band in time with tPiano, tDrums, tBass or another tBand
+(`--sync`): its bars start on the shared grid's bars, and a tempo change on
+either side reaches the other.
 
 Grid times are seconds on the link's clock. The band counts engine frames,
 heard a little after they're rendered, so times go through the frame the

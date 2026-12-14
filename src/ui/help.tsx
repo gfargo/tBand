@@ -6,6 +6,7 @@ import {
   helpPageStep,
   layoutHelp,
   KEY_RELEASE_TEXT,
+  type HelpPageKeys,
 } from '@gfargo/tsoundkit/ink'
 import { keysFor } from './keys.js'
 
@@ -143,6 +144,12 @@ export const helpPageKey = (key: Key): -1 | 0 | 1 =>
   (key.pageUp || key.pageDown) && !key.ctrl && !key.meta ? helpPageStep(key) : 0
 
 /**
+The keys the help's page line names, back then on: the ones that turn its
+pages, not the ↑ ↓ it would name by default, which shape the sound here.
+*/
+export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
+
+/**
 The footer while the help is open.
 */
 export const helpFooter = (props: HelpProps): string =>
@@ -180,6 +187,7 @@ export default function Help(props: HelpProps) {
       keyRelease={mode}
       keyColor="cyan"
       page={Math.min(page, pages - 1)}
+      pageKeys={HELP_PAGE_KEYS}
     />
   )
 }

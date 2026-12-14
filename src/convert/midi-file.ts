@@ -1,7 +1,7 @@
 /**
 Reads Standard MIDI Files: the notes, the tempo and time signature, track
-names, and where the file ends. Enough to bring a loop from tPiano, tDrums
-or a DAW onto a track. tSoundKit only writes MIDI, so tBand reads it here.
+names, and where the file ends. Enough to bring a loop from tPiano, tDrums,
+tBass or a DAW onto a track. tSoundKit only writes MIDI, so tBand reads it here.
 */
 
 /**

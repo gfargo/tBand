@@ -116,8 +116,8 @@ const cli = meow(
                      the one that was playing when the song was saved)
     --undo           Recorded notes Backspace can take back, 0-${MAX_UNDO_STEPS}
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
-    --sync           Play in time with tPiano, tDrums or tBand running with
-                     --sync in another terminal
+    --sync           Play in time with tPiano, tDrums, tBand or tBass running
+                     with --sync in another terminal
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, and
                      the result is saved as your latency setting

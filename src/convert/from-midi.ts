@@ -85,8 +85,14 @@ export const midiParts = (file: MidiFile): MidiPart[] => {
       : first.track - second.track
   })
   // Two parts with one name (a track on two channels) say which is which.
+  // Count first: renaming one along the way would leave the last bare.
+  const uses = new Map<string, number>()
+  for (const { name } of list) {
+    uses.set(name, (uses.get(name) ?? 0) + 1)
+  }
+
   for (const part of list) {
-    if (list.filter((each) => each.name === part.name).length > 1) {
+    if (uses.get(part.name)! > 1) {
       part.name = `${part.name} (channel ${part.notes[0]!.channel + 1})`
     }
   }

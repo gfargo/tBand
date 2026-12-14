@@ -342,10 +342,12 @@ export class Band {
     } else {
       if (state.sound.kind === 'chords') {
         this.previousChord = played.notes
-        // A new chord replaces the one still ringing from another key.
+        // A new chord replaces the one still ringing from another key. Its
+        // notes stop on the new chord's frame, queued first, so the notes
+        // both chords share keep ringing.
         for (const [other, held] of this.held) {
           if (held.track === track && held.played.kind === 'notes') {
-            this.keyUp(other)
+            this.keyUp(other, start)
           }
         }
       }
@@ -378,7 +380,11 @@ export class Band {
     return true
   }
 
-  keyUp(key: string): void {
+  /**
+  Let go of a key. `at` is the engine frame its notes stop on; by default the
+  frame a key played now would start on.
+  */
+  keyUp(key: string, at?: number): void {
     const lower = key.toLowerCase()
     const held = this.held.get(lower)
     if (!held) {
@@ -389,7 +395,7 @@ export class Band {
     if (held.played.kind === 'notes') {
       // A note still waiting for its strum is let go right after it starts,
       // not before, or it would ring until something stops every note.
-      const end = this.liveFrame()
+      const end = at ?? this.liveFrame()
       for (const [index, note] of held.played.notes.entries()) {
         this.engine.schedule(Math.max(held.onFrames[index] ?? end, end), {
           type: 'noteOff',

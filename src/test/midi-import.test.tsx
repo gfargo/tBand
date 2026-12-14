@@ -41,6 +41,14 @@ A pattern saved by `tdrums export beat.mid`: the default first pattern at
 const TDRUMS_BEAT =
   'TVRoZAAAAAYAAAABAGBNVHJrAAAAtwD/AxB0RHJ1bXMgcGF0dGVybiAxAP9RAwknwAD/WAQEAhgIAJkkfACZKlwMiSQAAIkqACSZKlwAmS5cDIkqAACJLgAkmSRcAJknXACZKlwMiSQAAIknAACJKgAkmSpcAJkuXAyJKgAAiS4AJJkkfACZKlwMiSQAAIkqACSZKlwAmS5cDIkqAACJLgAkmSRcAJknXACZKlwMiSQAAIknAACJKgAkmSpcAJkuXAyJKgAAiS4AJP8vAA=='
 
+/**
+A pattern saved by `tbass export line.mid`: the default first pattern at
+120 BPM, one bar of General MIDI synth bass on channel 1, with accents as
+louder notes and slides as notes that run into the next.
+*/
+const TBASS_LINE =
+  'TVRoZAAAAAYAAAABAGBNVHJrAAAAmQD/Aw90QmFzcyBwYXR0ZXJuIDEA/1EDB6EgAP9YBAQCGAgAwCYAkCR4DIAkAAyQJFQMgCQADJAwVBiQJFQCgDAACoAkACSQJ3gMgCcADJAkVAyAJAAMkCtUGJAfVAKAKwAKgB8ADJAkeAyAJAAkkCJUGJAkVAKAIgAKgCQADJAneBiQKVQCgCcACoApAAyQMHgMgDAADP8vAA=='
+
 const bytes = (base64: string) => new Uint8Array(Buffer.from(base64, 'base64'))
 
 const inScale: MidiMusical = {
@@ -126,6 +134,49 @@ test('a tDrums pattern plays the same pads', (t) => {
   )
 })
 
+test('a tBass line comes onto the bass note for note', (t) => {
+  const file = readMidi(bytes(TBASS_LINE))
+  t.is(file.tempo, 120)
+  t.is(file.end, BAR_TICKS)
+  const parts = midiParts(file)
+  t.deepEqual(
+    parts.map((part) => [part.name, part.drums]),
+    [['tBass pattern 1', false]]
+  )
+  const melodic = partsFor(parts, 'bass')
+  t.is(defaultPart(melodic, 'bass'), 0)
+  const bass = midiToEvents(file, melodic[0]!.notes, 'bass', {
+    ...asPlayed,
+    ...fresh,
+  })
+  t.is(bass.loopTicks, BAR_TICKS)
+  t.is(bass.dropped, 0)
+  t.deepEqual(
+    pitches(bass.events).flat(),
+    [36, 36, 48, 36, 39, 36, 43, 31, 36, 34, 36, 39, 41, 48]
+  )
+  // Accents are the louder notes.
+  t.deepEqual(
+    bass.events.map((event) => event.velocity > 0.9),
+    [
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]
+  )
+})
+
 /**
 A band with a bass line, a chord and a drum hit on a one-bar loop.
 */
@@ -194,6 +245,30 @@ test("tBand's own export comes back part by part", (t) => {
   })
   t.deepEqual(pitches(bass.events), [[36], [43]])
   t.is(bass.loopTicks, BAR_TICKS)
+})
+
+test('every part of a track on three channels says its channel', (t) => {
+  const note = (channel: number) => ({
+    track: 1,
+    channel,
+    note: 60,
+    tick: 0,
+    duration: 96,
+    velocity: 100,
+  })
+  const file: MidiFile = {
+    format: 1,
+    ticksPerBeat: 96,
+    tempo: undefined,
+    timeSignature: undefined,
+    trackNames: [undefined, 'Piano'],
+    notes: [note(0), note(1), note(2)],
+    end: 384,
+  }
+  t.deepEqual(
+    midiParts(file).map((part) => part.name),
+    ['Piano (channel 1)', 'Piano (channel 2)', 'Piano (channel 3)']
+  )
 })
 
 test('times scale from the file’s beat length, and snap to the grid', (t) => {

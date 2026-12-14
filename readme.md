@@ -162,9 +162,9 @@ Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or
 
 When you change the key or mode with a loop recorded, the bass, chords and lead move with it, each note to the same scale degree in the new key: from C minor to D major, the 3rd of C minor becomes the 3rd of D major, and a chord on the 4th stays on the 4th. A note outside the scale moves to the note outside the new scale in the same place, so changing key and back always gives you the notes you had. Drums stay as they are. `Backspace` on the Song screen takes back the last key change, notes and all, one change at a time, and anything you recorded since goes back to the old key with it (elsewhere `Backspace` still takes back notes). `--key` on a saved song moves its notes the same way. To change the key and leave the notes where you played them, set `Notes` to `stay as played`; the song remembers that choice.
 
-## Playing with tPiano and tDrums
+## Playing with tPiano, tDrums and tBass
 
-Start tBand with `--sync` to play in time with [tPiano](https://github.com/gfargo/tPiano), [tDrums](https://github.com/gfargo/tDrums) or another tBand running with `--sync` in another terminal:
+Start tBand with `--sync` to play in time with [tPiano](https://github.com/gfargo/tPiano), [tDrums](https://github.com/gfargo/tDrums), [tBass](https://github.com/gfargo/tBass) or another tBand running with `--sync` in another terminal:
 
 ```bash
 tdrums --sync    # in one terminal
@@ -191,7 +191,7 @@ With a loop playing, the mic records exactly one pass of the loop, starting at t
 
 ### MIDI files
 
-A `.mid` file, such as a loop saved from [tPiano](https://github.com/gfargo/tPiano) or [tDrums](https://github.com/gfargo/tDrums), or a part from your DAW, comes onto the track as a new layer, note for note. On bass, chords or lead, `Snap notes` moves each note into the song's scale, or set it to off to keep the notes as in the file; notes that start together and last as long as each other become one chord. On drums, the file's General MIDI drum notes (channel 10) play the pads they name, and notes with no pad here are left out. Drum parts only go on the drums track and the other parts only on the others. When a file has more than one part that fits the track, `Part` picks one (← →), or every part at once; tBand starts on a part named for the track, so its own exports come back where they were.
+A `.mid` file, such as a loop saved from [tPiano](https://github.com/gfargo/tPiano) or [tDrums](https://github.com/gfargo/tDrums), a line exported from [tBass](https://github.com/gfargo/tBass), or a part from your DAW, comes onto the track as a new layer, note for note. On bass, chords or lead, `Snap notes` moves each note into the song's scale, or set it to off to keep the notes as in the file; notes that start together and last as long as each other become one chord. On drums, the file's General MIDI drum notes (channel 10) play the pads they name, and notes with no pad here are left out. Drum parts only go on the drums track and the other parts only on the others. When a file has more than one part that fits the track, `Part` picks one (← →), or every part at once; tBand starts on a part named for the track, so its own exports come back where they were.
 
 With no loop yet, the file sets the loop's length, rounded up to whole bars (up to 32). With a loop, the file's notes start at its top, and any past its end are left out. Notes snap to the song's quantize grid, and the song keeps its tempo; the Convert screen says when the file was saved at another.
 
@@ -203,6 +203,7 @@ The same works from the command line:
 tband convert hum.wav --track bass                       # show the notes
 tband convert beatbox.wav --track drums --out beat.mid   # write them as MIDI
 tband convert tpiano-loop.mid --track lead               # a MIDI file's notes, snapped to the key
+tband convert tbass-line.mid --track bass                # a tBass line on the bass track
 ```
 
 ## Options
@@ -231,7 +232,7 @@ tband kits                      List the sounds and slice sets for every track
 --passes       With export: how many times to play the loop
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
---sync         Play in time with tPiano, tDrums or tBand running with --sync in another terminal
+--sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
