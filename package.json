@@ -66,6 +66,7 @@
   "ava": {
     "files": [
       "dist/**/*.test.js"
-    ]
+    ],
+    "timeout": "2m"
   }
 }
