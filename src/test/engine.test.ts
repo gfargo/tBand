@@ -52,6 +52,39 @@ for (const kind of TRACK_KINDS) {
   })
 }
 
+test('muting a track fades it out instead of clicking', (t) => {
+  // The largest jump between neighbouring samples in the block after the
+  // chords track is muted, or in the same block left playing.
+  const largestStep = (mute: boolean) => {
+    const engine = new Engine(
+      TRACK_KINDS.map((kind) => LIBRARY[kind][0]!),
+      RATE,
+      drumSounds,
+      100
+    )
+    for (const note of [60, 64]) {
+      engine.now({ type: 'noteOn', track: 2, note, velocity: 0.8 })
+    }
+
+    for (let block = 0; block < 40; block++) {
+      engine.render(256)
+    }
+
+    engine.tracks[2]!.muted = mute
+    const audio = engine.render(256)
+    let step = 0
+    for (let index = 2; index < audio.length; index += 2) {
+      step = Math.max(step, Math.abs(audio[index]! - audio[index - 2]!))
+    }
+
+    return step
+  }
+
+  const playing = largestStep(false)
+  const muted = largestStep(true)
+  t.true(muted < playing * 1.5, `${muted} against ${playing}`)
+})
+
 test('events land on the exact frame they were scheduled for', (t) => {
   const engine = new Engine(
     TRACK_KINDS.map((kind) => LIBRARY[kind][0]!),

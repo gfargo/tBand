@@ -112,6 +112,11 @@ export class TrackChannel {
   private voiceSeed = 1
   private smoothedVolume: number
   /**
+  1 while the track is heard, gliding to 0 when it is muted, so muting
+  fades rather than clicks.
+  */
+  private muteGain = 1
+  /**
   Whether no voice sounded this block, frames rendered since one last did,
   and when to next look at the tails.
   */
@@ -356,7 +361,7 @@ export class TrackChannel {
   /**
   With no voice sounding and every tail faded, move on without rendering.
   */
-  private restInstead(count: number, tempo: number): boolean {
+  private restInstead(count: number, tempo: number, audible: boolean): boolean {
     this.quiet =
       this.sampleVoices.length === 0 &&
       this.synthVoices.every((voice) => !voice.active)
@@ -371,7 +376,7 @@ export class TrackChannel {
       return false
     }
 
-    this.rest(count, tempo)
+    this.rest(count, tempo, audible)
     return true
   }
 
@@ -396,9 +401,10 @@ export class TrackChannel {
 
   /**
   What rendering silence changes, without the audio: the LFOs, the chorus
-  sweep, the volume's glide and the meter.
+  sweep, the volume's glide and the meter. A silent track's mute fade has
+  nothing to fade, so it lands at once.
   */
-  private rest(count: number, tempo: number): void {
+  private rest(count: number, tempo: number, audible: boolean): void {
     const { sound } = this
     for (let start = 0; start < count; start += CONTROL_RATE) {
       this.stepLfos(Math.min(CONTROL_RATE, count - start), tempo)
@@ -412,6 +418,7 @@ export class TrackChannel {
     const target = sound.volume * (sound.trim ?? 1)
     this.smoothedVolume =
       target + (this.smoothedVolume - target) * (1 - VOLUME_GLIDE) ** count
+    this.muteGain = audible ? 1 : 0
     this.meter *= 0.85
   }
 
@@ -440,7 +447,7 @@ export class TrackChannel {
     tempo: number,
     audible: boolean
   ): boolean {
-    if (this.restInstead(count, tempo)) {
+    if (this.restInstead(count, tempo, audible)) {
       return false
     }
 
@@ -559,7 +566,8 @@ export class TrackChannel {
         this.smoothedVolume +=
           (sound.volume * (sound.trim ?? 1) - this.smoothedVolume) *
           VOLUME_GLIDE
-        const gain = audible ? this.smoothedVolume : 0
+        this.muteGain += ((audible ? 1 : 0) - this.muteGain) * VOLUME_GLIDE
+        const gain = this.smoothedVolume * this.muteGain
         left = frame[0] * gain
         right = frame[1] * gain
         const target = offset + index
