@@ -158,6 +158,29 @@ test(', and . reach a set like any other sound', (t) => {
   t.is(band.trackState.sound.sampleSet, undefined)
 })
 
+test(', and . step over a set that can’t be played', (t) => {
+  // Newest first: these three lead the lead track's sets.
+  const now = Date.now() / 1000
+  for (const [index, name] of ['walk-1', 'walk-2', 'walk-3'].entries()) {
+    const folder = saveSet(name, [tone(220, 0.3)], 'instrument', [57])
+    fs.utimesSync(
+      path.join(folder, 'slices.json'),
+      now + 300 - index,
+      now + 300 - index
+    )
+    if (name === 'walk-2') {
+      fs.rmSync(path.join(folder, '01.wav'))
+    }
+  }
+
+  const band = playing('lead', 'walk-1')
+  band.stepSound(1)
+  t.is(band.trackState.sound.sampleSet, 'walk-3')
+  t.is(band.message, 'Lead: Set: walk-3')
+  band.stepSound(-1)
+  t.is(band.trackState.sound.sampleSet, 'walk-1')
+})
+
 test('a set of hits plays its slices on the pads, in pad order', (t) => {
   const hits = Array.from({ length: 14 }, (_, index) => hit(index))
   const folder = saveSet('pads', hits)
