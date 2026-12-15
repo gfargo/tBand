@@ -708,6 +708,11 @@ export class Controls {
         break
       }
 
+      case 'bringBack': {
+        this.bringBack()
+        break
+      }
+
       case 'clear': {
         this.clear('track', confirm)
         break
@@ -774,6 +779,24 @@ export class Controls {
       ),
       layer: this.newestLayer(),
     })
+  }
+
+  /**
+  Ctrl+Y: bring back what Backspace or Delete took back. Key changes and
+  scene changes can only be taken back for now.
+  */
+  private bringBack(): void {
+    const { band } = this
+    if (this.state.view === 'song') {
+      band.say('Ctrl+Y brings back notes and layers, not key changes')
+    } else if (this.state.view === 'scenes') {
+      band.say('Ctrl+Y brings back notes and layers, not scenes')
+    } else {
+      const layer = band.bringBack()
+      if (layer !== undefined && this.state.view === 'layers') {
+        this.set({ layer })
+      }
+    }
   }
 
   /**

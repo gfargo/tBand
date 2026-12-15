@@ -15,6 +15,7 @@ test('tBand has every shared action but saving MIDI, which its 9 would take', (t
     'playStop',
     'takeBackNote',
     'takeBackLayer',
+    'bringBack',
     'clear',
     'tempoDown',
     'tempoUp',
@@ -37,6 +38,7 @@ test('keys stand for the same actions as in tPiano and tDrums', (t) => {
   t.is(action('\u{7F}', { backspace: true }), 'takeBackNote')
   t.is(action('\u{7F}', { backspace: true, shift: true }), 'takeBackLayer')
   t.is(action('\u{7F}', { backspace: true, meta: true }), 'takeBackLayer')
+  t.is(action('y', { ctrl: true }), 'bringBack')
   t.is(action('\\'), 'clear')
   t.is(action('-'), 'tempoDown')
   t.is(action('_'), 'tempoDown')
@@ -59,6 +61,9 @@ test("tBand's own keys are not shared actions", (t) => {
   t.is(action('c'), undefined)
   t.is(action('1'), undefined)
   t.is(action('', { tab: true }), undefined)
+  // Y plays a note; only Ctrl+Y brings back.
+  t.is(action('y'), undefined)
+  t.is(action('Y', { shift: true }), undefined)
 })
 
 test('the help names the shared keys as before', (t) => {
@@ -69,7 +74,10 @@ test('the help names the shared keys as before', (t) => {
   )
   t.is(loop.get('record / close / overdub'), 'Enter')
   t.is(loop.get('play / stop'), 'Space')
-  t.is(loop.get('take back the last note (Delete: layer)'), 'Backspace')
+  t.is(
+    loop.get('take back a note / bring back (Delete: layer)'),
+    'Backspace  Ctrl+Y'
+  )
   t.is(loop.get('clear track / all (×2)'), '\\  |')
   t.is(loop.get('tempo (Shift: ±5)'), '- =')
   t.is(loop.get('tap the tempo'), '0')
