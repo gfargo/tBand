@@ -519,8 +519,16 @@ export class Band {
     const current = list.findIndex(
       (sound) => sound.name === this.trackState.sound.name
     )
-    const next = list[(current + direction + list.length) % list.length]!
-    this.setSound(next)
+    // A set that can't be played, such as one whose slices are gone, is
+    // stepped over, so the next press doesn't land on it again.
+    const before = this.trackState.sound
+    for (let step = 1; step < list.length; step++) {
+      const at = (current + direction * step) % list.length
+      this.setSound(list[(at + list.length) % list.length]!)
+      if (this.trackState.sound !== before) {
+        return
+      }
+    }
   }
 
   setSound(sound: Sound): void {
