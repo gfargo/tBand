@@ -23,6 +23,7 @@ import {
   loadSet,
   loadSongSets,
   noteSamples,
+  setPreview,
 } from '../sounds/sets.js'
 import {
   loadSongSampleKits,
@@ -173,6 +174,11 @@ export class Band {
   Counts the warm-ups started, so a newer one stops the one before.
   */
   private warmUps = 0
+  /**
+  Counts the set previews asked for, so a newer one, or a stop, drops one
+  still waiting to play.
+  */
+  private previews = 0
 
   constructor(
     readonly sampleRate: number,
@@ -509,6 +515,7 @@ export class Band {
     }
 
     this.releaseAll()
+    this.stopPreview()
     this.track = index
     this.looper.recordTrack = index
     this.previousChord = undefined
@@ -545,9 +552,50 @@ export class Band {
       const at = (current + direction * step) % list.length
       this.setSound(list[(at + list.length) % list.length]!)
       if (this.trackState.sound !== before) {
+        this.previewSet()
         return
       }
     }
+  }
+
+  /**
+  As , and . land on a slice set, play a taste of it (see setPreview) in
+  place of the one before, so you hear a set as you pass it; landing on any
+  other sound just stops the one before. It plays once the keys that came
+  in together are handled, and not at all if the sound changed meanwhile,
+  so holding , or . doesn't pile previews up. A set with nothing to play
+  stays quiet.
+  */
+  private previewSet(): void {
+    this.stopPreview()
+    const preview = this.previews
+    const { sound } = this.trackState
+    if (sound.sampleSet === undefined) {
+      return
+    }
+
+    setImmediate(() => {
+      if (preview !== this.previews || this.trackState.sound !== sound) {
+        return
+      }
+
+      const audio = setPreview(sound, this.sampleRate)
+      if (audio !== undefined) {
+        this.engine.now({
+          type: 'preview',
+          sound: audio,
+          gain: Math.min(1, sound.volume * (sound.trim ?? 1)),
+        })
+      }
+    })
+  }
+
+  /**
+  Fade out a set preview playing, and drop one waiting to play.
+  */
+  stopPreview(): void {
+    this.previews++
+    this.engine.now({ type: 'preview' })
   }
 
   setSound(sound: Sound): void {

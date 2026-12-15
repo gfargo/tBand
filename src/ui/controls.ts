@@ -742,6 +742,7 @@ export class Controls {
 
       case 'silence': {
         if (this.state.showHelp || this.state.view !== 'play') {
+          band.stopPreview()
           this.set({ showHelp: false, view: 'play' })
         } else {
           band.releaseAll()
