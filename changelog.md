@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.14.0](https://github.com/gfargo/tBand/compare/v0.13.0...v0.14.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* add a frameRate setting for how often the screen redraws ([1657e48](https://github.com/gfargo/tBand/commit/1657e48336e8ea00ba94fed80ae5f3290a25522f))
+* design pass on the header, keys, Layers and Convert screens ([45279f6](https://github.com/gfargo/tBand/commit/45279f695bbf2138ceffc62abe66462cd0a89b00))
+
+
+### 🐞 Bug Fixes
+
+* always name a slice set's drum kit after the set ([4ec083b](https://github.com/gfargo/tBand/commit/4ec083b41182caf80321d26c318368f62feb9cce))
+* keep a track's slice set in the song when the set is missing ([9b78863](https://github.com/gfargo/tBand/commit/9b788638f9ec8f4a53118a33a2c1fe29a06cc3c0))
+* let a mono slice-set note cut the last note's release ([da0a4c3](https://github.com/gfargo/tBand/commit/da0a4c3a26521b897e1cb416ad82fa8cc10737bc))
+* let go of slice sets no track plays ([179472b](https://github.com/gfargo/tBand/commit/179472bbfae91821760196c81d4d5db6d35c8685))
+* step over a slice set that can't be played ([2ae1b92](https://github.com/gfargo/tBand/commit/2ae1b92a82c9f92c36fee198373c6d7d2b835c7f))
+
+
+### 📝 Documentation
+
+* retake the screenshots ([c0ca9f6](https://github.com/gfargo/tBand/commit/c0ca9f67ce96f048bb3dfc338bd5af041c6d375a))
+
+
+### 🚀 Performance Improvements
+
+* pitch a slice set's notes before they first play ([605beb1](https://github.com/gfargo/tBand/commit/605beb19dda9b9ed1a1e07682239c6ef4f09feeb))
+* reuse a slice set that hasn't changed since it was read ([4821106](https://github.com/gfargo/tBand/commit/4821106c6b3d9b04be3edb799c51003715a88f00))
+
 ## [0.13.0](https://github.com/gfargo/tBand/compare/v0.12.0...v0.13.0) (2026-12-14)
 
 
