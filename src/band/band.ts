@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { setImmediate } from 'node:timers'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
@@ -31,6 +32,7 @@ import {
 import { bounceSongInSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
+  allScenes,
   copyScene,
   MAX_SCENES,
   MAX_TEMPO,
@@ -99,6 +101,17 @@ export const ACCENT_VELOCITY = 1
 The instrument as the screen sees it: four tracks, the looper and every
 action a key can take. The screen only draws; this does the work.
 */
+/**
+How many notes of a slice set are made ready at a time, between other work.
+*/
+const WARM_NOTES = 2
+
+/**
+The most notes made ready for each track: as many as a set's instrument
+keeps.
+*/
+const WARM_MOST = 64
+
 export class Band {
   song: Song
   engine: Engine
@@ -156,6 +169,10 @@ export class Band {
   private messageTimer: ReturnType<typeof setTimeout> | undefined
   private readonly keyChanges = new UndoHistory<KeyChange>(DEFAULT_UNDO_STEPS)
   private readonly sceneEdits = new UndoHistory<SceneEdit>(DEFAULT_UNDO_STEPS)
+  /**
+  Counts the warm-ups started, so a newer one stops the one before.
+  */
+  private warmUps = 0
 
   constructor(
     readonly sampleRate: number,
@@ -200,6 +217,8 @@ export class Band {
     for (let index = 0; index < song.tracks.length; index++) {
       this.syncTrack(index)
     }
+
+    this.warmSets()
   }
 
   /**
@@ -550,12 +569,66 @@ export class Band {
 
     this.trackState.sound = next
     this.syncTrack(this.track)
+    this.warmSets()
     this.say(
       [
         `${label}: ${sound.name}`,
         ...problems.map((problem) => `skipped ${problem}`),
       ].join('; ')
     )
+  }
+
+  /**
+  Pitch the notes each track's recorded parts play from its slice set ahead
+  of time, a few at a time between other work, so the first time a note
+  plays the engine doesn't pitch it in the middle of making the sound. A
+  track whose sound changes meanwhile is left alone, and the next warm-up
+  stops this one.
+  */
+  private warmSets(): void {
+    const warmUp = ++this.warmUps
+    const scenes = allScenes(this.song)
+    const notes: Array<{ index: number; sound: Sound; note: number }> = []
+    for (const [index, { sound }] of this.song.tracks.entries()) {
+      if (sound.kind === 'drums' || sound.sampleSet === undefined) {
+        continue
+      }
+
+      const played = new Set<number>()
+      for (const scene of scenes) {
+        for (const layer of scene.layers[index] ?? []) {
+          for (const event of layer.events) {
+            for (const note of event.notes ?? []) {
+              played.add(note)
+            }
+          }
+        }
+      }
+
+      for (const note of [...played].slice(0, WARM_MOST)) {
+        notes.push({ index, sound, note })
+      }
+    }
+
+    const step = () => {
+      if (warmUp !== this.warmUps) {
+        return
+      }
+
+      for (const { index, sound, note } of notes.splice(0, WARM_NOTES)) {
+        if (this.song.tracks[index]?.sound === sound) {
+          this.engine.tracks[index]?.noteSamples(sound, note, this.sampleRate)
+        }
+      }
+
+      if (notes.length > 0) {
+        setImmediate(step)
+      }
+    }
+
+    if (notes.length > 0) {
+      setImmediate(step)
+    }
   }
 
   /**
@@ -1196,6 +1269,7 @@ export class Band {
       this.syncTrack(index)
     }
 
+    this.warmSets()
     for (const watcher of this.loadWatchers) {
       watcher()
     }

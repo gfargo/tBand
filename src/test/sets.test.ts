@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { setImmediate } from 'node:timers'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
@@ -261,6 +262,47 @@ test('bass plays a set pitched to each note', (t) => {
   render(band, 1)
   t.is(band.engine.tracks[1]!.voicesActive, 0)
 })
+
+// Serial, so no other test's band changes the sets while this one waits.
+test.serial(
+  'the notes a track plays from a set are pitched before they play',
+  async (t) => {
+    saveSet('warm-hum', [tone(220, 0.5)], 'instrument', [57])
+    saveSet('warm-other', [tone(330, 0.5)], 'instrument', [57])
+    const band = new Band(RATE, recordedOn(3, [57, 60, 64]))
+    band.selectTrack(3)
+    const track = band.engine.tracks[3]!
+    const source = track.noteSamples
+    const made = new Map<string, Float32Array | undefined>()
+    track.noteSamples = (sound, note, sampleRate) => {
+      const samples = source(sound, note, sampleRate)
+      made.set(`${sound.sampleSet} ${note}`, samples)
+      return samples
+    }
+
+    const sets = band.sounds()
+    // A set changed straight away stops the warm-up for the one before.
+    band.setSound(sets.find((sound) => sound.name === 'Set: warm-other')!)
+    band.setSound(sets.find((sound) => sound.name === 'Set: warm-hum')!)
+    t.is(made.size, 0)
+    // The warm-up goes on between other work: wait for it.
+    for (let turns = 0; made.size < 3 && turns < 1000; turns++) {
+      // eslint-disable-next-line no-await-in-loop -- one turn at a time
+      await new Promise((resolve) => {
+        setImmediate(resolve)
+      })
+    }
+
+    t.deepEqual(
+      new Set(made.keys()),
+      new Set(['warm-hum 57', 'warm-hum 60', 'warm-hum 64'])
+    )
+    // Already made: playing the note takes the one kept.
+    const kept = made.get('warm-hum 60')
+    t.truthy(kept)
+    t.is(noteSamples(band.trackState.sound, 60, RATE), kept)
+  }
+)
 
 test('chords play one slice for each note of the chord', (t) => {
   saveSet('pad-hum', [tone(262, 1)], 'instrument', [60])
