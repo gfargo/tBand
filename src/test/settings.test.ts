@@ -158,6 +158,27 @@ test('volumes and the export folder are read and checked', (t) => {
   )
 })
 
+test('the frame rate is read and checked', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  for (const frameRate of [5, 12.5, 25, 60]) {
+    write(file, { frameRate })
+    t.deepEqual(readSettings(file, 'linux'), {
+      values: { frameRate },
+      problems: [],
+    })
+  }
+
+  for (const frameRate of [0, 4, 61, -25]) {
+    write(file, { frameRate })
+    const { values, problems } = readSettings(file, 'linux')
+    t.deepEqual(values, {})
+    t.deepEqual(
+      problems.map((problem) => problem.replace(file, 'FILE')),
+      ['"frameRate" in FILE must be a number from 5 to 60, so it was skipped']
+    )
+  }
+})
+
 test('a broken or missing settings file reads as no settings', (t) => {
   const directory = temporary()
   t.deepEqual(readSettings(path.join(directory, 'none.json')), {

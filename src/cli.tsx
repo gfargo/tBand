@@ -35,6 +35,7 @@ import { FLAGS } from './flags.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
+  DEFAULT_FRAME_RATE,
   flagName,
   keepSettings,
   keptBroken,
@@ -124,9 +125,11 @@ const cli = meow(
 
   Settings
     Options you use every time can go in ${settingsFile()}
-    as JSON: output, stream, latency, micLatency, mic, undo, and the tempo,
-    key, scale and quantize a new song starts with. Flags win over the
-    file. The grid you pick with 8 is kept there for the next new song.
+    as JSON: output, stream, latency, micLatency, mic, undo, frameRate
+    (how many times a second the screen redraws, 5-60, default 25; lower
+    it for a slow terminal), and the tempo, key, scale and quantize a new
+    song starts with. Flags win over the file. The grid you pick with 8 is
+    kept there for the next new song.
 
   Keys
     Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
@@ -664,14 +667,16 @@ if (process.stdin.isTTY) {
   process.stdin.setRawMode(true)
 }
 
+const frameRate = options.frameRate ?? DEFAULT_FRAME_RATE
 const app = render(
   <App
     band={band}
     converter={converter}
     initialView={initialView}
     sync={sync}
+    frameRate={frameRate}
   />,
-  RENDER_OPTIONS
+  { ...RENDER_OPTIONS, maxFps: frameRate }
 )
 
 /**
