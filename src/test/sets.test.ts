@@ -206,6 +206,19 @@ test('a set with fewer slices than pads keeps the built-in sounds on the rest', 
   )
 })
 
+test('a set plays as its own kit, whatever kit a file names', (t) => {
+  saveSet('kit-name-hits', [tone(900, 0.2)])
+  const circuit = drumSounds('Circuit', 'kick', TWEAK)
+  const sound = {
+    ...setSound({ name: 'kit-name-hits', kind: 'hits', slices: 1 }, 'drums'),
+    drumKit: 'Circuit',
+  }
+  t.true(loadSet(sound, RATE).loaded)
+  t.is(sound.drumKit, 'Set: kit-name-hits')
+  t.is(drumSounds('Set: kit-name-hits', 'kick', TWEAK).length, 0.2 * RATE)
+  t.deepEqual(drumSounds('Circuit', 'kick', TWEAK), circuit)
+})
+
 test('bass plays a set pitched to each note', (t) => {
   saveSet('bass-hum', [tone(110, 1)], 'instrument', [45])
   const band = playing('bass', 'bass-hum')

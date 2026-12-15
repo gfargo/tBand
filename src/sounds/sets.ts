@@ -225,7 +225,9 @@ export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
       }
     }
 
-    sound.drumKit ??= setSoundName(name)
+    // Named for the set, whatever a file says, so a set can't take the
+    // place of a built-in or saved kit.
+    sound.drumKit = setSoundName(name)
     addSampleSet({ name: sound.drumKit, sounds })
     kitsFromSets.set(sound.drumKit, name)
   }
