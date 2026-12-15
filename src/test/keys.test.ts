@@ -116,9 +116,9 @@ test('the help names the shared keys as before', (t) => {
     'Backspace  Ctrl+Y'
   )
   t.is(loop.get('clear track / all (×2)'), '\\  |')
-  t.is(loop.get('tempo (Shift: ±5)'), '- =')
-  t.is(loop.get('tap the tempo'), '0')
-  t.is(loop.get('click, grid, scale'), '5  8  9')
+  t.is(loop.get('tempo (Shift: ±5), tap it'), '- =  0')
+  t.is(loop.get('click, scale'), '5  9')
+  t.is(loop.get('grid (new notes), snap'), '8  *')
   const screens = new Map(
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1].map(
       ([keys, what]) => [what, keys]

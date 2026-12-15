@@ -1,5 +1,5 @@
 import { beatsBetween } from '@gfargo/tsoundkit/click'
-import { snapTick } from '@gfargo/tsoundkit/quantize'
+import { gridTicks, snapTick, type Quantize } from '@gfargo/tsoundkit/quantize'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
@@ -64,6 +64,25 @@ type RememberedNote = {
 }
 
 /**
+A track's notes snapped to the grid after they were recorded, with where
+each was and where it went, so Backspace can put them back. Once taken
+back it knows when, so Ctrl+Y brings it back in order with notes and layers.
+*/
+type RememberedSnap = {
+  track: number
+  /**
+  The track's layers in the scene it was snapped in.
+  */
+  layers: Layer[]
+  moves: Array<{ event: RecordedEvent; from: number; to: number }>
+  order?: number
+}
+
+const isSnap = (
+  item: RememberedNote | RememberedSnap
+): item is RememberedSnap => 'moves' in item
+
+/**
 A layer taken back whole, with its notes, kept so Ctrl+Y can bring it back.
 */
 type TakenLayer = TakenFrom & {
@@ -77,22 +96,37 @@ What taking back a note did:
 - `layer`: the newest layer wasn't recorded here (converted, or from an
   earlier session), so it went in one go.
 - `used-up`: the notes left were recorded too long ago to take back.
+- `unsnapped`: put back where they were played the notes a snap moved.
 - `nothing`: the track has nothing recorded.
 */
 export type NoteUndo =
   | { result: 'note'; event: RecordedEvent }
+  | { result: 'unsnapped'; moved: number }
   | { result: 'layer' | 'used-up' | 'nothing' }
 
 /**
 What bringing back did:
 - `note`: brought back that note (or drum hit).
 - `layer`: brought back a whole layer, now at `index` in the track's layers.
+- `snapped`: snapped the notes of a snap taken back to the grid again.
 - `nothing`: nothing taken back on the track can come back.
 */
 export type BringBack =
   | { result: 'note'; event: RecordedEvent }
   | { result: 'layer'; index: number }
+  | { result: 'snapped'; moved: number }
   | { result: 'nothing' }
+
+/**
+What snapping a track's notes to the grid did:
+- `snapped`: moved `moved` notes onto the `quantize` grid.
+- `on-grid`: every note is on the grid already.
+- `grid-off`: there's no grid to snap to.
+- `nothing`: the track has nothing recorded in this scene.
+*/
+export type TrackSnap =
+  | { result: 'snapped'; moved: number; quantize: Quantize }
+  | { result: 'on-grid' | 'grid-off' | 'nothing' }
 
 /**
 What picking a scene did:
@@ -158,7 +192,7 @@ export class Looper {
   /**
   Notes recorded this session, newest last, for taking back one at a time.
   */
-  private readonly notes: UndoHistory<RememberedNote>
+  private readonly notes: UndoHistory<RememberedNote | RememberedSnap>
   /**
   Layers recorded this session (not converted or loaded).
   */
@@ -724,16 +758,27 @@ export class Looper {
 
     // Notes recorded in another scene wait there for their own Backspace,
     // and notes on a layer taken back whole wait for it to come back.
+    // A snap waits in its own scene too.
     const taken = this.notes.takeBack({
-      matches: (note) =>
-        note.track === track && this.layerHolding(note) !== undefined,
-      isGone: (note) =>
-        this.layerHolding(note) === undefined &&
-        !this.inOtherScene(note) &&
-        !this.inTakenLayer(note),
+      matches: (item) =>
+        item.track === track &&
+        (isSnap(item)
+          ? item.layers === this.song.tracks[track]?.layers
+          : this.layerHolding(item) !== undefined),
+      isGone: (item) =>
+        isSnap(item)
+          ? !this.inSong(item.track, item.layers)
+          : this.layerHolding(item) === undefined &&
+            !this.inOtherScene(item) &&
+            !this.inTakenLayer(item),
     })
     if (!taken) {
       return { result: 'used-up' }
+    }
+
+    if (isSnap(taken)) {
+      taken.order = ++this.takeBacks
+      return { result: 'unsnapped', moved: this.moveEvents(taken, 'from') }
     }
 
     const layer = this.layerHolding(taken)!
@@ -859,15 +904,29 @@ export class Looper {
       (taken) => taken.track === track && taken.layers === layers
     )
     const note = this.notes.bringBack({
-      matches: (each) =>
-        each.track === track &&
-        each.from?.layers === layers &&
-        (newestLayer === undefined || each.from.order > newestLayer.order),
+      matches(each) {
+        const taken = isSnap(each)
+          ? { layers: each.layers, order: each.order }
+          : each.from
+        return (
+          each.track === track &&
+          taken?.layers === layers &&
+          taken.order !== undefined &&
+          (newestLayer === undefined || taken.order > newestLayer.order)
+        )
+      },
       isGone: (each) =>
-        each.from === undefined ||
-        !this.inSong(each.track, each.from.layers) ||
-        !this.canReturn(each),
+        isSnap(each)
+          ? each.order === undefined || !this.inSong(each.track, each.layers)
+          : each.from === undefined ||
+            !this.inSong(each.track, each.from.layers) ||
+            !this.canReturn(each),
     })
+    if (note && isSnap(note)) {
+      delete note.order
+      return { result: 'snapped', moved: this.moveEvents(note, 'to') }
+    }
+
     if (note?.from) {
       const { layer, index, position } = note.from
       layer.events.splice(
@@ -928,7 +987,7 @@ export class Looper {
     const gone = new Set(this.takenLayers.flatMap((taken) => taken.events))
     this.takenLayers = []
     if (gone.size > 0) {
-      this.notes.forget((note) => gone.has(note.event))
+      this.notes.forget((note) => !isSnap(note) && gone.has(note.event))
     }
   }
 
@@ -995,6 +1054,88 @@ export class Looper {
           layer.events.includes(note.event)
         )
     )
+  }
+
+  /**
+  Snap a track's notes in the scene playing to the grid, as if each had
+  been played on it: notes recorded with the grid off, or on another grid.
+  Lengths stay, notes still held stay where they are, and a note snapped
+  onto the loop's end wraps round to its start. Backspace takes the snap
+  back, in turn with notes, and Ctrl+Y does it again.
+  */
+  snapTrack(track: number): TrackSnap {
+    const state = this.song.tracks[track]
+    const current = this.recording.get(track)
+    const layers = [...(state?.layers ?? []), ...(current ? [current] : [])]
+    const events = layers.flatMap((layer) => layer.events)
+    if (!state || !this.hasLoop || events.length === 0) {
+      return { result: 'nothing' }
+    }
+
+    const { quantize } = this.song
+    if (gridTicks(quantize, PPQ) === 0) {
+      return { result: 'grid-off' }
+    }
+
+    const held = new Set([...this.held].map((handle) => handle.event))
+    const moves = []
+    for (const event of events) {
+      const to = snapTick(event.tick, quantize, PPQ, {
+        loop: this.song.loopTicks,
+      })
+      if (!held.has(event) && to !== event.tick) {
+        moves.push({ event, from: event.tick, to })
+      }
+    }
+
+    if (moves.length === 0) {
+      return { result: 'on-grid' }
+    }
+
+    const snap: RememberedSnap = { track, layers: state.layers, moves }
+    const moved = this.moveEvents(snap, 'to')
+    // Something new: what was taken back can no longer come back.
+    this.dropTakenLayers()
+    this.notes.add(snap)
+    return { result: 'snapped', moved, quantize }
+  }
+
+  /**
+  Move a snap's notes to where it put them, or back where they were played.
+  A note moved from behind the playhead to just ahead of it waits for the
+  next pass, so it isn't heard twice. Returns how many moved.
+  */
+  private moveEvents(snap: RememberedSnap, where: 'from' | 'to'): number {
+    const loop = this.song.loopTicks
+    const playing =
+      this.hasLoop && (this.state === 'playing' || this.state === 'overdub')
+    const now = this.tickAt(this.engine.frame)
+    const pass = playing ? Math.floor(now / loop) : 0
+    const playhead = now - pass * loop
+    const current = this.recording.get(snap.track)
+    let moved = 0
+    for (const move of snap.moves) {
+      const { event } = move
+      const kept =
+        current?.events.includes(event) === true ||
+        snap.layers.some((layer) => layer.events.includes(event))
+      if (!kept) {
+        continue
+      }
+
+      const tick = move[where]
+      if (playing && event.tick < playhead && tick >= playhead) {
+        event.cycle = Math.max(event.cycle, pass)
+      }
+
+      event.tick = tick
+      moved++
+    }
+
+    this.reschedule()
+    this.engine.now({ type: 'allOff', track: snap.track })
+    this.changed()
+    return moved
   }
 
   /**
@@ -1117,7 +1258,9 @@ export class Looper {
     })
     // Something new: what was taken back can no longer come back.
     this.dropTakenLayers()
-    this.notes.forget((note) => note.from !== undefined)
+    this.notes.forget((note) =>
+      isSnap(note) ? note.order !== undefined : note.from !== undefined
+    )
     this.reschedule()
     this.changed()
   }

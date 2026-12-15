@@ -146,9 +146,9 @@ test('help shows the grid', (t) => {
   const { lastFrame } = render(
     <Help width={98} height={27} mode="native" quantize="1/32" />
   )
-  t.regex(lastFrame() ?? '', /5 {2}8 {2}9 +click, grid 1\/32, scale/v)
+  t.regex(lastFrame() ?? '', /8 {2}\* +grid 1\/32 \(new notes\), snap/v)
   const off = render(
     <Help width={78} height={21} mode="native" quantize="off" />
   )
-  t.regex(off.lastFrame() ?? '', /click, grid off, scale/v)
+  t.regex(off.lastFrame() ?? '', /grid off \(new notes\)/v)
 })

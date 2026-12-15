@@ -11,13 +11,14 @@ import {
 import { keysFor } from './keys.js'
 
 /**
-The help line for the click, grid and scale keys. The help screen adds the
-grid recorded notes snap to now.
+The help line for 8, the grid new notes snap to, and *, which snaps the
+notes already on the track to it. The help screen adds the grid it's on now.
+It stays short enough to keep the help on one page at 80 by 24.
 */
-const GRID_ENTRY = 'click, grid, scale'
+const GRID_ENTRY = 'grid (new notes), snap'
 
 const gridEntry = (quantize: string | undefined): string =>
-  quantize === undefined ? GRID_ENTRY : `click, grid ${quantize}, scale`
+  quantize === undefined ? GRID_ENTRY : `grid ${quantize} (new notes), snap`
 
 /**
 Every key, in four groups. The keys tBand shares with the other apps
@@ -51,9 +52,12 @@ export const HELP_SECTIONS: ReadonlyArray<
         'take back a note / bring back (Delete: layer)',
       ],
       [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
-      [keysFor('tempoDown', 'tempoUp'), 'tempo (Shift: ±5)'],
-      [keysFor('tapTempo'), 'tap the tempo'],
-      [`${keysFor('click')}  ${keysFor('quantize')}  9`, GRID_ENTRY],
+      [
+        `${keysFor('tempoDown', 'tempoUp')}  ${keysFor('tapTempo')}`,
+        'tempo (Shift: ±5), tap it',
+      ],
+      [`${keysFor('click')}  9`, 'click, scale'],
+      [`${keysFor('quantize')}  *`, GRID_ENTRY],
     ],
   ],
   [
