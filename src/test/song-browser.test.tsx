@@ -573,7 +573,7 @@ test('the help says the Song screen names and opens songs', (t) => {
   const screens = new Map(
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1]
   )
-  t.is(screens.get('k'), 'Song: name, open, export')
+  t.is(screens.get('K'), 'Song: name, open, export')
 })
 
 test('exports are named after the song, in any script', (t) => {

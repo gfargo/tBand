@@ -345,7 +345,7 @@ for (const [columns, rows] of [
     t.regex(text, /Key {10}C#/v)
     t.regex(text, /Notes {8}move with the key/v)
     t.regex(text, /Moved the notes to C# minor/v)
-    t.regex(text, /⌫ undo key/v)
+    t.regex(text, columns > 56 ? /⌫ take back key/v : /⌫ take back/v)
   })
 }
 
