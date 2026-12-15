@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/gfargo/tBand/compare/v0.16.0...v0.17.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.15.0, keep / for next scene ([602982c](https://github.com/gfargo/tBand/commit/602982cb08de3c638c848ae9598da46d4bf00ef5))
+
 ## [0.16.0](https://github.com/gfargo/tBand/compare/v0.15.0...v0.16.0) (2026-12-15)
 
 
