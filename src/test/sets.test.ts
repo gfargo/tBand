@@ -329,12 +329,15 @@ test('a song keeps its sets by name and plays them when opened again', (t) => {
   fs.rmSync(directory, { recursive: true })
 })
 
-test('a song whose set is gone plays the track’s first sound and says so', (t) => {
+test('a song whose set is gone keeps its sound, plays the synth and says so', (t) => {
   const song = recordedOn(1, [45])
-  song.tracks[1]!.sound = setSound(
+  const bass = setSound(
     { name: 'never-cut', kind: 'instrument', slices: 1 },
     'bass'
   )
+  bass.volume = 0.33
+  bass.effects.reverbSend = 0.7
+  song.tracks[1]!.sound = bass
   song.tracks[0]!.sound = setSound(
     { name: 'never-cut-hits', kind: 'hits', slices: 1 },
     'drums'
@@ -344,13 +347,31 @@ test('a song whose set is gone plays the track’s first sound and says so', (t)
   fs.writeFileSync(file, serializeSong(song))
   const band = new Band(RATE)
   band.load(file)
-  t.is(band.song.tracks[1]!.sound.name, LIBRARY.bass[0]!.name)
-  t.is(band.song.tracks[1]!.sound.sampleSet, undefined)
-  t.is(band.song.tracks[0]!.sound.name, LIBRARY.drums[0]!.name)
+  const kept = band.song.tracks[1]!.sound
+  t.is(kept.name, 'Set: never-cut')
+  t.is(kept.sampleSet, 'never-cut')
+  t.is(kept.volume, 0.33)
+  t.is(kept.effects.reverbSend, 0.7)
+  t.is(band.song.tracks[0]!.sound.sampleSet, 'never-cut-hits')
   t.is(
     band.message,
-    `Loaded ${song.name}; can't find the slice set never-cut-hits, so drums plays ${LIBRARY.drums[0]!.name}; can't find the slice set never-cut, so bass plays ${LIBRARY.bass[0]!.name}`
+    `Loaded ${song.name}; can't find the slice set never-cut-hits, so drums plays Circuit until it's back; can't find the slice set never-cut, so bass plays its synth until it's back`
   )
+  // Until the set is back, the bass plays its synth.
+  band.selectTrack(1)
+  band.keyDown('z')
+  t.true(render(band, 0.1) > 0.02)
+  band.keyUp('z')
+
+  // Saved again, as autosave and quitting do, the song still names its set.
+  fs.writeFileSync(file, serializeSong(band.song))
+  const again = new Band(RATE)
+  again.load(file)
+  const reloaded = again.song.tracks[1]!.sound
+  t.is(reloaded.sampleSet, 'never-cut')
+  t.is(reloaded.volume, 0.33)
+  t.is(reloaded.effects.reverbSend, 0.7)
+  t.is(again.song.tracks[0]!.sound.drumKit, 'Set: never-cut-hits')
   fs.rmSync(directory, { recursive: true })
 })
 
@@ -429,8 +450,8 @@ test('a bounce plays the sets the song plays', (t) => {
   const sampled = bounceSong(song, RATE, 1)
   t.true(peakOf(sampled) > 0.02)
   t.notDeepEqual(sampled, synth)
-  // Nothing loaded at another rate: the set plays nothing there.
-  t.is(peakOf(bounceSong(song, 22_050, 1)), 0)
+  // Nothing loaded at another rate: the track plays its synth there.
+  t.true(peakOf(bounceSong(song, 22_050, 1)) > 0.02)
 })
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
@@ -474,7 +495,7 @@ test('tband export plays a song’s set, and says when it’s gone', (t) => {
   const gone = run(song)
   t.regex(
     gone.result.stderr,
-    /Can't find the slice set export-gone, so lead plays Soft Square/v
+    /Can't find the slice set export-gone, so lead plays its synth until it's back/v
   )
   t.true(peakOf(gone.audio) > 0.02)
   fs.rmSync(directory, { recursive: true })

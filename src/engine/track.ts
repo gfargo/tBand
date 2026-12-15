@@ -30,11 +30,14 @@ Gives a bass, chords or lead track playing a slice set (`sound.sampleSet`)
 the sound for a note, already pitched, at `sampleRate`. Undefined plays
 nothing: a note out of the set's range, or a set that isn't loaded.
 */
-export type NoteSamples = (
-  sound: Sound,
-  note: number,
-  sampleRate: number
-) => Float32Array | undefined
+export type NoteSamples = {
+  (sound: Sound, note: number, sampleRate: number): Float32Array | undefined
+  /**
+  Whether the set a sound plays is loaded at `sampleRate`. A track whose set
+  isn't, such as one gone from the slices folder, plays its synth instead.
+  */
+  loaded?: (sound: Sound, sampleRate: number) => boolean
+}
 
 /**
 A track with no slice sets to play.
@@ -207,7 +210,11 @@ export class TrackChannel {
   Whether notes play from a slice set rather than the synth.
   */
   get sampled(): boolean {
-    return this.sound.kind !== 'drums' && this.sound.sampleSet !== undefined
+    return (
+      this.sound.kind !== 'drums' &&
+      this.sound.sampleSet !== undefined &&
+      this.noteSamples.loaded?.(this.sound, this.sampleRate) !== false
+    )
   }
 
   setSound(sound: Sound): void {
