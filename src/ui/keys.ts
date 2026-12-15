@@ -14,9 +14,13 @@ and tSynth): Enter records, Space plays, Backspace and Delete take back,
 Ctrl+Y brings back, \ clears, - = change the tempo, 0 taps it, 5 turns the
 click on and off, 8 snaps to a grid, ? shows the help, Esc silences, Ctrl+Z
 suspends and Ctrl+C quits. tBand's 9 changes the scale, so saving MIDI stays
-on the Song screen instead of the shared 9.
+on the Song screen instead of the shared 9, and plain / picks the next scene,
+so the help is on ? alone instead of the shared ? and /.
 */
-export const BAND_KEYS = keyMap({ exportMidi: undefined })
+export const BAND_KEYS = keyMap({
+  exportMidi: undefined,
+  help: { keys: [{ char: '/', shift: true }] },
+})
 
 /**
 The shared actions tBand has keys for: every one but saving MIDI.
