@@ -1,12 +1,49 @@
 import test from 'ava'
-import { keyClashes } from '@gfargo/tsoundkit/keymap'
+import {
+  describeKeyDifference,
+  unexpectedKeyDifferences,
+} from '@gfargo/tsoundkit/keymap'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import { Band } from '../band/band.js'
+import { BAR_TICKS } from '../song/song.js'
+import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { APP_KEYS, BAND_KEYS, sharedAction } from '../ui/keys.js'
+import { RATE } from './helpers.js'
 import { inkKey } from './terminal.js'
 
-test("none of tBand's own keys lands on a shared one", (t) => {
-  t.deepEqual(keyClashes({ ...BAND_KEYS, ...APP_KEYS }), [])
+test("tBand's keys differ from the shared ones only as tSoundKit lists", (t) => {
+  const unexpected = unexpectedKeyDifferences('tband', BAND_KEYS, APP_KEYS)
+  t.deepEqual(
+    unexpected,
+    [],
+    unexpected
+      .map(({ status, difference }) =>
+        [status, describeKeyDifference(difference)].join(': ')
+      )
+      .join('\n')
+  )
+})
+
+test('help stays on ? alone, so plain / is free for the next scene', (t) => {
+  t.deepEqual(BAND_KEYS.help?.keys, [{ char: '/', shift: true }])
+})
+
+test('/ picks the next scene and ? opens the help', (t) => {
+  const band = new Band(RATE)
+  band.song.loopTicks = BAR_TICKS
+  band.addScene(false)
+  band.goToScene(0)
+  const controls = new Controls({ band })
+  controls.handleInput('/', inkKey())
+  t.is(band.song.scene, 1)
+  t.false(controls.getState().showHelp)
+  controls.handleInput('?', inkKey())
+  t.true(controls.getState().showHelp)
+  t.is(band.song.scene, 1)
+  controls.handleInput('?', inkKey())
+  t.false(controls.getState().showHelp)
+  controls.dispose()
 })
 
 test('tBand has every shared action but saving MIDI, which its 9 would take', (t) => {
