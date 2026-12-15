@@ -389,6 +389,33 @@ test('a set cut again under the same name plays as it is now', (t) => {
   t.is(noteSamples(lead.trackState.sound, 57, RATE)!.length, RATE / 4)
 })
 
+test('a set no track plays any more is let go', (t) => {
+  saveSet('free-a', [tone(220, 0.3)], 'instrument', [57])
+  saveSet('free-b', [tone(330, 0.3)], 'instrument', [57])
+  const band = playing('lead', 'free-a')
+  const first = band.trackState.sound
+  t.truthy(noteSamples(first, 57, RATE))
+  band.setSound(band.sounds().find((sound) => sound.name === 'Set: free-b')!)
+  t.is(noteSamples(first, 57, RATE), undefined)
+  t.truthy(noteSamples(band.trackState.sound, 57, RATE))
+
+  saveSet('free-hits-a', [tone(900, 0.2)])
+  saveSet('free-hits-b', [hit(0)])
+  band.selectTrack(0)
+  const sets = band.sounds()
+  band.setSound(sets.find((sound) => sound.name === 'Set: free-hits-a')!)
+  t.is(drumSounds('Set: free-hits-a', 'kick', TWEAK).length, 0.2 * RATE)
+  band.setSound(sets.find((sound) => sound.name === 'Set: free-hits-b')!)
+  // Its kit is gone: the name plays the first built-in kit, like any other.
+  t.deepEqual(
+    drumSounds('Set: free-hits-a', 'kick', TWEAK),
+    drumSounds('Circuit', 'kick', TWEAK)
+  )
+  t.is(drumSounds('Set: free-hits-b', 'kick', TWEAK).length, hit(0).length)
+  // The lead's set is still played, so it stays.
+  t.truthy(noteSamples(band.song.tracks[3]!.sound, 57, RATE))
+})
+
 test('a set name from a file that would reach outside the slices folder is refused', (t) => {
   t.true(isSetName('drum-loop'))
   t.true(isSetName('hum 2'))

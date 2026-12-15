@@ -17,7 +17,12 @@ import {
   type Key,
 } from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
-import { loadSet, loadSongSets, noteSamples } from '../sounds/sets.js'
+import {
+  freeUnusedSets,
+  loadSet,
+  loadSongSets,
+  noteSamples,
+} from '../sounds/sets.js'
 import {
   loadSongSampleKits,
   saveUserKit,
@@ -296,6 +301,9 @@ export class Band {
     }
 
     channel.setSound(state.sound)
+    // A set no track plays any more, such as one passed over with , and .,
+    // is let go.
+    freeUnusedSets(this.song.tracks.map((track) => track.sound))
     channel.muted = state.muted
     channel.soloed = state.soloed
     channel.tone = state.tone

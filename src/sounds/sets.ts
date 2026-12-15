@@ -17,7 +17,7 @@ import { kitSounds } from '../drums/sounds.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
 import type { NoteSamples } from '../engine/track.js'
-import { addSampleSet } from './drums.js'
+import { addSampleSet, removeSampleSet } from './drums.js'
 import { LIBRARY } from './library.js'
 
 /**
@@ -101,6 +101,10 @@ export const setSoundsFor = (kind: TrackKind): Sound[] =>
   setsFor(kind).map((set) => setSound(set, kind))
 
 type LoadedSet = {
+  /**
+  The set's folder name, as sounds name it.
+  */
+  name: string
   set: LoadedSliceSet
   /**
   An instrument for each way of playing it, made when first played.
@@ -115,6 +119,11 @@ const loaded = new Map<string, LoadedSet>()
 
 const loadedKey = (name: string, sampleRate: number) =>
   `${name}\u0000${sampleRate}`
+
+/**
+Drum kits made from sets, by kit name: the set each was made from.
+*/
+const kitsFromSets = new Map<string, string>()
 
 export type SetLoad = {
   /**
@@ -183,11 +192,46 @@ export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
 
     sound.drumKit ??= setSoundName(name)
     addSampleSet({ name: sound.drumKit, sounds })
+    kitsFromSets.set(sound.drumKit, name)
   } else {
-    loaded.set(loadedKey(name, sampleRate), { set, instruments: new Map() })
+    loaded.set(loadedKey(name, sampleRate), {
+      name,
+      set,
+      instruments: new Map(),
+    })
   }
 
   return { loaded: true, problems }
+}
+
+/**
+Let go of the sets none of `sounds` plays, such as the ones passed over
+with , and ., so their audio doesn't stay in memory.
+*/
+export const freeUnusedSets = (sounds: Iterable<Sound>): void => {
+  const used = new Set<string>()
+  for (const sound of sounds) {
+    if (sound.sampleSet !== undefined) {
+      used.add(sound.sampleSet)
+    }
+  }
+
+  for (const [key, entry] of loaded) {
+    if (used.has(entry.name)) {
+      continue
+    }
+
+    loaded.delete(key)
+  }
+
+  for (const [kit, set] of kitsFromSets) {
+    if (used.has(set)) {
+      continue
+    }
+
+    removeSampleSet(kit)
+    kitsFromSets.delete(kit)
+  }
 }
 
 /**

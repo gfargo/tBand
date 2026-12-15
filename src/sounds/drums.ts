@@ -27,6 +27,15 @@ export const addSampleSet = (set: SoundSet): void => {
 }
 
 /**
+Drop a kit no track plays any more, such as one made from a slice set.
+*/
+export const removeSampleSet = (name: string): void => {
+  if (sampleSets.delete(name.toLowerCase())) {
+    shaped.clear()
+  }
+}
+
+/**
 Load a folder of WAVs (kick.wav, snare.wav, …) as a drum kit.
 */
 export const loadDrumFolder = (
