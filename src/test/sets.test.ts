@@ -255,6 +255,24 @@ test('a mono sound plays one slice at a time', (t) => {
   band.releaseAll()
 })
 
+test('a mono sound cuts the last note’s release short', (t) => {
+  saveSet('mono-tail', [tone(220, 3)], 'instrument', [57])
+  const band = playing('lead', 'mono-tail')
+  band.trackState.sound.synth!.mono = true
+  band.trackState.sound.synth!.ampEnv.release = 2
+  band.soundEdited()
+  band.keyDown('z')
+  render(band, 0.05)
+  band.keyUp('z')
+  render(band, 0.05)
+  // Still fading over its two-second release when the next note comes.
+  t.is(band.engine.tracks[3]!.voicesActive, 1)
+  band.keyDown('x')
+  render(band, 0.05)
+  t.is(band.engine.tracks[3]!.voicesActive, 1)
+  band.releaseAll()
+})
+
 test('keys mode puts slice 1 on C3 and the rest on the keys above', (t) => {
   const sounds = [tone(200, 0.1), tone(300, 0.2), tone(400, 0.3)]
   saveSet('keys-hits', sounds)
