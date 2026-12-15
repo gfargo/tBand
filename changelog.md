@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0](https://github.com/gfargo/tBand/compare/v0.14.0...v0.15.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* hear a sample set before loading it ([ab18dac](https://github.com/gfargo/tBand/commit/ab18dac4a3e2fbb6c4b24fcc5611b02c6f57696a))
+* hear a slice set as , and . land on it ([73836c8](https://github.com/gfargo/tBand/commit/73836c829f9e694c13012a3a0022d3c219cb4176))
+
 ## [0.14.0](https://github.com/gfargo/tBand/compare/v0.13.0...v0.14.0) (2026-12-15)
 
 
