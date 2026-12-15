@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import {
   instrumentFromSet,
@@ -7,6 +8,7 @@ import {
   isSliceSet,
   listSliceSets,
   loadSliceSet,
+  SLICES_FILE,
   slicesDirectory,
   type LoadedSliceSet,
   type SliceSetEntry,
@@ -17,7 +19,7 @@ import { kitSounds } from '../drums/sounds.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
 import type { NoteSamples } from '../engine/track.js'
-import { addSampleSet } from './drums.js'
+import { addSampleSet, removeSampleSet } from './drums.js'
 import { LIBRARY } from './library.js'
 
 /**
@@ -101,7 +103,15 @@ export const setSoundsFor = (kind: TrackKind): Sound[] =>
   setsFor(kind).map((set) => setSound(set, kind))
 
 type LoadedSet = {
+  /**
+  The set's folder name, as sounds name it.
+  */
+  name: string
   set: LoadedSliceSet
+  /**
+  Its slices.json as it was when read, to tell a set cut again.
+  */
+  stamp: string
   /**
   An instrument for each way of playing it, made when first played.
   */
@@ -109,12 +119,42 @@ type LoadedSet = {
 }
 
 /**
-Sets loaded for bass, chords and lead, by name and sample rate.
+Sets loaded, by name and sample rate.
 */
 const loaded = new Map<string, LoadedSet>()
 
 const loadedKey = (name: string, sampleRate: number) =>
   `${name}\u0000${sampleRate}`
+
+/**
+Drum kits made from sets, by kit name: the set each was made from.
+*/
+const kitsFromSets = new Map<string, string>()
+
+/**
+A set as its folder holds it now. One already loaded whose slices.json
+hasn't changed since is kept, so picking it again doesn't read and resample
+every slice again.
+*/
+const readSet = (
+  name: string,
+  folder: string,
+  sampleRate: number
+): LoadedSet => {
+  const stats = fs.statSync(path.join(folder, SLICES_FILE))
+  const stamp = `${stats.ino}:${stats.mtimeMs}:${stats.size}`
+  const kept = loaded.get(loadedKey(name, sampleRate))
+  if (kept?.stamp === stamp) {
+    return kept
+  }
+
+  return {
+    name,
+    set: loadSliceSet(folder, sampleRate),
+    stamp,
+    instruments: new Map(),
+  }
+}
 
 export type SetLoad = {
   /**
@@ -131,8 +171,8 @@ export type SetLoad = {
 Read the set a sound plays from the slices folder, so the engine can play
 it at `sampleRate`: on drums, as the kit `sound.drumKit` (each slice on a
 pad, in pad order, and the first built-in kit on pads with none); on the
-other tracks, as an instrument. Reading it again picks up a set cut again
-under the same name.
+other tracks, as an instrument. A set cut again under the same name is
+read again.
 */
 export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
   const name = sound.sampleSet
@@ -149,10 +189,11 @@ export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
   }
 
   const drums = sound.kind === 'drums'
-  let set: LoadedSliceSet
+  // Drum sounds are made at the drum synth's rate, like every kit.
+  const rate = drums ? SYNTH_RATE : sampleRate
+  let entry: LoadedSet
   try {
-    // Drum sounds are made at the drum synth's rate, like every kit.
-    set = loadSliceSet(folder, drums ? SYNTH_RATE : sampleRate)
+    entry = readSet(name, folder, rate)
   } catch (error) {
     return {
       loaded: false,
@@ -162,6 +203,7 @@ export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
     }
   }
 
+  const { set } = entry
   const problems = set.problems.map((problem) => `${name}: ${problem}`)
   if (set.slices.length === 0) {
     return {
@@ -169,6 +211,8 @@ export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
       problems: [`the slice set ${name} has no slice that plays`, ...problems],
     }
   }
+
+  loaded.set(loadedKey(name, rate), entry)
 
   if (drums) {
     const sounds = { ...kitSounds(KITS[0]!).sounds }
@@ -183,11 +227,40 @@ export const loadSet = (sound: Sound, sampleRate: number): SetLoad => {
 
     sound.drumKit ??= setSoundName(name)
     addSampleSet({ name: sound.drumKit, sounds })
-  } else {
-    loaded.set(loadedKey(name, sampleRate), { set, instruments: new Map() })
+    kitsFromSets.set(sound.drumKit, name)
   }
 
   return { loaded: true, problems }
+}
+
+/**
+Let go of the sets none of `sounds` plays, such as the ones passed over
+with , and ., so their audio doesn't stay in memory.
+*/
+export const freeUnusedSets = (sounds: Iterable<Sound>): void => {
+  const used = new Set<string>()
+  for (const sound of sounds) {
+    if (sound.sampleSet !== undefined) {
+      used.add(sound.sampleSet)
+    }
+  }
+
+  for (const [key, entry] of loaded) {
+    if (used.has(entry.name)) {
+      continue
+    }
+
+    loaded.delete(key)
+  }
+
+  for (const [kit, set] of kitsFromSets) {
+    if (used.has(set)) {
+      continue
+    }
+
+    removeSampleSet(kit)
+    kitsFromSets.delete(kit)
+  }
 }
 
 /**

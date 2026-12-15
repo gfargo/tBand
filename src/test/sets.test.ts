@@ -389,6 +389,60 @@ test('a set cut again under the same name plays as it is now', (t) => {
   t.is(noteSamples(lead.trackState.sound, 57, RATE)!.length, RATE / 4)
 })
 
+test('a set no track plays any more is let go', (t) => {
+  saveSet('free-a', [tone(220, 0.3)], 'instrument', [57])
+  saveSet('free-b', [tone(330, 0.3)], 'instrument', [57])
+  const band = playing('lead', 'free-a')
+  const first = band.trackState.sound
+  t.truthy(noteSamples(first, 57, RATE))
+  band.setSound(band.sounds().find((sound) => sound.name === 'Set: free-b')!)
+  t.is(noteSamples(first, 57, RATE), undefined)
+  t.truthy(noteSamples(band.trackState.sound, 57, RATE))
+
+  saveSet('free-hits-a', [tone(900, 0.2)])
+  saveSet('free-hits-b', [hit(0)])
+  band.selectTrack(0)
+  const sets = band.sounds()
+  band.setSound(sets.find((sound) => sound.name === 'Set: free-hits-a')!)
+  t.is(drumSounds('Set: free-hits-a', 'kick', TWEAK).length, 0.2 * RATE)
+  band.setSound(sets.find((sound) => sound.name === 'Set: free-hits-b')!)
+  // Its kit is gone: the name plays the first built-in kit, like any other.
+  t.deepEqual(
+    drumSounds('Set: free-hits-a', 'kick', TWEAK),
+    drumSounds('Circuit', 'kick', TWEAK)
+  )
+  t.is(drumSounds('Set: free-hits-b', 'kick', TWEAK).length, hit(0).length)
+  // The lead's set is still played, so it stays.
+  t.truthy(noteSamples(band.song.tracks[3]!.sound, 57, RATE))
+})
+
+test('a set picked again is read again only when it was cut again', (t) => {
+  const folder = saveSet('reuse-hum', [tone(220, 0.5)], 'instrument', [57])
+  const sound = setSound(
+    { name: 'reuse-hum', kind: 'instrument', slices: 1 },
+    'lead'
+  )
+  t.true(loadSet(sound, RATE).loaded)
+  const first = noteSamples(sound, 57, RATE)
+  t.truthy(first)
+  t.true(loadSet(sound, RATE).loaded)
+  t.is(noteSamples(sound, 57, RATE), first)
+  // A newer slices.json, as tSampler writes when the set is cut again.
+  const later = Date.now() / 1000 + 5
+  fs.utimesSync(path.join(folder, 'slices.json'), later, later)
+  t.true(loadSet(sound, RATE).loaded)
+  const again = noteSamples(sound, 57, RATE)
+  t.truthy(again)
+  t.not(again, first)
+
+  saveSet('reuse-hits', [hit(0)])
+  const kit = setSound({ name: 'reuse-hits', kind: 'hits', slices: 1 }, 'drums')
+  t.true(loadSet(kit, RATE).loaded)
+  const kick = drumSounds('Set: reuse-hits', 'kick', TWEAK)
+  t.true(loadSet(kit, RATE).loaded)
+  t.is(drumSounds('Set: reuse-hits', 'kick', TWEAK), kick)
+})
+
 test('a set name from a file that would reach outside the slices folder is refused', (t) => {
   t.true(isSetName('drum-loop'))
   t.true(isSetName('hum 2'))
