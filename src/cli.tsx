@@ -293,7 +293,7 @@ for (const folder of loadSongSampleKits(
 }
 
 // Slice sets are read from tSoundKit's shared folder; a track whose set is
-// gone plays its first built-in sound instead.
+// gone keeps it in the song and plays its synth until the set is back.
 const slicesNotices = loadSongSets(song.tracks, SAMPLE_RATE).map(
   (notice) => `${notice[0]!.toUpperCase()}${notice.slice(1)}`
 )

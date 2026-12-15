@@ -267,30 +267,38 @@ export const freeUnusedSets = (sounds: Iterable<Sound>): void => {
 The engine's source of slice-set notes: the set the sound names, played as
 the sound's mode says, pitched and kept by tSoundKit's SampledInstrument.
 */
-export const noteSamples: NoteSamples = (sound, note, sampleRate) => {
-  if (sound.sampleSet === undefined) {
-    return undefined
-  }
+export const noteSamples: NoteSamples = Object.assign(
+  (sound: Sound, note: number, sampleRate: number) => {
+    if (sound.sampleSet === undefined) {
+      return undefined
+    }
 
-  const entry = loaded.get(loadedKey(sound.sampleSet, sampleRate))
-  if (entry === undefined) {
-    return undefined
-  }
+    const entry = loaded.get(loadedKey(sound.sampleSet, sampleRate))
+    if (entry === undefined) {
+      return undefined
+    }
 
-  const mode = sound.sampleMode ?? 'pitched'
-  let instrument = entry.instruments.get(mode)
-  if (instrument === undefined) {
-    instrument = instrumentFromSet(entry.set, { sampleRate, mode })
-    entry.instruments.set(mode, instrument)
-  }
+    const mode = sound.sampleMode ?? 'pitched'
+    let instrument = entry.instruments.get(mode)
+    if (instrument === undefined) {
+      instrument = instrumentFromSet(entry.set, { sampleRate, mode })
+      entry.instruments.set(mode, instrument)
+    }
 
-  return instrument.soundFor(note)
-}
+    return instrument.soundFor(note)
+  },
+  {
+    loaded: (sound: Sound, sampleRate: number) =>
+      sound.sampleSet !== undefined &&
+      loaded.has(loadedKey(sound.sampleSet, sampleRate)),
+  }
+)
 
 /**
 Load the sets a song's tracks play. A track whose set is gone, or has no
-slice that plays, goes back to its first built-in sound, and the returned
-messages say so, with any slices left out.
+slice that plays, keeps its sound, so the song still names the set when it
+is saved, and plays its synth (on drums, the first built-in kit) until the
+set is back. The returned messages say so, with any slices left out.
 */
 export const loadSongSets = (
   tracks: ReadonlyArray<{ sound: Sound }>,
@@ -309,10 +317,8 @@ export const loadSongSets = (
     }
 
     const { kind } = track.sound
-    const fallback = LIBRARY[kind][0]!
-    track.sound = cloneSound(fallback)
     messages.push(
-      `${result.problems[0] ?? "can't play its slice set"}, so ${kind} plays ${fallback.name}`
+      `${result.problems[0] ?? "can't play its slice set"}, so ${kind} plays ${kind === 'drums' ? KITS[0]!.name : 'its synth'} until it's back`
     )
   }
 
