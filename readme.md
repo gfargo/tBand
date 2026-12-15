@@ -63,6 +63,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `Space`                     | Play / stop                                       |
 | `Backspace`                 | Take back the last note recorded on this track    |
 | `Delete`, `Shift+Backspace` | Take back the last layer                          |
+| `Ctrl+Y`                    | Bring back what was taken back, newest first      |
 | `\` / `\|`                  | Clear the track / clear the scene (press twice)   |
 | `-` `=`                     | Tempo down / up (`Shift`: ±5)                     |
 | `0`                         | Tap the tempo                                     |
@@ -111,9 +112,9 @@ Sets live in the folder every tSoundKit app shares: `~/.config/tsoundkit/slices`
 2. Play. The loop starts on your first note, or on the beat if that note was within a sixteenth of it.
 3. Press `Enter` again to close the loop. Its length rounds to whole bars, it plays straight away, and tBand keeps recording on top. Each pass is a layer.
 4. Pick another track with `1`–`4` or `Tab` and play: recording follows the track you pick. Press `Enter` to stop recording while the loop plays on, and `Enter` again to record more. The footer always says what `Enter` does next.
-5. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer. `Space` stops the loop, and starts it again without recording.
+5. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer. `Ctrl+Y` brings back what you took back, newest first, until you record something new. `Space` stops the loop, and starts it again without recording.
 
-Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press. The track row shows `3/4 layers` while one of four is muted.
+Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press, and `Ctrl+Y` brings it back. The track row shows `3/4 layers` while one of four is muted.
 
 Notes snap to the quantize grid: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 

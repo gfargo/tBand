@@ -45,7 +45,10 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       [keysFor('record'), 'record / close / overdub'],
       [keysFor('playStop'), 'play / stop'],
-      [keysFor('takeBackNote'), 'take back the last note (Delete: layer)'],
+      [
+        `${keysFor('takeBackNote')}  ${keysFor('bringBack')}`,
+        'take back a note / bring back (Delete: layer)',
+      ],
       [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
       [keysFor('tempoDown', 'tempoUp'), 'tempo (Shift: ±5)'],
       [keysFor('tapTempo'), 'tap the tempo'],

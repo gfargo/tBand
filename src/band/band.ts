@@ -50,6 +50,7 @@ import {
   songsDirectory,
   storeScene,
   type Quantize,
+  type RecordedEvent,
   type Scene,
   type Song,
 } from '../song/song.js'
@@ -890,18 +891,22 @@ export class Band {
   }
 
   /**
+  A recorded note or chord by its notes, or a drum hit by its pad.
+  */
+  private eventName({ notes, pad }: RecordedEvent): string {
+    return pad === undefined
+      ? (notes ?? []).map((note) => noteName(note)).join(' ')
+      : (PADS.find((each) => each.id === pad)?.name ?? pad)
+  }
+
+  /**
   Backspace: take back the last note recorded on this track.
   */
   undo(): void {
     const taken = this.looper.undoNote(this.track)
     switch (taken.result) {
       case 'note': {
-        const { notes, pad } = taken.event
-        const what =
-          pad === undefined
-            ? (notes ?? []).map((note) => noteName(note)).join(' ')
-            : (PADS.find((each) => each.id === pad)?.name ?? pad)
-        this.say(`Took back ${what}`)
+        this.say(`Took back ${this.eventName(taken.event)}`)
         break
       }
 
@@ -920,6 +925,30 @@ export class Band {
       case 'nothing': {
         this.say('Nothing to undo on this track')
         break
+      }
+    }
+  }
+
+  /**
+  Ctrl+Y: bring back the note or layer taken back last on this track.
+  Returns where a layer brought back is in the track's layers.
+  */
+  bringBack(): number | undefined {
+    const back = this.looper.bringBack(this.track)
+    switch (back.result) {
+      case 'note': {
+        this.say(`Brought back ${this.eventName(back.event)}`)
+        return undefined
+      }
+
+      case 'layer': {
+        this.say('Brought back a layer')
+        return back.index
+      }
+
+      case 'nothing': {
+        this.say('Nothing to bring back on this track')
+        return undefined
       }
     }
   }

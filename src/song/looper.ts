@@ -33,11 +33,42 @@ export type HeldRecording = {
 }
 
 /**
-A recorded note, remembered so Backspace can take it back.
+Where something taken back came from, so Ctrl+Y can put it back: the layer,
+the list of layers it was in (which says which scene), where it was in it,
+and when it was taken back, counted across notes and layers.
+*/
+type TakenFrom = {
+  layer: Layer
+  layers: Layer[]
+  index: number
+  order: number
+}
+
+/**
+A recorded note, remembered so Backspace can take it back. Once taken back
+it also knows where it was, so Ctrl+Y can bring it back.
 */
 type RememberedNote = {
   track: number
   event: RecordedEvent
+  from?: TakenFrom & {
+    /**
+    Where the note was in its layer.
+    */
+    position: number
+    /**
+    Taking the note back left its layer empty, so the layer went too.
+    */
+    emptied: boolean
+  }
+}
+
+/**
+A layer taken back whole, with its notes, kept so Ctrl+Y can bring it back.
+*/
+type TakenLayer = TakenFrom & {
+  track: number
+  events: RecordedEvent[]
 }
 
 /**
@@ -51,6 +82,17 @@ What taking back a note did:
 export type NoteUndo =
   | { result: 'note'; event: RecordedEvent }
   | { result: 'layer' | 'used-up' | 'nothing' }
+
+/**
+What bringing back did:
+- `note`: brought back that note (or drum hit).
+- `layer`: brought back a whole layer, now at `index` in the track's layers.
+- `nothing`: nothing taken back on the track can come back.
+*/
+export type BringBack =
+  | { result: 'note'; event: RecordedEvent }
+  | { result: 'layer'; index: number }
+  | { result: 'nothing' }
 
 /**
 What picking a scene did:
@@ -121,6 +163,16 @@ export class Looper {
   Layers recorded this session (not converted or loaded).
   */
   private readonly recordedLayers = new WeakSet<Layer>()
+  /**
+  Layers taken back whole since the last note was recorded, newest last.
+  Their notes stay in `notes`, skipped, so they can be taken back one at a
+  time again once the layer is brought back.
+  */
+  private takenLayers: TakenLayer[] = []
+  /**
+  Counts take-backs, so Ctrl+Y brings back notes and layers newest first.
+  */
+  private takeBacks = 0
   /**
   Last block's end tick, to notice a new pass.
   */
@@ -609,6 +661,8 @@ export class Looper {
     }
 
     this.layerFor(track).events.push(event)
+    // Something new: what was taken back can no longer come back.
+    this.dropTakenLayers()
     this.notes.add({ track, event })
     if (pad !== undefined) {
       this.changed()
@@ -668,22 +722,37 @@ export class Looper {
       return this.undoLayer(track) ? { result: 'layer' } : { result: 'nothing' }
     }
 
-    // Notes recorded in another scene wait there for their own Backspace.
+    // Notes recorded in another scene wait there for their own Backspace,
+    // and notes on a layer taken back whole wait for it to come back.
     const taken = this.notes.takeBack({
       matches: (note) =>
         note.track === track && this.layerHolding(note) !== undefined,
       isGone: (note) =>
-        this.layerHolding(note) === undefined && !this.inOtherScene(note),
+        this.layerHolding(note) === undefined &&
+        !this.inOtherScene(note) &&
+        !this.inTakenLayer(note),
     })
     if (!taken) {
       return { result: 'used-up' }
     }
 
     const layer = this.layerHolding(taken)!
+    const { layers } = this.song.tracks[track]!
+    const position = layer.events.indexOf(taken.event)
     layer.events = layer.events.filter((event) => event !== taken.event)
-    const layers = this.song.tracks[track]?.layers
-    if (layers && layer !== current && layer.events.length === 0) {
-      layers.splice(layers.indexOf(layer), 1)
+    const emptied = layer.events.length === 0
+    const index = layers.includes(layer) ? layers.indexOf(layer) : layers.length
+    if (layer !== current && emptied) {
+      layers.splice(index, 1)
+    }
+
+    taken.from = {
+      layer,
+      layers,
+      index,
+      order: ++this.takeBacks,
+      position,
+      emptied,
     }
 
     for (const handle of this.held) {
@@ -706,17 +775,17 @@ export class Looper {
   */
   undoLayer(track: number): boolean {
     const current = this.recording.get(track)
+    const layers = this.song.tracks[track]?.layers
     if (current && current.events.length > 0) {
-      this.forgetLayer(track, current)
+      this.takeLayer(track, current, layers?.length ?? 0)
       current.events = []
       this.engine.now({ type: 'allOff', track })
       this.changed()
       return true
     }
 
-    const layers = this.song.tracks[track]?.layers
     if (layers && layers.length > 0) {
-      this.forgetLayer(track, layers.pop()!)
+      this.takeLayer(track, layers.pop()!, layers.length)
       this.reschedule()
       this.engine.now({ type: 'allOff', track })
       this.changed()
@@ -759,11 +828,146 @@ export class Looper {
     }
 
     layers.splice(index, 1)
-    this.forgetLayer(track, layer)
+    this.takeLayer(track, layer, index)
     this.reschedule()
     this.engine.now({ type: 'allOff', track })
     this.changed()
     return true
+  }
+
+  /**
+  How many notes and layers taken back can be brought back, on any track.
+  */
+  get canBringBack(): number {
+    return this.notes.redoSize + this.takenLayers.length
+  }
+
+  /**
+  Ctrl+Y: bring back the note or layer taken back last on a track, in the
+  scene playing. Bringing back again brings back the one before.
+  */
+  bringBack(track: number): BringBack {
+    const layers = this.song.tracks[track]?.layers
+    if (!layers) {
+      return { result: 'nothing' }
+    }
+
+    this.takenLayers = this.takenLayers.filter((taken) =>
+      this.inSong(taken.track, taken.layers)
+    )
+    const newestLayer = this.takenLayers.findLast(
+      (taken) => taken.track === track && taken.layers === layers
+    )
+    const note = this.notes.bringBack({
+      matches: (each) =>
+        each.track === track &&
+        each.from?.layers === layers &&
+        (newestLayer === undefined || each.from.order > newestLayer.order),
+      isGone: (each) =>
+        each.from === undefined ||
+        !this.inSong(each.track, each.from.layers) ||
+        !this.canReturn(each),
+    })
+    if (note?.from) {
+      const { layer, index, position } = note.from
+      layer.events.splice(
+        Math.min(position, layer.events.length),
+        0,
+        note.event
+      )
+      if (this.recording.get(track) !== layer && !layers.includes(layer)) {
+        layers.splice(Math.min(index, layers.length), 0, layer)
+      }
+
+      delete note.from
+      this.reschedule()
+      this.changed()
+      return { result: 'note', event: note.event }
+    }
+
+    if (newestLayer === undefined) {
+      return { result: 'nothing' }
+    }
+
+    this.takenLayers.splice(this.takenLayers.indexOf(newestLayer), 1)
+    const { layer, events } = newestLayer
+    layer.events = events
+    let index = layers.indexOf(layer)
+    if (index === -1 && this.recording.get(track) !== layer) {
+      index = Math.min(newestLayer.index, layers.length)
+      layers.splice(index, 0, layer)
+    }
+
+    this.reschedule()
+    this.changed()
+    return {
+      result: 'layer',
+      index: index === -1 ? layers.length : index,
+    }
+  }
+
+  /**
+  Keep a layer taken back whole, so Ctrl+Y can bring it back.
+  */
+  private takeLayer(track: number, layer: Layer, index: number): void {
+    this.takenLayers.push({
+      track,
+      layer,
+      layers: this.song.tracks[track]!.layers,
+      index,
+      order: ++this.takeBacks,
+      events: layer.events,
+    })
+  }
+
+  /**
+  Layers taken back can't come back once something new is recorded: forget
+  them and their notes.
+  */
+  private dropTakenLayers(): void {
+    const gone = new Set(this.takenLayers.flatMap((taken) => taken.events))
+    this.takenLayers = []
+    if (gone.size > 0) {
+      this.notes.forget((note) => gone.has(note.event))
+    }
+  }
+
+  /**
+  Whether a remembered note is on a layer taken back whole.
+  */
+  private inTakenLayer(note: RememberedNote): boolean {
+    return this.takenLayers.some(
+      (taken) => taken.track === note.track && taken.events.includes(note.event)
+    )
+  }
+
+  /**
+  Whether a list of layers is still part of the song, in any scene.
+  */
+  private inSong(track: number, layers: Layer[]): boolean {
+    return (
+      this.song.tracks[track]?.layers === layers ||
+      this.song.scenes.some((scene) => scene.layers[track] === layers)
+    )
+  }
+
+  /**
+  Whether a note taken back still has somewhere to go back to: its layer,
+  or the place its layer was when taking the note back emptied it. A layer
+  taken back whole since keeps its place for when it comes back.
+  */
+  private canReturn(note: RememberedNote): boolean {
+    const { from } = note
+    if (!from) {
+      return false
+    }
+
+    return (
+      from.emptied ||
+      this.recording.get(note.track) === from.layer ||
+      from.layers.includes(from.layer) ||
+      this.takenLayers.some((taken) => taken.layer === from.layer)
+    )
   }
 
   /**
@@ -791,11 +995,6 @@ export class Looper {
           layer.events.includes(note.event)
         )
     )
-  }
-
-  private forgetLayer(track: number, layer: Layer): void {
-    const gone = new Set(layer.events)
-    this.notes.forget((note) => note.track === track && gone.has(note.event))
   }
 
   /**
@@ -865,6 +1064,7 @@ export class Looper {
   }
 
   clearTrack(track: number): void {
+    this.takenLayers = this.takenLayers.filter((taken) => taken.track !== track)
     this.notes.forget((note) => note.track === track)
     this.recording.delete(track)
     const state = this.song.tracks[track]
@@ -886,6 +1086,7 @@ export class Looper {
     this.stop()
     this.recording.clear()
     this.notes.clear()
+    this.takenLayers = []
     for (const track of this.song.tracks) {
       track.layers = []
     }
@@ -914,6 +1115,9 @@ export class Looper {
     state.layers.push({
       events: events.map((event) => ({ ...event, cycle: -1 })),
     })
+    // Something new: what was taken back can no longer come back.
+    this.dropTakenLayers()
+    this.notes.forget((note) => note.from !== undefined)
     this.reschedule()
     this.changed()
   }
