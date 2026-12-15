@@ -651,7 +651,7 @@ export class Controls {
   }
 
   /**
-  The actions tBand shares with tPiano and tDrums, on the same keys.
+  The actions tBand shares with the other apps, on the same keys.
   */
   private shared(
     action: BandAction,

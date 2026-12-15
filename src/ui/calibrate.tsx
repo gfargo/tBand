@@ -231,7 +231,7 @@ export function Calibrate({
         )}
       </>
     )
-    keys = 'Enter plays  r measures again  Ctrl+C quits'
+    keys = 'Enter plays  R measures again  Ctrl+C quits'
   } else {
     body = (
       <>
@@ -243,7 +243,7 @@ export function Calibrate({
         <Text>Nothing was saved.</Text>
       </>
     )
-    keys = 'r tries again  Enter plays without it  Ctrl+C quits'
+    keys = 'R tries again  Enter plays without it  Ctrl+C quits'
   }
 
   return (

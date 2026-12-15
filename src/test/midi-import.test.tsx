@@ -677,5 +677,5 @@ test('the help names MIDI on the Convert screen', (t) => {
   const screens = new Map(
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1]
   )
-  t.is(screens.get('i'), 'Convert: audio, MIDI')
+  t.is(screens.get('I'), 'Convert: audio, MIDI')
 })

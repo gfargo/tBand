@@ -9,11 +9,12 @@ import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { PLAY_ROWS } from '../band/layout.js'
 
 /**
-The keys tBand shares with tPiano and tDrums: Enter records, Space plays,
-Backspace and Delete take back, Ctrl+Y brings back, \ clears, - = change the tempo, 0 taps it,
-5 turns the click on and off, 8 snaps to a grid, ? shows the help, Esc
-silences, Ctrl+Z suspends and Ctrl+C quits. tBand's 9 changes the scale,
-so saving MIDI stays on the Song screen instead of the shared 9.
+The keys tBand shares with the other apps (tPiano, tDrums, tBass, tSampler
+and tSynth): Enter records, Space plays, Backspace and Delete take back,
+Ctrl+Y brings back, \ clears, - = change the tempo, 0 taps it, 5 turns the
+click on and off, 8 snaps to a grid, ? shows the help, Esc silences, Ctrl+Z
+suspends and Ctrl+C quits. tBand's 9 changes the scale, so saving MIDI stays
+on the Song screen instead of the shared 9.
 */
 export const BAND_KEYS = keyMap({ exportMidi: undefined })
 

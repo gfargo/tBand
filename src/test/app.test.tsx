@@ -258,10 +258,10 @@ test('the Sound footer always shows sections and reset, and fits', (t) => {
     for (const room of [54, 58, 78, 98]) {
       const text = soundFooter(drums, room)
       t.true(text.length <= room, `${text} fits in ${room}`)
-      t.true(text.includes('{ } section  l reset'))
+      t.true(text.includes('{ } section  L reset'))
       t.true(text.endsWith('Esc back'))
     }
   }
 
-  t.true(soundFooter(true, 98).includes('p hear pad'))
+  t.true(soundFooter(true, 98).includes('P hear pad'))
 })

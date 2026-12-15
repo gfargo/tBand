@@ -109,24 +109,40 @@ export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
 }
 
 const FOOTER: Record<View, string> = {
-  play: 'Space play  ⌫ undo  Tab track  , . kit  o sound  k song  ; layers  ? help',
+  play: 'Space play  ⌫ take back  Tab track  , . kit  O sound  K song  ; layers  ? help',
   sound:
-    '↑↓ choose  ←→ change (⇧ more)  { } section  l reset  , . kit  Tab track  Esc back',
-  song: '↑↓ choose  ←→ change  Enter run  ⌫ undo key  Esc back',
+    '↑↓ choose  ←→ change (⇧ more)  { } section  L reset  , . kit  Tab track  Esc back',
+  song: '↑↓ choose  ←→ change  Enter run  ⌫ take back key  Esc back',
   convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
   layers:
     '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab track  Esc back',
-  scenes: '↑↓ choose  Enter go / add  Delete remove  ⌫ undo  / next  Esc back',
+  scenes:
+    '↑↓ choose  Enter go / add  Delete remove  ⌫ take back  / next  Esc back',
 }
 
 /**
-The Scenes screen's footer for a line `room` wide.
+The Scenes screen's footer for a line `room` wide. ↑↓ go before ⌫, as the
+list shows which scene is chosen.
 */
 export const scenesFooter = (room: number): string => {
   const choices = [
     FOOTER.scenes,
     FOOTER.scenes.replace('  / next', ''),
+    FOOTER.scenes.replace('↑↓ choose  ', '').replace('  / next', ''),
     '↑↓ choose  Enter go / add  Delete remove  Esc back',
+  ]
+  return choices.find((text) => text.length <= room) ?? choices.at(-1)!
+}
+
+/**
+The Song screen's footer for a line `room` wide. ⌫ takes back key changes
+here; in the narrowest windows the footer says only that it takes back.
+*/
+export const songFooter = (room: number): string => {
+  const choices = [
+    FOOTER.song,
+    FOOTER.song.replace('⌫ take back key', '⌫ take back'),
+    FOOTER.song.replace('  ⌫ take back key', ''),
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
@@ -184,7 +200,7 @@ export const playFooter = (
     return `${hint}  ${FOOTER.play}`
   }
 
-  const short = 'Space play  ⌫ undo  Tab track  ? help'
+  const short = 'Space play  ⌫ take back  Tab track  ? help'
   return longest + short.length <= room
     ? `${hint}  ${short}`
     : `${hint}  ${short.replace('  Tab track', '')}`
@@ -196,13 +212,13 @@ work everywhere first.
 */
 export const soundFooter = (drums: boolean, room: number): string => {
   const full = drums
-    ? FOOTER.sound.replace('Esc back', 'p hear pad  Esc back')
+    ? FOOTER.sound.replace('Esc back', 'P hear pad  Esc back')
     : FOOTER.sound
   const choices = [
     full,
     full.replace('  , . kit  Tab track', ''),
     full.replace('  , . kit  Tab track', '').replace(' (⇧ more)', ''),
-    '↑↓ choose  ←→ change  { } section  l reset  Esc back',
+    '↑↓ choose  ←→ change  { } section  L reset  Esc back',
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
@@ -497,7 +513,9 @@ export default function App({
                     ? typingFooter('browse', width - 2)
                     : state.view === 'song' && state.naming !== undefined
                       ? typingFooter('rename', width - 2)
-                      : FOOTER[state.view]}
+                      : state.view === 'song'
+                        ? songFooter(width - 2)
+                        : FOOTER[state.view]}
       </Text>
     </Box>
   )

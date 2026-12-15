@@ -68,7 +68,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `-` `=`                     | Tempo down / up (`Shift`: ±5)                     |
 | `0`                         | Tap the tempo                                     |
 | `5` `8` `9`                 | Metronome click, quantize, scale                  |
-| `o` `k` `i`                 | The Sound, Song and Convert screens               |
+| `O` `K` `I`                 | The Sound, Song and Convert screens               |
 | `;`                         | The Layers screen: mute or delete any take        |
 | `'`                         | The Scenes screen: add, copy and switch loops     |
 | `/`                         | Next scene, on the next bar                       |
@@ -141,11 +141,11 @@ Songs with more than one scene save every scene and open on the one that was pla
 
 ## Shaping the sound
 
-Press `o` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps. `{` `}` (or `PgUp` `PgDn`) jump to the previous or next section, such as Filter or Amp env, and `l` puts the selected setting back to how the sound was saved.
+Press `O` for the Sound screen. `↑` `↓` pick a setting, `←` `→` change it, and `Shift` moves in bigger steps. `{` `}` (or `PgUp` `PgDn`) jump to the previous or next section, such as Filter or Amp env, and `L` puts the selected setting back to how the sound was saved.
 
 - **Bass, chords and lead** each have two oscillators (with FM, detune, pulse width, noise and unison), a filter with its own envelope, an amp envelope, glide and two LFOs. Six modulation slots route the LFOs, the mod envelope, velocity, key position or the tone and space controls to pitch, filter, FM, drive, pan, the effects and more.
 - **Every track** has an effects chain: drive, a filter, chorus, a tempo-synced delay and reverb.
-- **Drums** let you tune, shorten, level and pan each pad. Play a pad to pick which one you're editing, and `p` plays it again.
+- **Drums** let you tune, shorten, level and pan each pad. Play a pad to pick which one you're editing, and `P` plays it again.
 
 Save the result as your own sound from the Song screen. It shows up next to the built-in ones.
 
@@ -155,7 +155,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `k` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
+Press `K` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
 `Open song` lists your saved songs, the most recently saved first, with each one's length and when it was saved. Type to filter the list, fzf style: letters can have others between them, case doesn't matter, every word you type has to match, and the count shows how many songs match. `↑` `↓` pick one, `Enter` opens it, `Backspace` deletes a letter and `Esc` closes the list. Opening another song stops the loop and saves the one you were playing first, if anything is recorded, a take you're still recording included. A song you open isn't written again until you change something in it.
 
@@ -183,7 +183,7 @@ tBand plays from 40 to 240 BPM. If another app goes faster or slower than that, 
 
 ## Turning audio into music
 
-Press `i` for the Convert screen and pick a source: the microphone, or a WAV or MIDI file from the current folder or from `--convert`.
+Press `I` for the Convert screen and pick a source: the microphone, or a WAV or MIDI file from the current folder or from `--convert`.
 
 - **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
 - **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
@@ -325,7 +325,7 @@ Every player takes a moment to play what it's sent, and tBand allows for that wh
 tband --calibrate
 ```
 
-It plays four bars of clicks. Find the beat during the first bar, then tap Space on each click of the other three. tBand shows how late your sound plays, saves it as `latency` in your settings file, and starts as usual when you press Enter. If too few taps landed near a click, or they were too uneven to trust, it says so and saves nothing; press `r` to try again. On later starts, `--latency` on the command line still wins over the saved value.
+It plays four bars of clicks. Find the beat during the first bar, then tap Space on each click of the other three. tBand shows how late your sound plays, saves it as `latency` in your settings file, and starts as usual when you press Enter. If too few taps landed near a click, or they were too uneven to trust, it says so and saves nothing; press `R` to try again. On later starts, `--latency` on the command line still wins over the saved value.
 
 ## Development
 

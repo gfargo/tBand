@@ -274,7 +274,7 @@ test.serial(
   }
 )
 
-test.serial('too few taps are said plainly, and r tries again', async (t) => {
+test.serial('too few taps are said plainly, and R tries again', async (t) => {
   const clock = new FakeClock()
   let checks = 0
   let check: Calibration | undefined
@@ -296,7 +296,7 @@ test.serial('too few taps are said plainly, and r tries again', async (t) => {
     /Only 1 tap landed near a click\.\n.*Tap along to at least 8 clicks\./v
   )
   t.regex(screen.last, /Nothing was saved\./v)
-  t.regex(screen.last, /r tries again {2}Enter plays without it/v)
+  t.regex(screen.last, /R tries again {2}Enter plays without it/v)
   t.deepEqual(saved, [])
   keys.press('r')
   await until(() => screen.last.includes('Taps: 0'))

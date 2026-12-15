@@ -20,9 +20,10 @@ const gridEntry = (quantize: string | undefined): string =>
   quantize === undefined ? GRID_ENTRY : `click, grid ${quantize}, scale`
 
 /**
-Every key, in four groups. The keys tBand shares with tPiano and tDrums are
-written from the shared key map, so the help always names the keys that
-work.
+Every key, in four groups. The keys tBand shares with the other apps
+(tPiano, tDrums, tBass, tSampler and tSynth) are written from the shared key
+map, so the help always names the keys that work. Letter keys are written as
+capitals, as the shared key map writes them.
 */
 export const HELP_SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -58,12 +59,12 @@ export const HELP_SECTIONS: ReadonlyArray<
   [
     'Screens',
     [
-      ['o', 'Sound: shape the sound'],
-      ['k', 'Song: name, open, export'],
-      ['i', 'Convert: audio, MIDI'],
+      ['O', 'Sound: shape the sound'],
+      ['K', 'Song: name, open, export'],
+      ['I', 'Convert: audio, MIDI'],
       [';', 'Layers: mute, delete'],
       ["'", 'Scenes: add, copy, switch'],
-      ['p  { }  l', 'Sound: pad, section, reset'],
+      ['P  { }  L', 'Sound: pad, section, reset'],
       [keysFor('silence'), 'back, or silence'],
       [keysFor('help'), 'this help'],
       [keysFor('suspend'), 'suspend (fg comes back)'],
