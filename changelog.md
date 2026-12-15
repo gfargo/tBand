@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/gfargo/tBand/compare/v0.17.0...v0.18.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* snap a track's recorded notes to the grid with * ([572662b](https://github.com/gfargo/tBand/commit/572662be7939aee16831f66e38f6c835e7f52f85))
+
 ## [0.17.0](https://github.com/gfargo/tBand/compare/v0.16.0...v0.17.0) (2026-12-15)
 
 
