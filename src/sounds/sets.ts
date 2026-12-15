@@ -297,6 +297,48 @@ export const noteSamples: NoteSamples = Object.assign(
 )
 
 /**
+The longest a set's preview plays, and the fade that ends a longer one, in
+seconds.
+*/
+const PREVIEW_MOST = 2
+const PREVIEW_FADE = 0.15
+
+/**
+A taste of the set a sound plays, for hearing a set as , and . land on
+it: its first slice as it was cut (on an instrument set, at its own note,
+not pitched), at most two seconds, with a short fade when it's cut short.
+It comes from the sets already loaded, so it never reads the folder, and is
+undefined when the set isn't loaded.
+*/
+export const setPreview = (
+  sound: Sound,
+  sampleRate: number
+): Float32Array | undefined => {
+  if (sound.sampleSet === undefined) {
+    return undefined
+  }
+
+  const rate = sound.kind === 'drums' ? SYNTH_RATE : sampleRate
+  const first = loaded.get(loadedKey(sound.sampleSet, rate))?.set.slices[0]
+  if (first === undefined || first.sound.length === 0) {
+    return undefined
+  }
+
+  const most = Math.round(PREVIEW_MOST * rate)
+  if (first.sound.length <= most) {
+    return first.sound
+  }
+
+  const preview = first.sound.slice(0, most)
+  const fade = Math.round(PREVIEW_FADE * rate)
+  for (let index = 0; index < fade; index++) {
+    preview[most - 1 - index]! *= index / fade
+  }
+
+  return preview
+}
+
+/**
 Load the sets a song's tracks play. A track whose set is gone, or has no
 slice that plays, keeps its sound, so the song still names the set when it
 is saved, and plays its synth (on drums, the first built-in kit) until the
