@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { setImmediate } from 'node:timers'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
@@ -158,6 +159,29 @@ test(', and . reach a set like any other sound', (t) => {
   t.is(band.trackState.sound.sampleSet, undefined)
 })
 
+test(', and . step over a set that can’t be played', (t) => {
+  // Newest first: these three lead the lead track's sets.
+  const now = Date.now() / 1000
+  for (const [index, name] of ['walk-1', 'walk-2', 'walk-3'].entries()) {
+    const folder = saveSet(name, [tone(220, 0.3)], 'instrument', [57])
+    fs.utimesSync(
+      path.join(folder, 'slices.json'),
+      now + 300 - index,
+      now + 300 - index
+    )
+    if (name === 'walk-2') {
+      fs.rmSync(path.join(folder, '01.wav'))
+    }
+  }
+
+  const band = playing('lead', 'walk-1')
+  band.stepSound(1)
+  t.is(band.trackState.sound.sampleSet, 'walk-3')
+  t.is(band.message, 'Lead: Set: walk-3')
+  band.stepSound(-1)
+  t.is(band.trackState.sound.sampleSet, 'walk-1')
+})
+
 test('a set of hits plays its slices on the pads, in pad order', (t) => {
   const hits = Array.from({ length: 14 }, (_, index) => hit(index))
   const folder = saveSet('pads', hits)
@@ -206,6 +230,19 @@ test('a set with fewer slices than pads keeps the built-in sounds on the rest', 
   )
 })
 
+test('a set plays as its own kit, whatever kit a file names', (t) => {
+  saveSet('kit-name-hits', [tone(900, 0.2)])
+  const circuit = drumSounds('Circuit', 'kick', TWEAK)
+  const sound = {
+    ...setSound({ name: 'kit-name-hits', kind: 'hits', slices: 1 }, 'drums'),
+    drumKit: 'Circuit',
+  }
+  t.true(loadSet(sound, RATE).loaded)
+  t.is(sound.drumKit, 'Set: kit-name-hits')
+  t.is(drumSounds('Set: kit-name-hits', 'kick', TWEAK).length, 0.2 * RATE)
+  t.deepEqual(drumSounds('Circuit', 'kick', TWEAK), circuit)
+})
+
 test('bass plays a set pitched to each note', (t) => {
   saveSet('bass-hum', [tone(110, 1)], 'instrument', [45])
   const band = playing('bass', 'bass-hum')
@@ -225,6 +262,47 @@ test('bass plays a set pitched to each note', (t) => {
   render(band, 1)
   t.is(band.engine.tracks[1]!.voicesActive, 0)
 })
+
+// Serial, so no other test's band changes the sets while this one waits.
+test.serial(
+  'the notes a track plays from a set are pitched before they play',
+  async (t) => {
+    saveSet('warm-hum', [tone(220, 0.5)], 'instrument', [57])
+    saveSet('warm-other', [tone(330, 0.5)], 'instrument', [57])
+    const band = new Band(RATE, recordedOn(3, [57, 60, 64]))
+    band.selectTrack(3)
+    const track = band.engine.tracks[3]!
+    const source = track.noteSamples
+    const made = new Map<string, Float32Array | undefined>()
+    track.noteSamples = (sound, note, sampleRate) => {
+      const samples = source(sound, note, sampleRate)
+      made.set(`${sound.sampleSet} ${note}`, samples)
+      return samples
+    }
+
+    const sets = band.sounds()
+    // A set changed straight away stops the warm-up for the one before.
+    band.setSound(sets.find((sound) => sound.name === 'Set: warm-other')!)
+    band.setSound(sets.find((sound) => sound.name === 'Set: warm-hum')!)
+    t.is(made.size, 0)
+    // The warm-up goes on between other work: wait for it.
+    for (let turns = 0; made.size < 3 && turns < 1000; turns++) {
+      // eslint-disable-next-line no-await-in-loop -- one turn at a time
+      await new Promise((resolve) => {
+        setImmediate(resolve)
+      })
+    }
+
+    t.deepEqual(
+      new Set(made.keys()),
+      new Set(['warm-hum 57', 'warm-hum 60', 'warm-hum 64'])
+    )
+    // Already made: playing the note takes the one kept.
+    const kept = made.get('warm-hum 60')
+    t.truthy(kept)
+    t.is(noteSamples(band.trackState.sound, 60, RATE), kept)
+  }
+)
 
 test('chords play one slice for each note of the chord', (t) => {
   saveSet('pad-hum', [tone(262, 1)], 'instrument', [60])
@@ -252,6 +330,24 @@ test('a mono sound plays one slice at a time', (t) => {
   band.keyDown('c')
   render(band, 0.05)
   t.is(band.engine.tracks[3]!.voicesActive, 2)
+  band.releaseAll()
+})
+
+test('a mono sound cuts the last note’s release short', (t) => {
+  saveSet('mono-tail', [tone(220, 3)], 'instrument', [57])
+  const band = playing('lead', 'mono-tail')
+  band.trackState.sound.synth!.mono = true
+  band.trackState.sound.synth!.ampEnv.release = 2
+  band.soundEdited()
+  band.keyDown('z')
+  render(band, 0.05)
+  band.keyUp('z')
+  render(band, 0.05)
+  // Still fading over its two-second release when the next note comes.
+  t.is(band.engine.tracks[3]!.voicesActive, 1)
+  band.keyDown('x')
+  render(band, 0.05)
+  t.is(band.engine.tracks[3]!.voicesActive, 1)
   band.releaseAll()
 })
 
@@ -329,12 +425,15 @@ test('a song keeps its sets by name and plays them when opened again', (t) => {
   fs.rmSync(directory, { recursive: true })
 })
 
-test('a song whose set is gone plays the track’s first sound and says so', (t) => {
+test('a song whose set is gone keeps its sound, plays the synth and says so', (t) => {
   const song = recordedOn(1, [45])
-  song.tracks[1]!.sound = setSound(
+  const bass = setSound(
     { name: 'never-cut', kind: 'instrument', slices: 1 },
     'bass'
   )
+  bass.volume = 0.33
+  bass.effects.reverbSend = 0.7
+  song.tracks[1]!.sound = bass
   song.tracks[0]!.sound = setSound(
     { name: 'never-cut-hits', kind: 'hits', slices: 1 },
     'drums'
@@ -344,13 +443,31 @@ test('a song whose set is gone plays the track’s first sound and says so', (t)
   fs.writeFileSync(file, serializeSong(song))
   const band = new Band(RATE)
   band.load(file)
-  t.is(band.song.tracks[1]!.sound.name, LIBRARY.bass[0]!.name)
-  t.is(band.song.tracks[1]!.sound.sampleSet, undefined)
-  t.is(band.song.tracks[0]!.sound.name, LIBRARY.drums[0]!.name)
+  const kept = band.song.tracks[1]!.sound
+  t.is(kept.name, 'Set: never-cut')
+  t.is(kept.sampleSet, 'never-cut')
+  t.is(kept.volume, 0.33)
+  t.is(kept.effects.reverbSend, 0.7)
+  t.is(band.song.tracks[0]!.sound.sampleSet, 'never-cut-hits')
   t.is(
     band.message,
-    `Loaded ${song.name}; can't find the slice set never-cut-hits, so drums plays ${LIBRARY.drums[0]!.name}; can't find the slice set never-cut, so bass plays ${LIBRARY.bass[0]!.name}`
+    `Loaded ${song.name}; can't find the slice set never-cut-hits, so drums plays Circuit until it's back; can't find the slice set never-cut, so bass plays its synth until it's back`
   )
+  // Until the set is back, the bass plays its synth.
+  band.selectTrack(1)
+  band.keyDown('z')
+  t.true(render(band, 0.1) > 0.02)
+  band.keyUp('z')
+
+  // Saved again, as autosave and quitting do, the song still names its set.
+  fs.writeFileSync(file, serializeSong(band.song))
+  const again = new Band(RATE)
+  again.load(file)
+  const reloaded = again.song.tracks[1]!.sound
+  t.is(reloaded.sampleSet, 'never-cut')
+  t.is(reloaded.volume, 0.33)
+  t.is(reloaded.effects.reverbSend, 0.7)
+  t.is(again.song.tracks[0]!.sound.drumKit, 'Set: never-cut-hits')
   fs.rmSync(directory, { recursive: true })
 })
 
@@ -387,6 +504,60 @@ test('a set cut again under the same name plays as it is now', (t) => {
   saveSet('recut-hum', [tone(220, 0.25)], 'instrument', [57])
   t.true(loadSet(lead.trackState.sound, RATE).loaded)
   t.is(noteSamples(lead.trackState.sound, 57, RATE)!.length, RATE / 4)
+})
+
+test('a set no track plays any more is let go', (t) => {
+  saveSet('free-a', [tone(220, 0.3)], 'instrument', [57])
+  saveSet('free-b', [tone(330, 0.3)], 'instrument', [57])
+  const band = playing('lead', 'free-a')
+  const first = band.trackState.sound
+  t.truthy(noteSamples(first, 57, RATE))
+  band.setSound(band.sounds().find((sound) => sound.name === 'Set: free-b')!)
+  t.is(noteSamples(first, 57, RATE), undefined)
+  t.truthy(noteSamples(band.trackState.sound, 57, RATE))
+
+  saveSet('free-hits-a', [tone(900, 0.2)])
+  saveSet('free-hits-b', [hit(0)])
+  band.selectTrack(0)
+  const sets = band.sounds()
+  band.setSound(sets.find((sound) => sound.name === 'Set: free-hits-a')!)
+  t.is(drumSounds('Set: free-hits-a', 'kick', TWEAK).length, 0.2 * RATE)
+  band.setSound(sets.find((sound) => sound.name === 'Set: free-hits-b')!)
+  // Its kit is gone: the name plays the first built-in kit, like any other.
+  t.deepEqual(
+    drumSounds('Set: free-hits-a', 'kick', TWEAK),
+    drumSounds('Circuit', 'kick', TWEAK)
+  )
+  t.is(drumSounds('Set: free-hits-b', 'kick', TWEAK).length, hit(0).length)
+  // The lead's set is still played, so it stays.
+  t.truthy(noteSamples(band.song.tracks[3]!.sound, 57, RATE))
+})
+
+test('a set picked again is read again only when it was cut again', (t) => {
+  const folder = saveSet('reuse-hum', [tone(220, 0.5)], 'instrument', [57])
+  const sound = setSound(
+    { name: 'reuse-hum', kind: 'instrument', slices: 1 },
+    'lead'
+  )
+  t.true(loadSet(sound, RATE).loaded)
+  const first = noteSamples(sound, 57, RATE)
+  t.truthy(first)
+  t.true(loadSet(sound, RATE).loaded)
+  t.is(noteSamples(sound, 57, RATE), first)
+  // A newer slices.json, as tSampler writes when the set is cut again.
+  const later = Date.now() / 1000 + 5
+  fs.utimesSync(path.join(folder, 'slices.json'), later, later)
+  t.true(loadSet(sound, RATE).loaded)
+  const again = noteSamples(sound, 57, RATE)
+  t.truthy(again)
+  t.not(again, first)
+
+  saveSet('reuse-hits', [hit(0)])
+  const kit = setSound({ name: 'reuse-hits', kind: 'hits', slices: 1 }, 'drums')
+  t.true(loadSet(kit, RATE).loaded)
+  const kick = drumSounds('Set: reuse-hits', 'kick', TWEAK)
+  t.true(loadSet(kit, RATE).loaded)
+  t.is(drumSounds('Set: reuse-hits', 'kick', TWEAK), kick)
 })
 
 test('a set name from a file that would reach outside the slices folder is refused', (t) => {
@@ -429,8 +600,8 @@ test('a bounce plays the sets the song plays', (t) => {
   const sampled = bounceSong(song, RATE, 1)
   t.true(peakOf(sampled) > 0.02)
   t.notDeepEqual(sampled, synth)
-  // Nothing loaded at another rate: the set plays nothing there.
-  t.is(peakOf(bounceSong(song, 22_050, 1)), 0)
+  // Nothing loaded at another rate: the track plays its synth there.
+  t.true(peakOf(bounceSong(song, 22_050, 1)) > 0.02)
 })
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
@@ -474,7 +645,7 @@ test('tband export plays a song’s set, and says when it’s gone', (t) => {
   const gone = run(song)
   t.regex(
     gone.result.stderr,
-    /Can't find the slice set export-gone, so lead plays Soft Square/v
+    /Can't find the slice set export-gone, so lead plays its synth until it's back/v
   )
   t.true(peakOf(gone.audio) > 0.02)
   fs.rmSync(directory, { recursive: true })

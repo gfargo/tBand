@@ -12,6 +12,7 @@ import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import { keyName } from '../music/theory.js'
+import { DEFAULT_FRAME_RATE } from '../settings.js'
 import type { Looper } from '../song/looper.js'
 import type { Song } from '../song/song.js'
 import ConvertPanel from './convert-panel.js'
@@ -57,6 +58,11 @@ export type AppProps = {
   The link to the other apps, with `--sync`.
   */
   readonly sync?: Pick<BandSync, 'status'>
+  /**
+  How many times a second the screen redraws while the band plays (the
+  `frameRate` setting).
+  */
+  readonly frameRate?: number
 }
 
 /**
@@ -202,24 +208,56 @@ export const soundFooter = (drums: boolean, room: number): string => {
 }
 
 /**
-Redraw ~25 times a second while anything moves (the playhead, meters),
-and not at all when everything is still.
+Call `redraw` `frameRate` times a second while anything moves (the
+playhead, meters), and not at all when everything is still. A change to the
+band redraws at once, or at the next frame when the last redraw was less
+than a frame ago, so a burst of changes draws once. Returns a function that
+stops it.
 */
-const useAnimation = (band: Band): void => {
-  const [, bump] = useReducer((count: number) => count + 1, 0)
-  useEffect(() => {
-    const stop = band.listen(bump)
-    const timer = setInterval(() => {
-      const meters = band.engine.tracks.some((track) => track.meter > 0.002)
-      if (meters || band.looper.running || band.looper.state === 'armed') {
-        bump()
-      }
-    }, 40)
-    return () => {
-      clearInterval(timer)
-      stop()
+export const animate = (
+  band: Band,
+  frameRate: number,
+  redraw: () => void
+): (() => void) => {
+  const frame = 1000 / frameRate
+  let last = -Infinity
+  let waiting: ReturnType<typeof setTimeout> | undefined
+  const draw = () => {
+    waiting = undefined
+    last = performance.now()
+    redraw()
+  }
+
+  const changed = () => {
+    if (waiting !== undefined) {
+      return
     }
-  }, [band])
+
+    const wait = last + frame - performance.now()
+    if (wait <= 0) {
+      draw()
+    } else {
+      waiting = setTimeout(draw, wait)
+    }
+  }
+
+  const stop = band.listen(changed)
+  const timer = setInterval(() => {
+    const meters = band.engine.tracks.some((track) => track.meter > 0.002)
+    if (meters || band.looper.running || band.looper.state === 'armed') {
+      changed()
+    }
+  }, frame)
+  return () => {
+    clearInterval(timer)
+    clearTimeout(waiting)
+    stop()
+  }
+}
+
+const useAnimation = (band: Band, frameRate: number): void => {
+  const [, bump] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => animate(band, frameRate, bump), [band, frameRate])
 }
 
 export default function App({
@@ -229,6 +267,7 @@ export default function App({
   initialRoll,
   onQuit,
   sync,
+  frameRate = DEFAULT_FRAME_RATE,
 }: AppProps) {
   const { exit, suspendTerminal } = useApp()
   const controls = useMemo(
@@ -263,7 +302,7 @@ export default function App({
     converter?.subscribe ?? noSubscribe,
     converter?.getState ?? noState
   )
-  useAnimation(band)
+  useAnimation(band, frameRate)
   const { columns, rows } = useWindowSize()
   useEffect(
     () => () => {
