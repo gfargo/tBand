@@ -925,6 +925,15 @@ export class Controls {
         break
       }
 
+      case '8': {
+        // * (Shift+8): 8 alone is the shared grid key, and picks the grid.
+        if (press.shift) {
+          band.snapTrack()
+        }
+
+        break
+      }
+
       case '[':
       case ']': {
         // On the Sound screen { } (Shift) jump between sections.

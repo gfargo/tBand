@@ -67,7 +67,8 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `\` / `\|`                  | Clear the track / clear the scene (press twice)   |
 | `-` `=`                     | Tempo down / up (`Shift`: ±5)                     |
 | `0`                         | Tap the tempo                                     |
-| `5` `8` `9`                 | Metronome click, quantize, scale                  |
+| `5` `8` `9`                 | Metronome click, grid for new notes, scale        |
+| `*`                         | Snap the track's notes to the grid (`Shift`+`8`)  |
 | `O` `K` `I`                 | The Sound, Song and Convert screens               |
 | `;`                         | The Layers screen: mute or delete any take        |
 | `'`                         | The Scenes screen: add, copy and switch loops     |
@@ -116,7 +117,7 @@ Sets live in the folder every tSoundKit app shares: `~/.config/tsoundkit/slices`
 
 Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press, and `Ctrl+Y` brings it back. The track row shows `3/4 layers` while one of four is muted.
 
-Notes snap to the quantize grid: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
+New notes snap to the quantize grid as you record them: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. Changing the grid leaves notes already recorded where they are. To snap those too, press `*` (`Shift`+`8`): every note on the selected track, in the scene playing, moves to the nearest step of the grid, keeping its length, as if you'd played it on the grid. A note that would land past the loop's end wraps to its start. `Backspace` puts them back where you played them, in one go, and `Ctrl+Y` snaps them again. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
 ![Playing the drums track over the loop](media/tband-play-drums.svg)
 

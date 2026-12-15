@@ -87,6 +87,9 @@ type SceneEdit =
 How a scene reads for telling whether it changed: everything but the pass
 each note was recorded in, which moves as the loop plays.
 */
+const notesText = (count: number): string =>
+  count === 1 ? '1 note' : `${count} notes`
+
 const sceneText = (scene: Scene): string =>
   JSON.stringify(scene, (key, value: unknown) =>
     key === 'cycle' ? undefined : value
@@ -915,6 +918,11 @@ export class Band {
         break
       }
 
+      case 'unsnapped': {
+        this.say(`Put ${notesText(taken.moved)} back where you played them`)
+        break
+      }
+
       case 'used-up': {
         this.say(
           `Backspace takes back the last ${this.looper.undoNotes} notes; Delete takes back a whole layer`
@@ -946,9 +954,49 @@ export class Band {
         return back.index
       }
 
+      case 'snapped': {
+        this.say(`Snapped ${notesText(back.moved)} again`)
+        return undefined
+      }
+
       case 'nothing': {
         this.say('Nothing to bring back on this track')
         return undefined
+      }
+    }
+  }
+
+  /**
+  Shift+8 (*) snaps this track's notes in the scene playing to the grid.
+  Backspace puts them back.
+  */
+  snapTrack(): void {
+    const snapped = this.looper.snapTrack(this.track)
+    switch (snapped.result) {
+      case 'snapped': {
+        const undo =
+          this.looper.undoNotes > 0 ? '; Backspace puts them back' : ''
+        this.say(
+          `Snapped ${notesText(snapped.moved)} to ${snapped.quantize}${undo}`
+        )
+        break
+      }
+
+      case 'on-grid': {
+        this.say(
+          `Every note on this track is on the ${this.song.quantize} grid already`
+        )
+        break
+      }
+
+      case 'grid-off': {
+        this.say('Pick a grid with 8 first, then * snaps the track to it')
+        break
+      }
+
+      case 'nothing': {
+        this.say('Nothing to snap on this track yet')
+        break
       }
     }
   }
