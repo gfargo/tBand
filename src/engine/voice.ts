@@ -395,12 +395,20 @@ export class SampleVoice {
   }
 
   choke(sampleRate: number, seconds = 0.004): void {
+    const length = Math.max(1, Math.round(sampleRate * seconds))
     if (this.fading) {
+      // A shorter fade, such as a mono note cutting a long release, takes
+      // over from the level the fade has reached.
+      if (length < this.fadeOut) {
+        this.fadeLength = (this.fadeLength * length) / this.fadeOut
+        this.fadeOut = length
+      }
+
       return
     }
 
     this.fading = true
-    this.fadeOut = Math.max(1, Math.round(sampleRate * seconds))
+    this.fadeOut = length
     this.fadeLength = this.fadeOut
   }
 
