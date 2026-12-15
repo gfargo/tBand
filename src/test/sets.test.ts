@@ -416,6 +416,33 @@ test('a set no track plays any more is let go', (t) => {
   t.truthy(noteSamples(band.song.tracks[3]!.sound, 57, RATE))
 })
 
+test('a set picked again is read again only when it was cut again', (t) => {
+  const folder = saveSet('reuse-hum', [tone(220, 0.5)], 'instrument', [57])
+  const sound = setSound(
+    { name: 'reuse-hum', kind: 'instrument', slices: 1 },
+    'lead'
+  )
+  t.true(loadSet(sound, RATE).loaded)
+  const first = noteSamples(sound, 57, RATE)
+  t.truthy(first)
+  t.true(loadSet(sound, RATE).loaded)
+  t.is(noteSamples(sound, 57, RATE), first)
+  // A newer slices.json, as tSampler writes when the set is cut again.
+  const later = Date.now() / 1000 + 5
+  fs.utimesSync(path.join(folder, 'slices.json'), later, later)
+  t.true(loadSet(sound, RATE).loaded)
+  const again = noteSamples(sound, 57, RATE)
+  t.truthy(again)
+  t.not(again, first)
+
+  saveSet('reuse-hits', [hit(0)])
+  const kit = setSound({ name: 'reuse-hits', kind: 'hits', slices: 1 }, 'drums')
+  t.true(loadSet(kit, RATE).loaded)
+  const kick = drumSounds('Set: reuse-hits', 'kick', TWEAK)
+  t.true(loadSet(kit, RATE).loaded)
+  t.is(drumSounds('Set: reuse-hits', 'kick', TWEAK), kick)
+})
+
 test('a set name from a file that would reach outside the slices folder is refused', (t) => {
   t.true(isSetName('drum-loop'))
   t.true(isSetName('hum 2'))
