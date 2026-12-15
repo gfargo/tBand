@@ -268,6 +268,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 | `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                        |
 | `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                |
 | `exportFolder` | Where song exports go, as a full path (the folder you started in unless set) |
+| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)          |
 
 ```json
 {
@@ -278,7 +279,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 }
 ```
 
-A saved song keeps its own tempo, key, scale and grid; the file only sets where a new one starts. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
+A saved song keeps its own tempo, key, scale and grid; the file only sets where a new one starts. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. Lower `frameRate` if the screen lags in a slow terminal or over SSH. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
 
 ## Key releases and your terminal
 

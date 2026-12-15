@@ -35,7 +35,17 @@ export const SETTINGS = {
   volume: 'number',
   clickVolume: 'number',
   exportFolder: 'string',
+  frameRate: 'number',
 } as const
+
+/**
+How many times a second the screen redraws while the band plays, unless
+the `frameRate` setting says otherwise, and the range it takes: lower for a
+slow terminal or a remote session.
+*/
+export const DEFAULT_FRAME_RATE = 25
+export const MIN_FRAME_RATE = 5
+export const MAX_FRAME_RATE = 60
 
 export type Settings = SettingValues<typeof SETTINGS>
 
@@ -94,6 +104,7 @@ const CHECKS: { [K in SettingName]: Check<NonNullable<Settings[K]>> } = {
     path.isAbsolute(value)
       ? undefined
       : 'must be a full path, starting from the top of the disk',
+  frameRate: range(MIN_FRAME_RATE, MAX_FRAME_RATE),
 }
 
 /**
