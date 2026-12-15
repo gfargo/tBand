@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/gfargo/tBand/compare/v0.15.0...v0.16.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* Ctrl+Y brings back what Backspace took back ([c7640db](https://github.com/gfargo/tBand/commit/c7640db39329477a6d235278cbf8a7882a0e6203))
+
+
+### 🐞 Bug Fixes
+
+* footer and help name keys the way the other apps do ([75e1999](https://github.com/gfargo/tBand/commit/75e1999055b1e9e8473e41065a64c65dfc564ad1))
+
 ## [0.15.0](https://github.com/gfargo/tBand/compare/v0.14.0...v0.15.0) (2026-12-15)
 
 
