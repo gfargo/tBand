@@ -21,6 +21,19 @@ const SHORT_PAD: Record<string, string> = {
   cowbell: 'Bell',
 }
 
+/**
+Drum names for the narrowest keys, four letters at most.
+*/
+const TINY_PAD: Record<string, string> = {
+  snare: 'Snr',
+  crash: 'Crsh',
+  openHat: 'Open',
+  lowTom: 'LTom',
+  midTom: 'MTom',
+  highTom: 'HTom',
+  cowbell: 'Bell',
+}
+
 export type KeyboardProps = {
   readonly band: Band
   readonly width: number
@@ -36,14 +49,40 @@ const padLabel = (letter: string, room: number): string => {
     return ''
   }
 
-  return pad.name.length <= room ? pad.name : (SHORT_PAD[pad.id] ?? pad.name)
+  return (
+    [pad.name, SHORT_PAD[pad.id], TINY_PAD[pad.id]].find(
+      (name) => name !== undefined && name.length <= room
+    ) ??
+    TINY_PAD[pad.id] ??
+    pad.name
+  )
 }
 
-const fit = (text: string, width: number): string => {
-  // Short for narrow keys: Vsus → Vs4.
-  const short = text.length > width ? text.replace('sus', 's4') : text
-  return short.length > width ? short.slice(0, width) : short.padEnd(width)
+/**
+Chord numerals as short as a row of keys needs, the same way across the
+row: Vsus, then Vs4, then Vs.
+*/
+export const fitLabels = (
+  labels: readonly string[],
+  room: number
+): string[] => {
+  const forms = [
+    (label: string) => label,
+    (label: string) => label.replace('sus', 's4'),
+    (label: string) => label.replace('sus', 's'),
+  ]
+  for (const form of forms) {
+    const shown = labels.map((label) => form(label))
+    if (shown.every((label) => label.length <= room)) {
+      return shown
+    }
+  }
+
+  return labels.map((label) => forms.at(-1)!(label))
 }
+
+const fit = (text: string, width: number): string =>
+  text.length > width ? text.slice(0, width) : text.padEnd(width)
 
 /**
 The play keys for the selected track, laid out like the keyboard: what each
@@ -106,12 +145,17 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
               ? name.length <= cell - 4
               : `${labels[row]?.[column] ?? ''} ${name}`.length <= cell - 3
           )
+        const room = cell - (tall ? 2 : 3)
+        const numerals = fitLabels(
+          letters.map((_letter, column) => labels[row]?.[column] ?? ''),
+          room
+        )
         const keys = letters.map((letter, column) => {
-          const numeral = labels[row]?.[column] ?? ''
+          const numeral = numerals[column]!
           const name = named ? (rowNames[column] ?? '') : ''
           const label =
             kind === 'drums'
-              ? padLabel(letter, cell - (tall ? 2 : 3))
+              ? padLabel(letter, room)
               : name === '' || tall
                 ? numeral
                 : `${numeral} ${name}`

@@ -33,6 +33,21 @@ export const laneCells = (
 }
 
 /**
+Cells across the track lanes: a whole number per bar (16, 8, 4 or 2), as
+many as fit.
+*/
+export const laneCellsFor = (bars: number, space: number): number => {
+  const count = Math.max(1, bars)
+  for (const perBar of [32, 16, 8, 4, 2]) {
+    if (count * perBar <= space) {
+      return count * perBar
+    }
+  }
+
+  return Math.max(8, Math.min(space, count))
+}
+
+/**
 How many layers a track has, and how many of them play when some are
 muted: `4 layers`, `3/4 layers`.
 */

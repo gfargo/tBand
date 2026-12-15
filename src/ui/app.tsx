@@ -12,10 +12,12 @@ import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import { keyName } from '../music/theory.js'
-import type { Looper, LooperState } from '../song/looper.js'
+import type { Looper } from '../song/looper.js'
 import type { Song } from '../song/song.js'
 import ConvertPanel from './convert-panel.js'
 import { Controls, sceneRows, type View } from './controls.js'
+import { fitText } from './fit.js'
+import Header from './header.js'
 import Help, { helpFooter } from './help.js'
 import Keyboard from './keyboard.js'
 import LayersPanel from './layers-panel.js'
@@ -37,9 +39,10 @@ import ScenesPanel from './scenes-panel.js'
 import SongPanel from './song-panel.js'
 import SoundPanel from './sound-panel.js'
 import { TRACK_COLOR } from './theme.js'
-import Tracks from './tracks.js'
+import Tracks, { laneCellsFor } from './tracks.js'
 
 export type { View } from './controls.js'
+export { laneCellsFor } from './tracks.js'
 
 export type AppProps = {
   readonly band: Band
@@ -69,14 +72,6 @@ export const RENDER_OPTIONS = {
 
 export const MIN_COLUMNS = 56
 export const MIN_ROWS = 18
-
-const STATE_TEXT: Record<LooperState, { text: string; color?: string }> = {
-  stopped: { text: '■ stopped' },
-  armed: { text: '◌ armed: play to start', color: 'yellow' },
-  first: { text: '● REC', color: 'red' },
-  playing: { text: '▶ playing', color: 'green' },
-  overdub: { text: '● OVERDUB', color: 'red' },
-}
 
 /**
 What Enter does next on the play screen, as the looper stands now. After
@@ -152,9 +147,14 @@ export const typingFooter = (
 }
 
 /**
-The Layers screen's footer for a line `room` wide.
+The Layers screen's footer for a line `room` wide. A track with no layers
+yet has nothing to choose, mute or remove.
 */
-export const layersFooter = (room: number): string => {
+export const layersFooter = (room: number, empty = false): string => {
+  if (empty) {
+    return 'Tab track  Esc back'
+  }
+
   const choices = [
     FOOTER.layers,
     FOOTER.layers.replace('  ← → off, on', ''),
@@ -296,20 +296,12 @@ export default function App({
   const narrow = width < 76
   const frame = band.heard()
   const position = looper.position(frame)
-  const looperText = STATE_TEXT[looper.state]
   // Header, loop bar, gap, 4 lanes, gap, (panel), gap, message, footer.
   const panelHeight = playPanelHeight(height)
   // Name, gap, kit, lane, meter, mute and solo, layers ("3/4 layers").
   const laneSpace =
     width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 11) - 2
   const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
-  const head = `tBand ${looperText.text} ${song.tempo} BPM`
-  // Who's leading goes after the tempo, as long as still leaves the key in
-  // view.
-  const syncText = sync?.status(
-    width - 2 - head.length - 4 - keyName(song.key).length
-  )
-
   // The help's room: all but the header, message and footer lines.
   const help = {
     width: width - 2,
@@ -353,6 +345,7 @@ export default function App({
       case 'convert': {
         panel = converter ? (
           <ConvertPanel
+            width={width - 2}
             items={convertState.items}
             selected={Math.min(
               state.convertItem,
@@ -407,26 +400,17 @@ export default function App({
 
   return (
     <Box flexDirection="column" paddingX={1} height={height}>
-      <Text wrap="truncate-end">
-        <Text bold color="cyan">
-          tBand
-        </Text>
-        <Text> </Text>
-        <Text bold color={looperText.color}>
-          {looperText.text}
-        </Text>
-        <Text> {song.tempo} BPM</Text>
-        {syncText === undefined || syncText === '' ? undefined : (
-          <Text>{`  ${syncText}`}</Text>
-        )}
-        <Text dimColor>
-          {'  '}
-          {keyName(song.key)} {song.scale}
-          {'  '}q {song.quantize}
-          {'  '}click {song.metronome ? 'on' : 'off'}
-          {narrow ? '' : `  sound: ${band.output?.name ?? 'off'}`}
-        </Text>
-      </Text>
+      <Header
+        width={width - 2}
+        state={looper.state}
+        tempo={song.tempo}
+        songKey={keyName(song.key)}
+        scale={song.scale}
+        quantize={song.quantize}
+        metronome={song.metronome}
+        sound={band.output?.name ?? 'off'}
+        sync={sync === undefined ? undefined : (room) => sync.status(room)}
+      />
       {state.showHelp ? (
         <Box flexDirection="column" height={height - 3} overflow="hidden">
           {panel}
@@ -467,7 +451,7 @@ export default function App({
             : state.view === 'play'
               ? playFooter(looper, width - 2)
               : state.view === 'layers'
-                ? layersFooter(width - 2)
+                ? layersFooter(width - 2, band.trackState.layers.length === 0)
                 : state.view === 'scenes'
                   ? scenesFooter(width - 2)
                   : state.view === 'song' && state.browser !== undefined
@@ -478,21 +462,6 @@ export default function App({
       </Text>
     </Box>
   )
-}
-
-/**
-Cells across the track lanes: a whole number per bar (16, 8, 4 or 2), as
-many as fit.
-*/
-export const laneCellsFor = (bars: number, space: number): number => {
-  const count = Math.max(1, bars)
-  for (const perBar of [32, 16, 8, 4, 2]) {
-    if (count * perBar <= space) {
-      return count * perBar
-    }
-  }
-
-  return Math.max(8, Math.min(space, count))
 }
 
 /**
@@ -626,20 +595,71 @@ export const sceneLabel = (
     ? ''
     : `scene ${song.scene + 1}/${song.scenes.length}${next === undefined ? '' : ` → ${next + 1}`}`
 
+/**
+What the loop line says before there is a loop, longest first.
+*/
+export const loopHints = (
+  looper: Pick<Looper, 'state' | 'recordedBars'>,
+  frame: number,
+  {
+    scene,
+    sceneIndex,
+    synced,
+  }: {
+    /**
+    The loop line's scene label: empty with one scene.
+    */
+    readonly scene: string
+    readonly sceneIndex: number
+    readonly synced?: boolean
+  }
+): string[] => {
+  switch (looper.state) {
+    case 'first': {
+      const bar = looper.recordedBars(frame)
+      return [
+        `Recording the first loop: bar ${bar}. Enter closes it.`,
+        `Recording the first loop: bar ${bar}.`,
+      ]
+    }
+
+    case 'armed': {
+      return synced
+        ? [
+            'Waiting for your first note. The loop starts on the bar it falls in.',
+            'Waiting for your first note.',
+          ]
+        : [
+            "Waiting for your first note. The loop starts there, or on the beat if you're close.",
+            'Waiting for your first note. The loop starts there.',
+            'Waiting for your first note.',
+          ]
+    }
+
+    case 'stopped':
+    case 'playing':
+    case 'overdub': {
+      const start =
+        scene === ''
+          ? 'No loop yet.'
+          : `Scene ${sceneIndex + 1} has no loop yet.`
+      return [
+        `${start} Press Enter to record, or just play.`,
+        `${start} Enter records.`,
+        start,
+      ]
+    }
+  }
+}
+
 function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
   const { looper, song } = band
   const scene = sceneLabel(song, looper.nextScene)
   if (!looper.hasLoop) {
-    const text =
-      looper.state === 'first'
-        ? `Recording the first loop: bar ${looper.recordedBars(frame)}. Enter closes it.`
-        : looper.state === 'armed'
-          ? synced
-            ? 'Waiting for your first note. The loop starts on the bar it falls in.'
-            : "Waiting for your first note. The loop starts there, or on the beat if you're close."
-          : scene === ''
-            ? 'No loop yet. Press Enter to record, or just play.'
-            : `Scene ${song.scene + 1} has no loop yet. Press Enter to record, or just play.`
+    const text = fitText(
+      loopHints(looper, frame, { scene, sceneIndex: song.scene, synced }),
+      width
+    )
     return (
       <Text
         wrap="truncate-end"
