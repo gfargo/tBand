@@ -2,7 +2,7 @@ import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import { TRACK_COLOR } from './theme.js'
-import { laneCells } from './tracks.js'
+import { laneCells, laneCellsFor } from './tracks.js'
 
 export type LayersPanelProps = {
   readonly band: Band
@@ -44,8 +44,17 @@ export default function LayersPanel({
       : `${layers.length} layer${layers.length === 1 ? '' : 's'}${muted > 0 ? `, ${muted} muted` : ''}`
 
   // Marker, number, state and size, then a lane of the loop.
-  const prefix = 2 + 3 + 2 + 5 + 2 + 9 + 1
-  const cells = Math.max(0, Math.min(32, width - prefix))
+  // The size column is as wide as its longest, so the lane gets the rest.
+  const sizeWidth = Math.max(
+    0,
+    ...layers.map((layer) => layerSize(layer.events.length, drums).length)
+  )
+  const prefix = 2 + 3 + 2 + 5 + 2 + sizeWidth + 1
+  // Whole cells to a bar, as on the tracks' lanes.
+  const cells = laneCellsFor(
+    song.loopTicks / 384,
+    Math.max(0, Math.min(32, width - prefix))
+  )
   const visible = Math.max(1, height - 1 - (recording ? 1 : 0))
   const start = Math.max(
     0,
@@ -60,7 +69,7 @@ export default function LayersPanel({
         </Text>
       </Text>
       {!recording && layers.length === 0 ? (
-        <Text dimColor wrap="truncate-end">
+        <Text dimColor wrap="wrap">
           Nothing recorded on this track yet. Each pass you record is a layer.
         </Text>
       ) : null}
@@ -87,7 +96,7 @@ export default function LayersPanel({
             </Text>
             <Text dimColor={layer.muted}>
               {'  '}
-              {layerSize(layer.events.length, drums).padEnd(9)}{' '}
+              {layerSize(layer.events.length, drums).padEnd(sizeWidth)}{' '}
             </Text>
             <Text
               color={layer.muted ? undefined : TRACK_COLOR[kind]}

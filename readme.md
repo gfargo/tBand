@@ -295,7 +295,7 @@ Terminals that report key releases:
 
 Everywhere else every key still plays, and tBand estimates releases from your keyboard's auto-repeat. Keys that reach tBand together, such as a note and Space pressed at once, each still count. The help screen shows which mode you're in.
 
-tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18:
+tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18. Rather than cut a word in half, the header leaves out the sound player, then the click, the grid and the scale, and drum pads and sus chords take shorter names:
 
 ![tBand in a 64-column window](media/tband-narrow.svg)
 
