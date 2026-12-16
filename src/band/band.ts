@@ -1130,10 +1130,10 @@ export class Band {
     const { nextScene } = this.looper
     const startsAt = this.looper.sceneStartsAt()
     if (
-      this.message === undefined ||
-      this.message !== this.sceneWaitText ||
       nextScene === undefined ||
-      startsAt === undefined
+      startsAt === undefined ||
+      this.message === undefined ||
+      this.message !== this.sceneWaitText
     ) {
       return this.message
     }
