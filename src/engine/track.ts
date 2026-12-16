@@ -33,10 +33,39 @@ nothing: a note out of the set's range, or a set that isn't loaded.
 export type NoteSamples = {
   (sound: Sound, note: number, sampleRate: number): Float32Array | undefined
   /**
+  The note ready to hold: for a slice with a loop, the sound up to the
+  loop's end and where it goes round again from while the key is held.
+  Without this, every note plays once.
+  */
+  held?: (sound: Sound, note: number, sampleRate: number) => HeldSample | undefined
+  /**
   Whether the set a sound plays is loaded at `sampleRate`. A track whose set
   isn't, such as one gone from the slices folder, plays its synth instead.
   */
   loaded?: (sound: Sound, sampleRate: number) => boolean
+}
+
+/**
+A slice-set note to hold: once `sound` reaches its end it goes round again
+from `loopFrom`, if it has one, until the note is let go.
+*/
+export type HeldSample = { sound: Float32Array; loopFrom?: number }
+
+/**
+The note a source gives to hold, or to play once where it has no `held`.
+*/
+export const heldSample = (
+  source: NoteSamples,
+  sound: Sound,
+  note: number,
+  sampleRate: number
+): HeldSample | undefined => {
+  if (source.held) {
+    return source.held(sound, note, sampleRate)
+  }
+
+  const once = source(sound, note, sampleRate)
+  return once === undefined ? undefined : { sound: once }
 }
 
 /**
@@ -317,8 +346,13 @@ export class TrackChannel {
   cut off by the next note when the sound is mono.
   */
   private sampleOn(note: number, velocity: number): void {
-    const sound = this.noteSamples(this.sound, note, this.sampleRate)
-    if (sound === undefined) {
+    const held = heldSample(
+      this.noteSamples,
+      this.sound,
+      note,
+      this.sampleRate
+    )
+    if (held === undefined) {
       return
     }
 
@@ -337,7 +371,14 @@ export class TrackChannel {
     const gain = SAMPLE_LEVEL * (1 - sensitivity * (1 - velocity))
     this.noteVoices.push({
       note,
-      voice: new SampleVoice(sound, gain, 0, undefined, String(note)),
+      voice: new SampleVoice(
+        held.sound,
+        gain,
+        0,
+        undefined,
+        String(note),
+        held.loopFrom
+      ),
       held: true,
     })
     const ringing = this.noteVoices.filter(({ voice }) => !voice.isFading)

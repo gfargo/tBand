@@ -368,7 +368,9 @@ export class SynthVoice {
 
 /**
 One drum hit: plays a rendered sound at a gain and pan. A choke cuts it
-with a short fade, like an open hat closed by the closed hat.
+with a short fade, like an open hat closed by the closed hat. A held
+slice-set note with `loopFrom` goes round from there each time it reaches
+its end, until a choke fades it.
 */
 export class SampleVoice {
   position = 0
@@ -381,12 +383,22 @@ export class SampleVoice {
     readonly gain: number,
     readonly pan: number,
     readonly chokeGroup: string | undefined,
-    readonly pad: string
+    readonly pad: string,
+    readonly loopFrom?: number
   ) {}
 
   get done(): boolean {
     return (
-      this.position >= this.sound.length || (this.fading && this.fadeOut <= 0)
+      (this.position >= this.sound.length && !this.loops) ||
+      (this.fading && this.fadeOut <= 0)
+    )
+  }
+
+  private get loops(): boolean {
+    return (
+      this.loopFrom !== undefined &&
+      this.loopFrom >= 0 &&
+      this.loopFrom < this.sound.length
     )
   }
 
@@ -422,9 +434,14 @@ export class SampleVoice {
     const leftGain = this.gain * Math.min(1, 1 - this.pan)
     const rightGain = this.gain * Math.min(1, 1 + this.pan)
     const end = offset + count
+    const { loops } = this
     for (let frame = offset; frame < end; frame++) {
       if (this.position >= sound.length) {
-        return
+        if (!loops) {
+          return
+        }
+
+        this.position = this.loopFrom!
       }
 
       let sample = sound[this.position++]!

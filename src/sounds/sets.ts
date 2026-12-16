@@ -266,30 +266,42 @@ export const freeUnusedSets = (sounds: Iterable<Sound>): void => {
 }
 
 /**
+The instrument a sound's set plays as, made the first time it's asked for.
+*/
+const instrumentFor = (
+  sound: Sound,
+  sampleRate: number
+): SampledInstrument | undefined => {
+  if (sound.sampleSet === undefined) {
+    return undefined
+  }
+
+  const entry = loaded.get(loadedKey(sound.sampleSet, sampleRate))
+  if (entry === undefined) {
+    return undefined
+  }
+
+  const mode = sound.sampleMode ?? 'pitched'
+  let instrument = entry.instruments.get(mode)
+  if (instrument === undefined) {
+    instrument = instrumentFromSet(entry.set, { sampleRate, mode })
+    entry.instruments.set(mode, instrument)
+  }
+
+  return instrument
+}
+
+/**
 The engine's source of slice-set notes: the set the sound names, played as
 the sound's mode says, pitched and kept by tSoundKit's SampledInstrument.
+`held` gives a note with its loop, where its slice has one.
 */
 export const noteSamples: NoteSamples = Object.assign(
-  (sound: Sound, note: number, sampleRate: number) => {
-    if (sound.sampleSet === undefined) {
-      return undefined
-    }
-
-    const entry = loaded.get(loadedKey(sound.sampleSet, sampleRate))
-    if (entry === undefined) {
-      return undefined
-    }
-
-    const mode = sound.sampleMode ?? 'pitched'
-    let instrument = entry.instruments.get(mode)
-    if (instrument === undefined) {
-      instrument = instrumentFromSet(entry.set, { sampleRate, mode })
-      entry.instruments.set(mode, instrument)
-    }
-
-    return instrument.soundFor(note)
-  },
+  (sound: Sound, note: number, sampleRate: number) =>
+    instrumentFor(sound, sampleRate)?.soundFor(note),
   {
+    held: (sound: Sound, note: number, sampleRate: number) =>
+      instrumentFor(sound, sampleRate)?.noteFor(note),
     loaded: (sound: Sound, sampleRate: number) =>
       sound.sampleSet !== undefined &&
       loaded.has(loadedKey(sound.sampleSet, sampleRate)),

@@ -10,6 +10,7 @@ import type { AudioOutput } from '../audio/output.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
+import { heldSample } from '../engine/track.js'
 import {
   keyName,
   moveToKey,
@@ -668,9 +669,12 @@ export class Band {
       }
 
       for (const { index, sound, note } of notes.splice(0, WARM_NOTES)) {
-        if (this.song.tracks[index]?.sound === sound) {
-          this.engine.tracks[index]?.noteSamples(sound, note, this.sampleRate)
+        const source = this.engine.tracks[index]?.noteSamples
+        if (source === undefined || this.song.tracks[index]?.sound !== sound) {
+          continue
         }
+
+        heldSample(source, sound, note, this.sampleRate)
       }
 
       if (notes.length > 0) {
