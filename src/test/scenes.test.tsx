@@ -138,15 +138,20 @@ test('while the loop plays, the next scene starts on the next bar, from its top'
   advance(band, 0.5)
   band.goToScene(1)
   t.is(band.message, 'Scene 2 starts on the next bar')
+  // On screen it counts down the beats to the bar line, 1.51 s away.
+  t.is(band.messageAt(), 'Scene 2 starts on the next bar, in 4 beats')
+  t.is(band.messageAt(28), 'Scene 2 starts in 4 beats')
   t.is(band.looper.nextScene, 1)
   // Still scene 1 until the bar line.
   advance(band, 1)
   t.is(band.song.scene, 0)
+  t.is(band.messageAt(), 'Scene 2 starts on the next bar, in 2 beats')
   advance(band, 2.4)
   t.is(band.song.scene, 1)
   t.is(band.looper.nextScene, undefined)
   // The word that it waits goes once it has started.
   t.is(band.message, undefined)
+  t.is(band.messageAt(), undefined)
   t.deepEqual(pads(heard), ['kick', 'snare'])
   // The snare lands on the bar line, two seconds after the kick.
   const kick = heard.find((each) => each.what === 'kick')!.frame

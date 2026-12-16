@@ -3,6 +3,7 @@ import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
+import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
@@ -236,6 +237,25 @@ export class Band {
   */
   heard(): number {
     return this.output?.heardFrame() ?? this.engine.frame
+  }
+
+  /**
+  What play waits for while it waits for the other apps' next bar
+  (`--sync`), in tSoundKit's words so it reads the same in every app:
+  "starts on the next bar, in 3 beats", or the longest wording that fits in
+  `room`, down to "in 3". Nothing once the first downbeat is heard, or when
+  play starts on its own time.
+  */
+  playWait(room = Infinity, heard = this.heard()): string | undefined {
+    const startsAt = this.looper.startsAt(heard)
+    return startsAt === undefined
+      ? undefined
+      : barWait({
+          startsAt: startsAt / this.sampleRate,
+          now: heard / this.sampleRate,
+          tempo: this.song.tempo,
+          room,
+        })
   }
 
   /**
@@ -1124,6 +1144,33 @@ export class Band {
   The message that says a scene waits for the next bar.
   */
   private sceneWaitText: string | undefined
+
+  /**
+  The message to show, in `room` characters: a scene waiting for the next
+  bar counts down the beats to it, "Scene 2 starts on the next bar, in 3
+  beats", the way play waiting for the other apps' bar does.
+  */
+  messageAt(room = Infinity, heard = this.heard()): string | undefined {
+    const { nextScene } = this.looper
+    const startsAt = this.looper.sceneStartsAt()
+    if (
+      nextScene === undefined ||
+      startsAt === undefined ||
+      this.message === undefined ||
+      this.message !== this.sceneWaitText
+    ) {
+      return this.message
+    }
+
+    const name = `Scene ${nextScene + 1}`
+    const wait = barWait({
+      startsAt: startsAt / this.sampleRate,
+      now: heard / this.sampleRate,
+      tempo: this.song.tempo,
+      room: room - name.length - 1,
+    })
+    return wait === undefined ? this.message : `${name} ${wait}`
+  }
 
   /**
   The scene after the one that's next (or playing), for a key that steps
