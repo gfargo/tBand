@@ -131,7 +131,7 @@ Press `` ` `` to see the selected track's loop as a piano roll under the keys, a
 
 A song can hold up to eight scenes, each a loop of its own with its own layers on the four tracks: a verse, a chorus, a break. Press `'` for the Scenes screen. It lists every scene with its length and how many layers each track has in it, and marks the one playing and the one next.
 
-- `↑` `↓` pick a scene, and `Enter` goes to it. While the loop plays, the new scene starts on the next bar, from its top; stopped, it's there straight away.
+- `↑` `↓` pick a scene, and `Enter` goes to it. While the loop plays, the new scene starts on the next bar, from its top, and the message counts down the beats to it; stopped, it's there straight away.
 - The last two rows add a scene: `+ new scene` is empty and as long as the scene playing, and `+ copy of scene 1` copies the scene playing, so you can build the chorus on top of the verse.
 - `Delete` (or `Shift+Backspace`) deletes the chosen scene on a second press. The scene playing can only go while the loop is stopped.
 - `Backspace` takes back the last scene added, copied or deleted. A scene you've recorded into since it was added stays.
@@ -175,7 +175,7 @@ tband --sync     # in another
 
 The first app to start leads, and the others follow its tempo. The header says which: `sync: leading (tdrums)` or `sync: following tdrums`.
 
-- `Space` and `Enter` start the loop on the others' next bar, so it lines up with what they're playing. With no loop yet, the first take starts on the bar your first note falls in.
+- `Space` and `Enter` start the loop on the others' next bar, so it lines up with what they're playing. Until that bar is heard, the header and the loop line count down the beats: `starts in 3 beats`. With no loop yet, the first take starts on the bar your first note falls in.
 - A tempo change anywhere (`-` `=`, tapping `0`, opening a song) reaches every app, and a tempo set elsewhere is saved with your song.
 - tBand keeps its bars on theirs as it plays. A 2-bar loop and a 4-bar beat both stay on the bar lines.
 - When the leader quits, another app takes over at the same tempo, and the music carries on.
