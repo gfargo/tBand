@@ -396,10 +396,10 @@
     "@eslint/core" "^1.2.1"
     levn "^0.4.1"
 
-"@gfargo/tsoundkit@^0.15.0":
-  version "0.15.0"
-  resolved "https://registry.yarnpkg.com/@gfargo/tsoundkit/-/tsoundkit-0.15.0.tgz#aaec25ff9286bcba67ca60b38e19d239420d181d"
-  integrity sha512-r926Jh5x/6U7qekE+ZZZ8lTUsxGL2jo5yO+IcG3/pKiYf2cd15wlSaOsiJWmAb5Y6ATmGhsccEKxr0eAX26W6w==
+"@gfargo/tsoundkit@^0.18.0":
+  version "0.18.0"
+  resolved "https://registry.yarnpkg.com/@gfargo/tsoundkit/-/tsoundkit-0.18.0.tgz#c18617a75a71e28b2cbd7a1758e81f745f404acc"
+  integrity sha512-VhuT7jh8JyNo123Yq5HjY50PFnvSzrAuoVBFC9HBsWeuxMxC7CF5t07B+rvI9ZJQOwsyQQHBX5+HIib+CEUmfQ==
 
 "@html-eslint/core@^0.66.1":
   version "0.66.1"
