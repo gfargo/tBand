@@ -65,12 +65,6 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   nextTrack: { keys: [{ name: 'tab' }], label: 'Next track (Shift: back)' },
   muteSolo: { keys: chars('67', false), label: 'Mute / solo' },
   scale: { keys: chars('9', false), label: 'Change the scale' },
-  // Shared from tSoundKit 0.16 as snapLoop; tBand's own until it moves to
-  // that release.
-  snapLoop: {
-    keys: [{ char: '8', shift: true }],
-    label: "Snap the track's notes to the grid",
-  },
   clearAll: {
     keys: [{ char: '\\', shift: true }],
     label: 'Clear every track in the scene (press twice)',

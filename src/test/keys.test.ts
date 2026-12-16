@@ -59,6 +59,7 @@ test('tBand has every shared action but saving MIDI, which its 9 would take', (t
     'tapTempo',
     'click',
     'quantize',
+    'snapLoop',
     'help',
     'silence',
     'suspend',
