@@ -236,6 +236,11 @@ export class Looper {
   */
   private armedByScene = false
   /**
+  Whether play started on the bar clock's next bar, so it may be waiting a
+  while for it to come round: not after a scene change, or on its own time.
+  */
+  private onClockBar = false
+  /**
   With `--sync`: where bars start, so the loop plays in time with the other
   apps. Without it the looper keeps its own time.
   */
@@ -355,10 +360,9 @@ export class Looper {
     this.scheduledTick = undefined
     this.checkedBar = undefined
     this.alignNow = false
-    return (
-      this.barClock?.nextBar() ??
-      this.engine.frame + Math.round(this.sampleRate * 0.01)
-    )
+    const bar = this.barClock?.nextBar()
+    this.onClockBar = bar !== undefined
+    return bar ?? this.engine.frame + Math.round(this.sampleRate * 0.01)
   }
 
   /**
@@ -367,6 +371,29 @@ export class Looper {
   */
   waiting(frame: number): boolean {
     return this.running && this.tickAt(frame) < 0
+  }
+
+  /**
+  The engine frame play starts on while, at `frame`, it waits for the bar
+  clock's next bar (`--sync`) and nothing has been heard yet. Undefined
+  otherwise: once the first downbeat is heard, and in the few milliseconds
+  before play on its own time or a scene changed on the bar is heard.
+  */
+  startsAt(frame: number): number | undefined {
+    return this.onClockBar && this.waiting(frame) ? this.anchor : undefined
+  }
+
+  /**
+  The engine frame the scene picked to come next starts on: the bar line
+  scheduling reaches next. Undefined when no scene waits.
+  */
+  sceneStartsAt(): number | undefined {
+    if (this.nextScene === undefined || !this.running) {
+      return undefined
+    }
+
+    const tick = this.scheduledTick ?? this.tickAt(this.engine.frame)
+    return this.frameAt(Math.ceil(tick / BAR_TICKS) * BAR_TICKS)
   }
 
   /**
@@ -553,6 +580,7 @@ export class Looper {
     this.closeRecording()
     enterScene(this.song, index)
     this.anchor = barFrame
+    this.onClockBar = false
     this.lastCycle = 0
     this.checkedBar = undefined
     for (const track of this.song.tracks) {
@@ -656,6 +684,7 @@ export class Looper {
 
       this.scheduledTick = undefined
       this.checkedBar = undefined
+      this.onClockBar = false
       this.state = 'first'
       // Recording here: a scene picked to come next waits no longer.
       this.nextScene = undefined

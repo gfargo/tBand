@@ -93,6 +93,11 @@ const STATE: Record<LooperState, HeaderPart> = {
 
 export type HeaderInfo = {
   readonly state: LooperState
+  /**
+  What play waits for, shown in place of the state until the first downbeat
+  is heard: with `--sync`, play starts on the other apps' next bar.
+  */
+  readonly wait?: string
   readonly tempo: number
   /**
   The key's name, such as `C minor`.
@@ -122,7 +127,9 @@ export const headerParts = (info: HeaderInfo, width: number): HeaderPart[] => {
   const tempo = String(info.tempo)
   const always: HeaderPart[] = [
     { text: 'tBand', bold: true, color: 'cyan' },
-    STATE[info.state],
+    info.wait === undefined
+      ? STATE[info.state]
+      : { text: info.wait, bold: true, color: 'yellow' },
     { text: `${tempo} BPM`, strong: tempo },
   ]
   const key: HeaderPart = {
