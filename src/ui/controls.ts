@@ -740,6 +740,11 @@ export class Controls {
         break
       }
 
+      case 'snapLoop': {
+        band.snapTrack()
+        break
+      }
+
       case 'help': {
         this.set({ showHelp: !this.state.showHelp })
         break
@@ -922,15 +927,6 @@ export class Controls {
 
       case '9': {
         band.cycleScale()
-        break
-      }
-
-      case '8': {
-        // * (Shift+8): 8 alone is the shared grid key, and picks the grid.
-        if (press.shift) {
-          band.snapTrack()
-        }
-
         break
       }
 

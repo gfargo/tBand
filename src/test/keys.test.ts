@@ -46,7 +46,9 @@ test('/ picks the next scene and ? opens the help', (t) => {
   controls.dispose()
 })
 
-test('tBand has every shared action but saving MIDI, which its 9 would take', (t) => {
+test('tBand has every shared action but saving MIDI and the set picker', (t) => {
+  // 9 changes the scale, and sets are in each track's sound list, so ` keeps
+  // the piano roll.
   t.deepEqual(Object.keys(BAND_KEYS), [
     'record',
     'playStop',
@@ -59,6 +61,7 @@ test('tBand has every shared action but saving MIDI, which its 9 would take', (t
     'tapTempo',
     'click',
     'quantize',
+    'snapLoop',
     'help',
     'silence',
     'suspend',
@@ -84,6 +87,8 @@ test('keys stand for the same actions as in tPiano and tDrums', (t) => {
   t.is(action('0'), 'tapTempo')
   t.is(action('5'), 'click')
   t.is(action('8'), 'quantize')
+  t.is(action('*'), 'snapLoop')
+  t.is(action('8', { shift: true }), 'snapLoop')
   t.is(action('?'), 'help')
   t.is(action('', { escape: true }), 'silence')
   t.is(action('z', { ctrl: true }), 'suspend')
@@ -95,6 +100,8 @@ test("tBand's own keys are not shared actions", (t) => {
   t.is(action('9'), undefined)
   t.is(action('|'), undefined)
   t.is(action('/'), undefined)
+  // ` shows the piano roll rather than opening a set picker.
+  t.is(action('`'), undefined)
   t.is(action('c'), undefined)
   t.is(action('1'), undefined)
   t.is(action('', { tab: true }), undefined)

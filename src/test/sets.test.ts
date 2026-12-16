@@ -17,7 +17,6 @@ import { drumSounds } from '../sounds/drums.js'
 import { LIBRARY } from '../sounds/library.js'
 import { sanitizeSound } from '../sounds/sanitize.js'
 import {
-  isSetName,
   loadSet,
   loadSongSets,
   noteSamples,
@@ -142,7 +141,8 @@ test('the sound lists end with the sets each track can play', (t) => {
   const hum = soundsFor('lead').find((sound) => sound.name === 'Set: list-hum')!
   t.is(hum.sampleSet, 'list-hum')
   t.is(hum.sampleMode, 'pitched')
-  t.regex(hum.description, /list-hum: 1 notes?/v)
+  // Described the way every app's set picker describes a set.
+  t.is(hum.description, 'instrument, 1 slice, at A3')
 })
 
 test(', and . reach a set like any other sound', (t) => {
@@ -561,12 +561,6 @@ test('a set picked again is read again only when it was cut again', (t) => {
 })
 
 test('a set name from a file that would reach outside the slices folder is refused', (t) => {
-  t.true(isSetName('drum-loop'))
-  t.true(isSetName('hum 2'))
-  for (const name of ['', ' ', '.', '..', '../x', 'a/b', String.raw`a\b`, 7]) {
-    t.false(isSetName(name), String(name))
-  }
-
   const base = LIBRARY.lead[0]!
   const kept = sanitizeSound(
     { ...cloneSound(base), sampleSet: 'hum', sampleMode: 'sideways' },
@@ -662,5 +656,5 @@ test('tband kits lists the sets', (t) => {
     },
   })
   t.is(result.status, 0, result.stderr)
-  t.regex(result.stdout, /Set: kits-hits\s+Your slice set kits-hits: 3 hits/v)
+  t.regex(result.stdout, /Set: kits-hits\s+hits, 3 slices\n/v)
 })

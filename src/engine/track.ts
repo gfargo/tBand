@@ -69,6 +69,12 @@ Seconds over which a drum hit dropped for room fades out.
 const STEAL_FADE = 0.01
 
 /**
+How long a set preview takes to fade out when another takes its place or
+it's stopped, in seconds: short, but long enough not to click.
+*/
+const PREVIEW_STOP = 0.02
+
+/**
 How far the volume glides toward a new setting each frame.
 */
 const VOLUME_GLIDE = 0.002
@@ -117,6 +123,10 @@ export class TrackChannel {
   Notes playing from a slice set.
   */
   private noteVoices: NoteVoice[] = []
+  /**
+  A set's preview playing on this track, and ones still fading out.
+  */
+  private previewVoices: SampleVoice[] = []
   /**
   Notes held down, oldest first (for mono last-note priority).
   */
@@ -419,6 +429,36 @@ export class TrackChannel {
   }
 
   /**
+  Play a set's preview on this track, fading out the one before; with no
+  `sound`, just fade that one out. It goes through the track's effects,
+  level and mute like a note, as loud as the set's first slice plays at
+  full velocity: a pad hit on drums, a note from the set on the others.
+  So you hear the set as it will play once picked, and a muted track
+  plays it silently.
+  */
+  preview(sound: Float32Array | undefined): void {
+    for (const voice of this.previewVoices) {
+      voice.choke(this.sampleRate, PREVIEW_STOP)
+    }
+
+    if (sound === undefined) {
+      return
+    }
+
+    // The first slice of a set of hits plays on the first pad.
+    const pad = this.sound.kind === 'drums' ? PADS[0] : undefined
+    this.previewVoices.push(
+      new SampleVoice(
+        sound,
+        pad === undefined ? SAMPLE_LEVEL : pad.level,
+        pad?.pan ?? 0,
+        undefined,
+        'preview'
+      )
+    )
+  }
+
+  /**
   Clear delay tails, for a fresh start.
   */
   clearTails(): void {
@@ -485,6 +525,7 @@ export class TrackChannel {
     this.quiet =
       this.sampleVoices.length === 0 &&
       this.noteVoices.length === 0 &&
+      this.previewVoices.length === 0 &&
       this.synthVoices.every((voice) => !voice.active)
     if (!this.quiet) {
       this.resting = false
@@ -621,6 +662,10 @@ export class TrackChannel {
         voice.render(dryLeft, dryRight, start, size)
       }
 
+      for (const voice of this.previewVoices) {
+        voice.render(dryLeft, dryRight, start, size)
+      }
+
       // Effects, per sample within the block.
       const { tone } = modulation
       const drive = Math.max(
@@ -711,6 +756,7 @@ export class TrackChannel {
 
     this.sampleVoices = this.sampleVoices.filter((voice) => !voice.done)
     this.noteVoices = this.noteVoices.filter(({ voice }) => !voice.done)
+    this.previewVoices = this.previewVoices.filter((voice) => !voice.done)
     // Meters fall back slowly so a hit is visible.
     this.meter = Math.max(peak, this.meter * 0.85)
     if (this.quiet) {
