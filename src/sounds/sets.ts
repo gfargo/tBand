@@ -5,13 +5,18 @@ import {
   type SampledInstrument,
 } from '@gfargo/tsoundkit/instrument'
 import {
+  isSetName,
+  listSampleSets,
+  loadedSetPreview,
+  setText,
+  type SampleSetInfo,
+} from '@gfargo/tsoundkit/sample-sets'
+import {
   isSliceSet,
-  listSliceSets,
   loadSliceSet,
   SLICES_FILE,
   slicesDirectory,
   type LoadedSliceSet,
-  type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
@@ -35,53 +40,35 @@ How a set shows in the sound list: "Set: drum-loop".
 export const setSoundName = (set: string): string => `Set: ${set}`
 
 /**
-Whether `name` can be a set's folder name. A song or kit file names its set
-by folder, so a name that would reach outside the slices folder is refused.
-*/
-export const isSetName = (name: unknown): name is string =>
-  typeof name === 'string' &&
-  name.trim() !== '' &&
-  name !== '.' &&
-  name !== '..' &&
-  !/[\0\/\\]/v.test(name)
-
-/**
 The sets a track can play, newest first: on drums, sets of hits; on bass,
 chords and lead, instrument sets first, then sets of hits, which play
-pitched too.
+pitched too. Listed as tSoundKit lists them for every app's set picker.
 */
-export const setsFor = (kind: TrackKind): SliceSetEntry[] => {
-  const sets = listSliceSets(slicesDirectory())
-  if (kind === 'drums') {
-    return sets.filter((set) => set.kind === 'hits')
-  }
+export const setsFor = (kind: TrackKind): SampleSetInfo[] =>
+  listSampleSets(
+    slicesDirectory(),
+    kind === 'drums' ? { only: 'hits' } : { first: 'instrument' }
+  )
 
-  return [
-    ...sets.filter((set) => set.kind === 'instrument'),
-    ...sets.filter((set) => set.kind !== 'instrument'),
-  ]
-}
-
-const describe = ({
-  name,
-  kind,
-  slices,
-}: Pick<SliceSetEntry, 'name' | 'kind' | 'slices'>) =>
-  `Your slice set ${name}: ${slices} ${kind === 'instrument' ? 'note' : 'hit'}${slices === 1 ? '' : 's'}`
+/**
+The set a sound list entry is made from: its name, kind and slices, and
+the notes they sound at where they're known.
+*/
+type SetEntry = Pick<SampleSetInfo, 'name' | 'kind' | 'slices'> &
+  Partial<Pick<SampleSetInfo, 'roots'>>
 
 /**
 A sound that plays a set on a track of `kind`. It starts from the track's
 first built-in sound, so its effects and, on drums, the pads with no slice
 come from there.
 */
-export const setSound = (
-  set: Pick<SliceSetEntry, 'name' | 'kind' | 'slices'>,
-  kind: TrackKind
-): Sound => {
+export const setSound = (set: SetEntry, kind: TrackKind): Sound => {
   const sound: Sound = {
     ...cloneSound(LIBRARY[kind][0]!),
     name: setSoundName(set.name),
-    description: describe(set),
+    // Said the way every app's set picker says it: "instrument, 3 slices,
+    // C3–C5".
+    description: setText(set),
     sampleSet: set.name,
   }
   if (kind === 'drums') {
@@ -297,17 +284,12 @@ export const noteSamples: NoteSamples = Object.assign(
 )
 
 /**
-The longest a set's preview plays, and the fade that ends a longer one, in
-seconds.
-*/
-const PREVIEW_MOST = 2
-const PREVIEW_FADE = 0.15
-
-/**
 A taste of the set a sound plays, for hearing a set as , and . land on
-it: its first slice as it was cut (on an instrument set, at its own note,
-not pitched), at most two seconds, with a short fade when it's cut short.
-It comes from the sets already loaded, so it never reads the folder, and is
+it: tSoundKit's preview, the one every app's set picker plays. That is its
+first slice as it was cut (on an instrument set, at its own note, not
+pitched), at most two seconds, with a short fade when it's cut short, and
+not turned up or down, as tBand plays a set as it was recorded. It comes
+from the sets already loaded, so it never reads the folder, and is
 undefined when the set isn't loaded.
 */
 export const setPreview = (
@@ -319,23 +301,10 @@ export const setPreview = (
   }
 
   const rate = sound.kind === 'drums' ? SYNTH_RATE : sampleRate
-  const first = loaded.get(loadedKey(sound.sampleSet, rate))?.set.slices[0]
-  if (first === undefined || first.sound.length === 0) {
-    return undefined
-  }
-
-  const most = Math.round(PREVIEW_MOST * rate)
-  if (first.sound.length <= most) {
-    return first.sound
-  }
-
-  const preview = first.sound.slice(0, most)
-  const fade = Math.round(PREVIEW_FADE * rate)
-  for (let index = 0; index < fade; index++) {
-    preview[most - 1 - index]! *= index / fade
-  }
-
-  return preview
+  const entry = loaded.get(loadedKey(sound.sampleSet, rate))
+  return entry === undefined
+    ? undefined
+    : loadedSetPreview(entry.set, { sampleRate: rate })
 }
 
 /**

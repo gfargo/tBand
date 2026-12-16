@@ -589,6 +589,10 @@ export class Band {
   in together are handled, and not at all if the sound changed meanwhile,
   so holding , or . doesn't pile previews up. A set with nothing to play
   stays quiet.
+
+  The preview plays on the track, through its effects and level, so it
+  sounds as the set will once picked. A track that isn't heard, muted or
+  with another track soloed, plays no preview, and the message says why.
   */
   private previewSet(): void {
     this.stopPreview()
@@ -598,6 +602,13 @@ export class Band {
       return
     }
 
+    const unheard = this.unheardBecause(this.track)
+    if (unheard !== undefined) {
+      this.say(`${this.message ?? sound.name}; ${unheard}, so no preview`)
+      return
+    }
+
+    const { track } = this
     setImmediate(() => {
       if (preview !== this.previews || this.trackState.sound !== sound) {
         return
@@ -605,13 +616,26 @@ export class Band {
 
       const audio = setPreview(sound, this.sampleRate)
       if (audio !== undefined) {
-        this.engine.now({
-          type: 'preview',
-          sound: audio,
-          gain: Math.min(1, sound.volume * (sound.trim ?? 1)),
-        })
+        this.engine.now({ type: 'preview', track, sound: audio })
       }
     })
+  }
+
+  /**
+  Why a track can't be heard now, or undefined when it can: muted, or
+  another track soloed.
+  */
+  private unheardBecause(index: number): string | undefined {
+    const { tracks } = this.song
+    if (tracks[index]?.muted) {
+      return 'muted'
+    }
+
+    // Another track soloed, this one not.
+    const soloed = tracks.findIndex((track) => track.soloed)
+    return soloed === -1 || tracks[index]?.soloed
+      ? undefined
+      : `${this.trackLabel(soloed)} is soloed`
   }
 
   /**

@@ -19,16 +19,10 @@ export type EngineEvent =
   | { type: 'click'; accent: boolean }
   | { type: 'allOff'; track?: number; hard?: boolean }
   /**
-  Play a set's preview straight to the mix, fading out the one before; with
-  no `sound`, just fade that one out.
+  Play a set's preview on `track`, through its effects, fading out any
+  preview before it on every track; with no `sound`, just fade those out.
   */
-  | { type: 'preview'; sound?: Float32Array; gain?: number }
-
-/**
-How long a set preview takes to fade out when another takes its place or
-it's stopped, in seconds: short, but long enough not to click.
-*/
-const PREVIEW_STOP = 0.02
+  | { type: 'preview'; track?: number; sound?: Float32Array }
 
 type Scheduled = { frame: number; order: number; event: EngineEvent }
 
@@ -64,10 +58,6 @@ export class Engine {
   // The click tPiano and tDrums play too.
   private readonly clicks = clickSounds(SYNTH_RATE)
   private clickVoices: SampleVoice[] = []
-  /**
-  The set preview playing, and ones still fading out.
-  */
-  private previewVoices: SampleVoice[] = []
   private out: [Float32Array, Float32Array]
   private send: [Float32Array, Float32Array]
   private readonly frameBuffer: [number, number] = [0, 0]
@@ -200,20 +190,12 @@ export class Engine {
       }
 
       case 'preview': {
-        for (const voice of this.previewVoices) {
-          voice.choke(this.sampleRate, PREVIEW_STOP)
+        for (const track of this.tracks) {
+          track.preview(undefined)
         }
 
-        if (event.sound !== undefined) {
-          this.previewVoices.push(
-            new SampleVoice(
-              event.sound,
-              event.gain ?? 1,
-              0,
-              undefined,
-              'preview'
-            )
-          )
+        if (event.sound !== undefined && event.track !== undefined) {
+          this.tracks[event.track]?.preview(event.sound)
         }
 
         break
@@ -221,8 +203,8 @@ export class Engine {
 
       case 'allOff': {
         if (event.track === undefined) {
-          for (const voice of this.previewVoices) {
-            voice.choke(this.sampleRate, PREVIEW_STOP)
+          for (const track of this.tracks) {
+            track.preview(undefined)
           }
         }
 
@@ -256,11 +238,6 @@ export class Engine {
 
     const [left, right] = this.out
     for (const voice of this.clickVoices) {
-      voice.render(left, right, offset, count)
-      this.mixed = true
-    }
-
-    for (const voice of this.previewVoices) {
       voice.render(left, right, offset, count)
       this.mixed = true
     }
@@ -337,7 +314,6 @@ export class Engine {
 
     this.renderSegment(cursor - from, to - cursor)
     this.clickVoices = this.clickVoices.filter((voice) => !voice.done)
-    this.previewVoices = this.previewVoices.filter((voice) => !voice.done)
 
     this.settle(frames)
     const output = new Float32Array(frames * 2)
