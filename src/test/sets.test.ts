@@ -267,9 +267,13 @@ test('bass plays a set pitched to each note', (t) => {
 test('a slice with a loop keeps ringing while its key is held', (t) => {
   // A short slice whose middle repeats for as long as the note is held.
   const sound = tone(110, 0.3)
-  saveSet('bass-loop', [sound], 'instrument', [45], [
-    { start: Math.round(0.1 * RATE), end: Math.round(0.25 * RATE) },
-  ])
+  saveSet(
+    'bass-loop',
+    [sound],
+    'instrument',
+    [45],
+    [{ start: Math.round(0.1 * RATE), end: Math.round(0.25 * RATE) }]
+  )
   const band = playing('bass', 'bass-loop')
   band.keyDown('z')
   render(band, 0.5)

@@ -37,7 +37,11 @@ export type NoteSamples = {
   loop's end and where it goes round again from while the key is held.
   Without this, every note plays once.
   */
-  held?: (sound: Sound, note: number, sampleRate: number) => HeldSample | undefined
+  held?: (
+    sound: Sound,
+    note: number,
+    sampleRate: number
+  ) => HeldSample | undefined
   /**
   Whether the set a sound plays is loaded at `sampleRate`. A track whose set
   isn't, such as one gone from the slices folder, plays its synth instead.
@@ -346,12 +350,7 @@ export class TrackChannel {
   cut off by the next note when the sound is mono.
   */
   private sampleOn(note: number, velocity: number): void {
-    const held = heldSample(
-      this.noteSamples,
-      this.sound,
-      note,
-      this.sampleRate
-    )
+    const held = heldSample(this.noteSamples, this.sound, note, this.sampleRate)
     if (held === undefined) {
       return
     }
