@@ -225,10 +225,10 @@ export const soundFooter = (drums: boolean, room: number): string => {
 
 /**
 Call `redraw` `frameRate` times a second while anything moves (the
-playhead, meters), and not at all when everything is still. A change to the
-band redraws at once, or at the next frame when the last redraw was less
-than a frame ago, so a burst of changes draws once. Returns a function that
-stops it.
+playhead, meters, the beats counted down while play waits for the bar), and
+not at all when everything is still. A change to the band redraws at once,
+or at the next frame when the last redraw was less than a frame ago, so a
+burst of changes draws once. Returns a function that stops it.
 */
 export const animate = (
   band: Band,
@@ -260,6 +260,8 @@ export const animate = (
   const stop = band.listen(changed)
   const timer = setInterval(() => {
     const meters = band.engine.tracks.some((track) => track.meter > 0.002)
+    // Running covers waiting for the bar: its count changes once a beat,
+    // and even the slowest frame rate draws more often than that.
     if (meters || band.looper.running || band.looper.state === 'armed') {
       changed()
     }
@@ -464,6 +466,7 @@ export default function App({
         quantize={song.quantize}
         metronome={song.metronome}
         sound={band.output?.name ?? 'off'}
+        wait={band.playWait(HEADER_WAIT_ROOM, frame)}
         sync={sync === undefined ? undefined : (room) => sync.status(room)}
       />
       {state.showHelp ? (
@@ -496,7 +499,7 @@ export default function App({
         wrap="truncate-end"
         color={state.confirm === undefined ? undefined : 'yellow'}
       >
-        {band.message ?? ' '}
+        {band.messageAt(width - 2, frame) ?? ' '}
       </Text>
       <Text dimColor wrap="truncate-end">
         {state.showHelp
@@ -520,6 +523,11 @@ export default function App({
     </Box>
   )
 }
+
+/**
+Room in the header for what play waits for: "starts in 3 beats".
+*/
+const HEADER_WAIT_ROOM = 'starts in 3 beats'.length
 
 /**
 The play screen's panel height in a window `height` rows tall: all but the
@@ -730,15 +738,18 @@ function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
 
   const bars = song.loopTicks / 384
   const { bar, beat } = looper.beatAt(frame)
+  // In the few milliseconds before play on its own time is heard, it's at
+  // the top; waiting for the other apps' bar, it counts down the beats.
   const waiting = looper.waiting(frame)
-  const label =
-    (waiting
-      ? ' starts on the next bar'
-      : looper.running
-        ? ` bar ${bar}.${beat} of ${bars}`
-        : ` ${bars} bar${bars === 1 ? '' : 's'}`) +
-    (scene === '' ? '' : `  ${scene}`)
-  const barWidth = Math.max(8, width - label.length - 6)
+  const sceneText = scene === '' ? '' : `  ${scene}`
+  const wait = band.playWait(width - 6 - 8 - sceneText.length - 1, frame)
+  const place = waiting
+    ? ` bar 1.1 of ${bars}`
+    : looper.running
+      ? ` bar ${bar}.${beat} of ${bars}`
+      : ` ${bars} bar${bars === 1 ? '' : 's'}`
+  const where = wait === undefined ? place : ` ${wait}`
+  const barWidth = Math.max(8, width - where.length - sceneText.length - 6)
   const head =
     !waiting && looper.running
       ? Math.min(barWidth - 1, Math.floor(position * barWidth))
@@ -749,7 +760,8 @@ function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
       <Text color="green">{head >= 0 ? '━'.repeat(head) : ''}</Text>
       <Text bold>{head >= 0 ? '●' : ''}</Text>
       <Text dimColor>{'─'.repeat(barWidth - Math.max(0, head + 1))}</Text>
-      <Text>{label}</Text>
+      <Text color={wait === undefined ? undefined : 'yellow'}>{where}</Text>
+      <Text>{sceneText}</Text>
     </Text>
   )
 }

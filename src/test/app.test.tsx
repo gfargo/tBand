@@ -15,7 +15,8 @@ import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { PADS } from '../drums/pads.js'
-import { RATE } from './helpers.js'
+import { BAR_TICKS } from '../song/song.js'
+import { advance, RATE } from './helpers.js'
 import { inkKey, Keys, Screen } from './terminal.js'
 
 const wait = async (ms: number) =>
@@ -94,6 +95,96 @@ test.serial(
     t.notRegex(plain.text, /sync/v)
   }
 )
+
+/**
+Draw the app for a band set up by the test, until `unmount`.
+*/
+const mount = (band: Band, sync?: AppProps['sync']) => {
+  const screen = new Screen(100, 30)
+  const app = render(<App band={band} sync={sync} />, {
+    stdout: screen as unknown as NodeJS.WriteStream,
+    stdin: new Keys() as unknown as NodeJS.ReadStream,
+    stderr: screen as unknown as NodeJS.WriteStream,
+    debug: true,
+    exitOnCtrlC: false,
+    patchConsole: false,
+  })
+  return {
+    /**
+    The header and the loop line, once the screen has caught up.
+    */
+    async top() {
+      await wait(100)
+      return lines(screen.last).slice(0, 2)
+    },
+    unmount() {
+      app.unmount()
+    },
+  }
+}
+
+/**
+A band at 120 BPM (a beat is half a second) with a one-bar kick.
+*/
+const kickLoop = () => {
+  const band = new Band(RATE)
+  band.setTempo(120)
+  band.looper.addLayer(
+    0,
+    [{ tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }],
+    BAR_TICKS
+  )
+  return band
+}
+
+test.serial(
+  "with --sync, play counts down the beats to the others' bar, then plays",
+  async (t) => {
+    const band = kickLoop()
+    // The others' next bar is 1.2 s (2.4 beats) away.
+    band.looper.barClock = {
+      nextBar: () => band.engine.frame + 1.2 * RATE,
+      nearestBar: () => undefined,
+    }
+    band.playStop()
+    const { top, unmount } = mount(band, { status: () => 'sync: following' })
+    let [header, loop] = await top()
+    t.regex(header!, /tBand {2}starts in 3 beats {2}120 BPM/v)
+    t.notRegex(header!, /playing/v)
+    t.regex(loop!, /starts on the next bar, in 3 beats/v)
+    advance(band, 0.5)
+    ;[header, loop] = await top()
+    t.regex(header!, /starts in 2 beats/v)
+    t.regex(loop!, /starts on the next bar, in 2 beats/v)
+    advance(band, 0.5)
+    ;[header, loop] = await top()
+    t.regex(header!, /starts in 1 beat {2}/v)
+    t.regex(loop!, /starts on the next bar, in 1 beat/v)
+    // The first downbeat is heard: playing from the top.
+    advance(band, 0.25)
+    ;[header, loop] = await top()
+    t.regex(header!, /tBand {2}▶ playing {2}120 BPM/v)
+    t.regex(loop!, /bar 1\.1 of 1/v)
+    t.notRegex(`${header!}${loop!}`, /beat|next bar/v)
+    band.looper.stop()
+    unmount()
+  }
+)
+
+test.serial('playing on its own time never counts down', async (t) => {
+  const band = kickLoop()
+  band.playStop()
+  // Play starts a moment after the press; nothing waits for a bar.
+  t.true(band.looper.waiting(band.heard()))
+  t.is(band.playWait(), undefined)
+  const { top, unmount } = mount(band)
+  const [header, loop] = await top()
+  t.regex(header!, /tBand {2}▶ playing {2}120 BPM/v)
+  t.regex(loop!, /bar 1\.1 of 1/v)
+  t.notRegex(`${header!}${loop!}`, /beat|next bar|in \d/v)
+  band.looper.stop()
+  unmount()
+})
 
 test.serial('help mentions playing in time only with --sync', async (t) => {
   const status = () => 'sync: leading'

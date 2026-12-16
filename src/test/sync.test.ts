@@ -225,6 +225,40 @@ test('play starts on the next grid bar, as heard through the output', (t) => {
   t.true(output.latency > 0.09)
 })
 
+test('waiting for the bar counts down the beats until the first downbeat', (t) => {
+  const setup = setUp()
+  const { band } = setup
+  band.looper.addLayer(0, [kick(0)], 384)
+  band.playStop()
+  // The bar at 11.3 is 1.3 s away: 2.6 beats at 120 BPM.
+  t.is(band.playWait(), 'starts on the next bar, in 3 beats')
+  t.is(band.playWait(20), 'starts in 3 beats')
+  setup.run(0.5)
+  t.is(band.playWait(), 'starts on the next bar, in 2 beats')
+  setup.run(0.5)
+  t.is(band.playWait(), 'starts on the next bar, in 1 beat')
+  t.is(band.playWait(4), 'in 1')
+  t.deepEqual(hits(setup), [])
+  // Heard on the bar: playing, so nothing waits.
+  setup.run(0.35)
+  t.is(band.playWait(), undefined)
+  t.false(band.looper.waiting(band.heard()))
+  t.true(Math.abs(hits(setup)[0]! - 11.3) <= FRAME)
+})
+
+test('play on its own time shows no wait, even through the output delay', (t) => {
+  const setup = setUp()
+  const { band } = setup
+  setup.sync.close()
+  band.looper.addLayer(0, [kick(0)], 384)
+  band.playStop()
+  t.true(band.looper.waiting(band.heard()))
+  t.is(band.playWait(), undefined)
+  setup.run(0.2)
+  t.false(band.looper.waiting(band.heard()))
+  t.is(band.playWait(), undefined)
+})
+
 test('a bar too close to make waits for the one after', (t) => {
   const setup = setUp()
   setup.band.looper.addLayer(0, [kick(0)], 384)
