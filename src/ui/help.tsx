@@ -57,7 +57,7 @@ export const HELP_SECTIONS: ReadonlyArray<
         'tempo (Shift: ±5), tap it',
       ],
       [`${keysFor('click')}  9`, 'click, scale'],
-      [`${keysFor('quantize')}  *`, GRID_ENTRY],
+      [`${keysFor('quantize')}  ${keysFor('snapLoop')}`, GRID_ENTRY],
     ],
   ],
   [

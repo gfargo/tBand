@@ -92,6 +92,23 @@ const settle = async () =>
 const QUIET = 1e-4
 
 /**
+Turn the selected track's echo and reverb off, so a preview stops when its
+slice does. A preview plays through the track's effects, so with them on it
+rings on after.
+*/
+const dry = (band: Band): void => {
+  Object.assign(band.trackState.sound.effects, { delayMix: 0, reverbSend: 0 })
+}
+
+/**
+Step to the next or previous sound, and dry it.
+*/
+const step = (band: Band, direction: 1 | -1 = 1): void => {
+  band.stepSound(direction)
+  dry(band)
+}
+
+/**
 A band on the lead track, on its last built-in sound: the next , lands on
 the newest set.
 */
@@ -106,7 +123,7 @@ const onLead = (band = new Band(RATE)): Band => {
 test.serial('landing on a set with , or . plays a taste of it', async (t) => {
   saveSet('taste-hum', tone(220, 0.5))
   const band = onLead()
-  band.stepSound(1)
+  step(band)
   t.is(band.trackState.sound.sampleSet, 'taste-hum')
   await settle()
   t.true(listen(band, 0.3) > 0.05)
@@ -131,7 +148,7 @@ test.serial('a set of hits on drums plays its first slice', async (t) => {
 test.serial('a preview lasts two seconds at most and fades out', async (t) => {
   saveSet('taste-long', tone(220, 5))
   const band = onLead()
-  band.stepSound(1)
+  step(band)
   await settle()
   t.true(listen(band, 1.7) > 0.05)
   listen(band, 0.4)
@@ -150,11 +167,11 @@ test.serial(
     saveSet('next-long', tone(220, 3), 'instrument', 20)
     saveSet('next-short', tone(330, 0.1), 'instrument', 10)
     const band = onLead()
-    band.stepSound(1)
+    step(band)
     t.is(band.trackState.sound.sampleSet, 'next-long')
     await settle()
     t.true(listen(band, 0.3) > 0.05)
-    band.stepSound(1)
+    step(band)
     t.is(band.trackState.sound.sampleSet, 'next-short')
     await settle()
     listen(band, 0.3)
@@ -168,8 +185,8 @@ test.serial('holding , or . plays only the set it stops on', async (t) => {
   saveSet('held-short', tone(330, 0.1), 'instrument', 10)
   const band = onLead()
   // Two presses handled together, as when a key repeats.
-  band.stepSound(1)
-  band.stepSound(1)
+  step(band)
+  step(band)
   t.is(band.trackState.sound.sampleSet, 'held-short')
   await settle()
   t.true(listen(band, 0.1) > 0.05)
@@ -205,7 +222,7 @@ test.serial(
     const controls = new Controls({ band })
     const hear = async () => {
       onLead(band)
-      band.stepSound(1)
+      step(band)
       await settle()
       t.true(listen(band, 0.2) > 0.05)
     }
@@ -223,7 +240,7 @@ test.serial(
     t.true(listen(band, 0.3) < QUIET)
 
     await hear()
-    band.stepSound(-1)
+    step(band, -1)
     t.is(band.trackState.sound.sampleSet, undefined)
     await settle()
     listen(band, 0.1)
@@ -252,3 +269,71 @@ test.serial('a set that can’t be played stays quiet', async (t) => {
     undefined
   )
 })
+
+test.serial(
+  'a preview plays through the track’s effects and level, as the set will',
+  async (t) => {
+    saveSet('wet-hum', tone(220, 0.2))
+    const band = onLead()
+    // The lead's first sound, which a set starts from, has an echo.
+    band.stepSound(1)
+    t.true(band.trackState.sound.effects.delayMix > 0)
+    await settle()
+    t.true(listen(band, 0.2) > 0.05)
+    // The slice has ended, and its echo goes on.
+    t.true(listen(band, 0.6) > 0.005)
+
+    // At half the track's volume, the preview is half as loud.
+    const loud = (volume: number) => {
+      dry(band)
+      band.trackState.sound.volume = volume
+      band.stopPreview()
+      listen(band, 0.3)
+      band.engine.now({
+        type: 'preview',
+        track: band.track,
+        sound: tone(220, 0.2),
+      })
+      return listen(band, 0.2)
+    }
+
+    const full = loud(0.8)
+    const half = loud(0.4)
+    t.true(half > full * 0.4 && half < full * 0.6, `${half} of ${full}`)
+  }
+)
+
+test.serial('a muted track plays no preview, and says why', async (t) => {
+  saveSet('muted-hum', tone(220, 0.5))
+  const band = onLead()
+  const controls = new Controls({ band })
+  controls.handleInput('6', inkKey())
+  t.true(band.trackState.muted)
+  controls.handleInput('.', inkKey())
+  t.is(band.trackState.sound.sampleSet, 'muted-hum')
+  t.is(band.message, 'Lead: Set: muted-hum; muted, so no preview')
+  await settle()
+  t.true(listen(band, 0.5) < QUIET)
+
+  // Heard again, it previews again.
+  controls.handleInput('6', inkKey())
+  onLead(band)
+  controls.handleInput('.', inkKey())
+  t.is(band.message, 'Lead: Set: muted-hum')
+  await settle()
+  t.true(listen(band, 0.3) > 0.05)
+  controls.dispose()
+})
+
+test.serial(
+  'a track unheard while another is soloed plays no preview',
+  async (t) => {
+    saveSet('solo-hum', tone(220, 0.5))
+    const band = onLead()
+    band.toggleSolo(0)
+    band.stepSound(1)
+    t.is(band.message, 'Lead: Set: solo-hum; Drums is soloed, so no preview')
+    await settle()
+    t.true(listen(band, 0.5) < QUIET)
+  }
+)

@@ -1,3 +1,4 @@
+import { isSetName } from '@gfargo/tsoundkit/sample-sets'
 import { PADS } from '../drums/pads.js'
 import {
   cloneSound,
@@ -8,7 +9,6 @@ import {
   type Sound,
 } from '../engine/patch.js'
 import { everyParameter } from '../ui/parameters.js'
-import { isSetName } from './sets.js'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
