@@ -47,7 +47,8 @@ const saveSet = (
   name: string,
   sounds: Float32Array[],
   kind?: SliceKind,
-  notes?: Array<number | undefined>
+  notes?: Array<number | undefined>,
+  loops?: Array<{ start: number; end: number } | undefined>
 ): string => {
   let length = 0
   for (const sound of sounds) {
@@ -69,7 +70,7 @@ const saveSet = (
   return saveSliceSet(
     name,
     { data, sampleRate: RATE, trim: { start: 0, end: data.length }, markers },
-    { directory: slices, replace: true, kind, notes }
+    { directory: slices, replace: true, kind, notes, loops }
   ).folder
 }
 
@@ -261,6 +262,36 @@ test('bass plays a set pitched to each note', (t) => {
   // Let go, it fades out over the release.
   render(band, 1)
   t.is(band.engine.tracks[1]!.voicesActive, 0)
+})
+
+test('a slice with a loop keeps ringing while its key is held', (t) => {
+  // A short slice whose middle repeats for as long as the note is held.
+  const sound = tone(110, 0.3)
+  saveSet(
+    'bass-loop',
+    [sound],
+    'instrument',
+    [45],
+    [{ start: Math.round(0.1 * RATE), end: Math.round(0.25 * RATE) }]
+  )
+  const band = playing('bass', 'bass-loop')
+  band.keyDown('z')
+  render(band, 0.5)
+  // Long past the slice's end, it still sounds.
+  t.is(band.engine.tracks[1]!.voicesActive, 1)
+  t.true(render(band, 0.2) > 0.05)
+  band.keyUp('z')
+  render(band, 1)
+  t.is(band.engine.tracks[1]!.voicesActive, 0)
+})
+
+test('a slice without a loop plays once, however long its key is held', (t) => {
+  saveSet('bass-once', [tone(110, 0.3)], 'instrument', [45])
+  const band = playing('bass', 'bass-once')
+  band.keyDown('z')
+  render(band, 0.7)
+  t.is(band.engine.tracks[1]!.voicesActive, 0)
+  band.keyUp('z')
 })
 
 // Serial, so no other test's band changes the sets while this one waits.
