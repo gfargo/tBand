@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.0](https://github.com/gfargo/tBand/compare/v0.19.0...v0.20.0) (2026-12-16)
+
+
+### 🌟 New Features
+
+* keep a set's note ringing while its key is held ([7b1a0e8](https://github.com/gfargo/tBand/commit/7b1a0e8f2d477a28149e8274a7d4843c27fc0d6b))
+* preview sets through the track and use tSoundKit's set pieces ([93c60ec](https://github.com/gfargo/tBand/commit/93c60ec3ba9ae47256f8a96165b7abe5ede8ddbf))
+
 ## [0.19.0](https://github.com/gfargo/tBand/compare/v0.18.0...v0.19.0) (2026-12-16)
 
 
