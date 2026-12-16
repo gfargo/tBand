@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.19.0](https://github.com/gfargo/tBand/compare/v0.18.0...v0.19.0) (2026-12-16)
+
+
+### 🌟 New Features
+
+* count down the beats while play waits for the next bar ([c23d88c](https://github.com/gfargo/tBand/commit/c23d88c1733456265c72027ebb66c075672ec7da))
+* count down the beats while play waits for the next bar ([1bb2837](https://github.com/gfargo/tBand/commit/1bb2837a89b34df1bc057d8e667e90b1a3e198fd))
+
+
+### 🎨 Styles
+
+* satisfy xo ([5e0cb59](https://github.com/gfargo/tBand/commit/5e0cb5997c1dcb457d677c2f32754f63d0891495))
+
 ## [0.18.0](https://github.com/gfargo/tBand/compare/v0.17.0...v0.18.0) (2026-12-15)
 
 
