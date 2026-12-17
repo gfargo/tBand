@@ -11,7 +11,7 @@ import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
 import { noteSamples } from '../sounds/sets.js'
 import { Looper } from './looper.js'
-import { heardEvents, isAudible, PPQ, type Song } from './song.js'
+import { heardEvents, isAudible, PPQ, swingTick, type Song } from './song.js'
 
 const PROGRAMS = { bass: 38, chords: 4, lead: 80 } as const
 
@@ -29,7 +29,9 @@ export const songToMidi = (song: Song, passes = 1): Uint8Array => {
     const notes: MidiNote[] = []
     for (let pass = 0; pass < passes; pass++) {
       for (const event of heardEvents(track)) {
-        const tick = Math.round((pass * loop + event.tick) * scale)
+        const tick = Math.round(
+          (pass * loop + swingTick(event.tick, song.swing)) * scale
+        )
         const velocity = Math.round(event.velocity * 127)
         if (event.pad === undefined) {
           for (const note of event.notes ?? []) {

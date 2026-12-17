@@ -2,7 +2,7 @@ import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import { heardEvents, type TrackState } from '../song/song.js'
-import { block, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
+import { block, ink, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
 
 export type TracksProps = {
   readonly band: Band
@@ -131,15 +131,15 @@ export default function Tracks({
             </Text>
             <Text>
               {' '}
-              <Text bold color="red">
+              <Text bold color={ink('red')}>
                 {track.muted ? 'M' : ' '}
               </Text>
-              <Text bold color="green">
+              <Text bold color={ink('green')}>
                 {track.soloed ? 'S' : ' '}
               </Text>
             </Text>
             {narrow ? null : <Text dimColor> {layerCount(track)}</Text>}
-            {recordingHere ? <Text color="red"> ●</Text> : null}
+            {recordingHere ? <Text color={ink('red')}> ●</Text> : null}
           </Box>
         )
       })}

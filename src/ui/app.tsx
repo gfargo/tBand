@@ -21,6 +21,7 @@ import { fitText } from './fit.js'
 import Header from './header.js'
 import Help, { helpFooter } from './help.js'
 import Keyboard from './keyboard.js'
+import { layoutKey } from './keys.js'
 import LayersPanel from './layers-panel.js'
 import PianoRoll, {
   rollHeight,
@@ -39,7 +40,7 @@ import {
 import ScenesPanel from './scenes-panel.js'
 import SongPanel from './song-panel.js'
 import SoundPanel from './sound-panel.js'
-import { TRACK_COLOR } from './theme.js'
+import { ink, TRACK_COLOR } from './theme.js'
 import Tracks, { laneCellsFor } from './tracks.js'
 
 export type { View } from './controls.js'
@@ -108,16 +109,21 @@ export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
   }
 }
 
-const FOOTER: Record<View, string> = {
-  play: 'Space play  ⌫ take back  Tab track  , . kit  O sound  K song  ; layers  ? help',
-  sound:
-    '↑↓ choose  ←→ change (⇧ more)  { } section  L reset  , . kit  Tab track  Esc back',
-  song: '↑↓ choose  ←→ change  Enter run  ⌫ take back key  Esc back',
-  convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
-  layers:
-    '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab track  Esc back',
-  scenes:
-    '↑↓ choose  Enter go / add  Delete remove  ⌫ take back  / next  Esc back',
+/**
+Each screen's footer, with tBand's own keys as the keyboard layout has them.
+*/
+const footers = (): Record<View, string> => {
+  const kit = `${layoutKey(',')} ${layoutKey('.')} kit`
+  return {
+    play: `Space play  ⌫ take back  Tab track  ${kit}  ${layoutKey('o')} sound  ${layoutKey('k')} song  ${layoutKey(';')} layers  ? help`,
+    sound: `↑↓ choose  ←→ change (⇧ more)  { } section  ${layoutKey('l')} reset  ${kit}  Tab track  Esc back`,
+    song: '↑↓ choose  ←→ change  Enter run  ⌫ take back key  Esc back',
+    convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
+    layers:
+      '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab track  Esc back',
+    scenes:
+      '↑↓ choose  Enter go / add  Delete remove  ⌫ take back  / next  Esc back',
+  }
 }
 
 /**
@@ -125,10 +131,11 @@ The Scenes screen's footer for a line `room` wide. ↑↓ go before ⌫, as the
 list shows which scene is chosen.
 */
 export const scenesFooter = (room: number): string => {
+  const { scenes } = footers()
   const choices = [
-    FOOTER.scenes,
-    FOOTER.scenes.replace('  / next', ''),
-    FOOTER.scenes.replace('↑↓ choose  ', '').replace('  / next', ''),
+    scenes,
+    scenes.replace('  / next', ''),
+    scenes.replace('↑↓ choose  ', '').replace('  / next', ''),
     '↑↓ choose  Enter go / add  Delete remove  Esc back',
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
@@ -139,10 +146,11 @@ The Song screen's footer for a line `room` wide. ⌫ takes back key changes
 here; in the narrowest windows the footer says only that it takes back.
 */
 export const songFooter = (room: number): string => {
+  const { song } = footers()
   const choices = [
-    FOOTER.song,
-    FOOTER.song.replace('⌫ take back key', '⌫ take back'),
-    FOOTER.song.replace('  ⌫ take back key', ''),
+    song,
+    song.replace('⌫ take back key', '⌫ take back'),
+    song.replace('  ⌫ take back key', ''),
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
@@ -177,9 +185,10 @@ export const layersFooter = (room: number, empty = false): string => {
     return 'Tab track  Esc back'
   }
 
+  const { layers } = footers()
   const choices = [
-    FOOTER.layers,
-    FOOTER.layers.replace('  ← → off, on', ''),
+    layers,
+    layers.replace('  ← → off, on', ''),
     '↑↓ choose  Enter mute  Delete remove  Esc back',
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
@@ -196,8 +205,9 @@ export const playFooter = (
 ): string => {
   const hint = recordHint(looper)
   const longest = 'Enter close loop'.length + 2
-  if (longest + FOOTER.play.length <= room) {
-    return `${hint}  ${FOOTER.play}`
+  const { play } = footers()
+  if (longest + play.length <= room) {
+    return `${hint}  ${play}`
   }
 
   const short = 'Space play  ⌫ take back  Tab track  ? help'
@@ -211,14 +221,16 @@ The Sound screen's footer for a line `room` wide, dropping the keys that
 work everywhere first.
 */
 export const soundFooter = (drums: boolean, room: number): string => {
+  const { sound } = footers()
   const full = drums
-    ? FOOTER.sound.replace('Esc back', 'P hear pad  Esc back')
-    : FOOTER.sound
+    ? sound.replace('Esc back', () => `${layoutKey('p')} hear pad  Esc back`)
+    : sound
+  const kit = `  ${layoutKey(',')} ${layoutKey('.')} kit  Tab track`
   const choices = [
     full,
-    full.replace('  , . kit  Tab track', ''),
-    full.replace('  , . kit  Tab track', '').replace(' (⇧ more)', ''),
-    '↑↓ choose  ←→ change  { } section  L reset  Esc back',
+    full.replace(kit, ''),
+    full.replace(kit, '').replace(' (⇧ more)', ''),
+    `↑↓ choose  ←→ change  { } section  ${layoutKey('l')} reset  Esc back`,
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
@@ -497,7 +509,7 @@ export default function App({
       )}
       <Text
         wrap="truncate-end"
-        color={state.confirm === undefined ? undefined : 'yellow'}
+        color={state.confirm === undefined ? undefined : ink('yellow')}
       >
         {band.messageAt(width - 2, frame) ?? ' '}
       </Text>
@@ -518,7 +530,7 @@ export default function App({
                       ? typingFooter('rename', width - 2)
                       : state.view === 'song'
                         ? songFooter(width - 2)
-                        : FOOTER[state.view]}
+                        : footers()[state.view]}
       </Text>
     </Box>
   )
@@ -728,7 +740,7 @@ function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
     return (
       <Text
         wrap="truncate-end"
-        color={looper.state === 'first' ? 'red' : undefined}
+        color={looper.state === 'first' ? ink('red') : undefined}
         dimColor={looper.state === 'stopped'}
       >
         {text}
@@ -757,10 +769,12 @@ function LoopBar({ band, position, width, frame, synced }: LoopBarProps) {
   return (
     <Text wrap="truncate-end">
       <Text dimColor>Loop </Text>
-      <Text color="green">{head >= 0 ? '━'.repeat(head) : ''}</Text>
+      <Text color={ink('green')}>{head >= 0 ? '━'.repeat(head) : ''}</Text>
       <Text bold>{head >= 0 ? '●' : ''}</Text>
       <Text dimColor>{'─'.repeat(barWidth - Math.max(0, head + 1))}</Text>
-      <Text color={wait === undefined ? undefined : 'yellow'}>{where}</Text>
+      <Text color={wait === undefined ? undefined : ink('yellow')}>
+        {where}
+      </Text>
       <Text>{sceneText}</Text>
     </Text>
   )

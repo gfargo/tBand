@@ -4,7 +4,7 @@ import type { Band } from '../band/band.js'
 import { TRACK_KINDS } from '../engine/patch.js'
 import { BAR_TICKS, sceneAt, type Scene } from '../song/song.js'
 import type { SceneRow } from './controls.js'
-import { TRACK_COLOR } from './theme.js'
+import { ink, TRACK_COLOR } from './theme.js'
 
 export type ScenesPanelProps = {
   readonly band: Band
@@ -90,9 +90,9 @@ export default function ScenesPanel({
             <Text
               color={
                 state === 'playing' || state === 'current'
-                  ? 'green'
+                  ? ink('green')
                   : state === 'next'
-                    ? 'yellow'
+                    ? ink('yellow')
                     : undefined
               }
               bold={state !== ''}

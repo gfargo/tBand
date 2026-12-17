@@ -1,4 +1,4 @@
-import { PADS, type PadId } from '../drums/pads.js'
+import { PADS, type Pad, type PadId } from '../drums/pads.js'
 import type { TrackKind } from '../engine/patch.js'
 import {
   chordOn,
@@ -14,22 +14,97 @@ import {
 } from '../music/theory.js'
 
 /**
-The three rows of play keys, bottom row first. Seven keys a row, so a
-diatonic scale fits one octave per row and chords cover every degree.
+The keyboard layouts tBand knows. The play keys sit in the same places on
+each, so the rows and the drum pads stay where they are on the keyboard.
 */
-export const PLAY_ROWS = ['zxcvbnm', 'asdfghj', 'qwertyu'] as const
+export const LAYOUTS = ['qwerty', 'qwertz', 'azerty', 'dvorak'] as const
+
+export type Layout = (typeof LAYOUTS)[number]
+
+/**
+Each layout's three rows of play keys, bottom row first: the letters on the
+keys QWERTY calls Z-M, A-J and Q-U. Seven keys a row, so a diatonic scale
+fits one octave per row and chords cover every degree. QWERTZ swaps Y and Z;
+AZERTY swaps A and Q, and Z and W, and has a comma where QWERTY has M.
+*/
+export const LAYOUT_ROWS: Readonly<Record<Layout, readonly string[]>> = {
+  qwerty: ['zxcvbnm', 'asdfghj', 'qwertyu'],
+  qwertz: ['yxcvbnm', 'asdfghj', 'qwertzu'],
+  azerty: ['wxcvbn,', 'qsdfghj', 'azertyu'],
+  dvorak: [';qjkxbm', 'aoeuidh', "',.pyfg"],
+}
+
+/**
+The QWERTY rows, which name a key by its place: the drum pads' keys are
+written this way.
+*/
+export const PLAY_ROWS = LAYOUT_ROWS.qwerty
 
 export type KeySlot = { row: number; column: number }
 
-const slots = new Map<string, KeySlot>()
-for (const [row, letters] of PLAY_ROWS.entries()) {
-  for (const [column, letter] of [...letters].entries()) {
-    slots.set(letter, { row, column })
+const slotsOf = (rows: readonly string[]) => {
+  const slots = new Map<string, KeySlot>()
+  for (const [row, letters] of rows.entries()) {
+    for (const [column, letter] of [...letters].entries()) {
+      slots.set(letter, { row, column })
+    }
   }
+
+  return slots
 }
+
+const QWERTY_SLOTS = slotsOf(PLAY_ROWS)
+
+let current: Layout = 'qwerty'
+let slots = QWERTY_SLOTS
+
+/**
+Play with this layout's keys from now on. The `layout` setting does this
+once, as tBand starts.
+*/
+export const setLayout = (next: Layout): void => {
+  current = next
+  slots = slotsOf(LAYOUT_ROWS[next])
+}
+
+export const currentLayout = (): Layout => current
+
+/**
+The play keys in the current layout, row by row, bottom row first.
+*/
+export const playRows = (): readonly string[] => LAYOUT_ROWS[current]
 
 export const slotForKey = (key: string): KeySlot | undefined =>
   slots.get(key.toLowerCase())
+
+/**
+The key in the current layout at the place a QWERTY play key names, such as
+`w` for `z` on AZERTY.
+*/
+export const keyAt = (
+  qwerty: string,
+  layout: Layout = currentLayout()
+): string => {
+  const slot = QWERTY_SLOTS.get(qwerty)
+  return slot === undefined
+    ? qwerty
+    : LAYOUT_ROWS[layout][slot.row]![slot.column]!
+}
+
+/**
+The key that plays a drum pad in the current layout.
+*/
+export const padKey = (pad: Pad): string => keyAt(pad.key)
+
+/**
+The drum pad a key plays in the current layout, if any.
+*/
+export const padForKey = (key: string): Pad | undefined => {
+  const slot = slotForKey(key)
+  const qwerty =
+    slot === undefined ? undefined : PLAY_ROWS[slot.row]![slot.column]
+  return PADS.find((pad) => pad.key === qwerty)
+}
 
 /**
 Octave of the bottom row's first key, per track.
@@ -52,8 +127,6 @@ export type Played =
   | { kind: 'pad'; pad: PadId; label: string }
   | { kind: 'notes'; notes: number[]; label: string }
 
-const padsByKey = new Map(PADS.map((pad) => [pad.key, pad]))
-
 /**
 What a key plays on a track: a drum pad, one note or a voiced chord.
 `previousChord` keeps chord changes smooth.
@@ -65,7 +138,7 @@ export const playForKey = (
   previousChord?: readonly number[]
 ): Played | undefined => {
   if (kind === 'drums') {
-    const pad = padsByKey.get(key.toLowerCase())
+    const pad = padForKey(key)
     return pad ? { kind: 'pad', pad: pad.id, label: pad.name } : undefined
   }
 
@@ -112,13 +185,13 @@ row first.
 */
 export const keyLabels = (kind: TrackKind, musical: Musical): string[][] => {
   if (kind === 'drums') {
-    return PLAY_ROWS.map((letters) =>
-      [...letters].map((letter) => padsByKey.get(letter)?.short ?? '')
+    return playRows().map((letters) =>
+      [...letters].map((letter) => padForKey(letter)?.short ?? '')
     )
   }
 
   const flats = usesFlats(musical.key)
-  return PLAY_ROWS.map((letters, row) =>
+  return playRows().map((letters, row) =>
     [...letters].map((_, column) =>
       kind === 'chords'
         ? romanNumeral(musical.key, column, CHORD_ROWS[row]!)
@@ -132,6 +205,6 @@ The chord each key plays on the chords track, by name ("Cm7"), row by row,
 bottom row first, to show beside the Roman numerals.
 */
 export const chordNames = (key: Key): string[][] =>
-  PLAY_ROWS.map((letters, row) =>
+  playRows().map((letters, row) =>
     [...letters].map((_, column) => chordOn(key, column, CHORD_ROWS[row]!).name)
   )

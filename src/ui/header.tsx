@@ -1,6 +1,7 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
 import type { LooperState } from '../song/looper.js'
+import { ink } from './theme.js'
 
 /**
 One part of the header: its text, how it's drawn, and how soon it goes
@@ -171,11 +172,15 @@ export default function Header({
           <Text key={index}>
             {index > 0 ? GAP : ''}
             {rest === undefined ? (
-              <Text bold={part.bold} dimColor={part.dim} color={part.color}>
+              <Text
+                bold={part.bold}
+                dimColor={part.dim}
+                color={ink(part.color)}
+              >
                 {part.text}
               </Text>
             ) : (
-              <Text dimColor={part.dim} color={part.color}>
+              <Text dimColor={part.dim} color={ink(part.color)}>
                 <Text bold>{part.strong}</Text>
                 {rest}
               </Text>

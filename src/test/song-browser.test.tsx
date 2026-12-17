@@ -530,7 +530,7 @@ test.serial('the app shows the song list and its footer', async (t) => {
         setTimeout(resolve, 30)
       })
     await wait()
-    for (let index = 0; index < 9; index++) {
+    for (let index = 0; index < 10; index++) {
       stdin.write('\u{1B}[B')
       // eslint-disable-next-line no-await-in-loop
       await wait()

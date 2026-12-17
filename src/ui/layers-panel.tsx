@@ -1,7 +1,7 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
-import { TRACK_COLOR } from './theme.js'
+import { ink, TRACK_COLOR } from './theme.js'
 import { laneCells, laneCellsFor } from './tracks.js'
 
 export type LayersPanelProps = {
@@ -89,7 +89,7 @@ export default function LayersPanel({
             </Text>
             <Text>{'  '}</Text>
             <Text
-              color={layer.muted ? 'red' : 'green'}
+              color={ink(layer.muted ? 'red' : 'green')}
               bold={Boolean(layer.muted)}
             >
               {(layer.muted ? 'muted' : 'on').padEnd(5)}
@@ -108,7 +108,7 @@ export default function LayersPanel({
         )
       })}
       {recording ? (
-        <Text color="red" wrap="truncate-end">
+        <Text color={ink('red')} wrap="truncate-end">
           {'  ● '}recording: this pass becomes layer {layers.length + 1}
         </Text>
       ) : null}

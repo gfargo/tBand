@@ -1,24 +1,46 @@
 import path from 'node:path'
 import process from 'node:process'
-import { commandProblem } from '@gfargo/tsoundkit/players'
-import { QUANTIZE_SETTINGS, quantizeProblem } from '@gfargo/tsoundkit/quantize'
+import { quantizeReason, QUANTIZE_SETTINGS } from '@gfargo/tsoundkit/quantize'
 import {
   loadSettings,
+  rangeCheck,
   SETTINGS_FILE,
+  SHARED_SETTING_CHECKS,
   SHARED_SETTINGS,
   updateSettings,
   type ConfigPlaceOptions,
+  type SettingCheck,
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
-import { undoBudgetProblem } from '@gfargo/tsoundkit/undo'
-import { outputNameProblem } from './audio/output.js'
+import { undoBudgetReason } from '@gfargo/tsoundkit/undo'
+import { outputNameReason } from './audio/output.js'
+import { LAYOUTS, type Layout } from './band/layout.js'
+import { CONVERT_BARS_LIMIT } from './convert/to-song.js'
+import { TRACK_KINDS, type Sound, type TrackKind } from './engine/patch.js'
 import { parseKey, SCALE_MODES, type ScaleMode } from './music/theory.js'
-import { configDirectory, MAX_TEMPO, MIN_TEMPO } from './song/song.js'
+import { LIBRARY } from './sounds/library.js'
+import { soundsFor } from './sounds/user-kits.js'
+import {
+  configDirectory,
+  MAX_SWING,
+  MAX_TEMPO,
+  MIN_SWING,
+  MIN_TEMPO,
+} from './song/song.js'
+import { THEMES, type Theme } from './ui/theme.js'
+
+/**
+The setting that names the sound a new song starts with on a track:
+`drumsKit`, `bassKit`, `chordsKit` or `leadKit`.
+*/
+export const kitSetting = <K extends TrackKind>(kind: K): `${K}Kit` =>
+  `${kind}Kit`
 
 /**
 What tBand reads from its settings file: the sound output and its latency,
-shared with tPiano and tDrums, and the starting tempo, key, scale and grid
-for a new song. tBand has no `player` for WAV files, so it leaves that one
+shared with tPiano and tDrums; how a new song starts (tempo, key, scale,
+grid, swing and a kit for each track); and how tBand looks and which keys
+it plays with. tBand has no `player` for WAV files, so it leaves that one
 alone.
 */
 export const SETTINGS = {
@@ -31,11 +53,19 @@ export const SETTINGS = {
   key: 'string',
   scale: 'string',
   quantize: QUANTIZE_SETTINGS.quantize,
+  swing: 'number',
+  drumsKit: 'string',
+  bassKit: 'string',
+  chordsKit: 'string',
+  leadKit: 'string',
   undo: 'number',
   volume: 'number',
   clickVolume: 'number',
   exportFolder: 'string',
+  convertBars: 'number',
   frameRate: 'number',
+  layout: 'string',
+  theme: 'string',
 } as const
 
 /**
@@ -58,54 +88,78 @@ export const settingsFile = (options?: ConfigPlaceOptions): string =>
   path.join(configDirectory(options), SETTINGS_FILE)
 
 /**
-The flag that sets the same thing as a setting.
+The flag that sets the same thing as a setting: `--mic-latency` for
+`micLatency`, and `--bars` for `convertBars`, which only the convert
+command and the Convert screen use.
 */
 export const flagName = (name: string): string =>
-  name.replaceAll(/[A-Z]/gv, (letter) => `-${letter.toLowerCase()}`)
+  name === 'convertBars'
+    ? 'bars'
+    : name.replaceAll(/[A-Z]/gv, (letter) => `-${letter.toLowerCase()}`)
 
-const range =
-  (min: number, max: number, integer = false) =>
-  (value: number): string | undefined =>
-    Number.isFinite(value) &&
-    value >= min &&
-    value <= max &&
-    (!integer || Number.isSafeInteger(value))
+/**
+The sound a kit setting names for a track: a built-in sound, one of your
+own, or a slice set, as `tband kits` lists them, whatever the case.
+*/
+export const kitNamed = (kind: TrackKind, name: string): Sound | undefined =>
+  soundsFor(kind).find(
+    (sound) => sound.name.toLowerCase() === name.trim().toLowerCase()
+  )
+
+const kitCheck =
+  (kind: TrackKind): SettingCheck<string> =>
+  (value) =>
+    kitNamed(kind, value) === undefined
+      ? `must be one of: ${LIBRARY[kind].map((sound) => sound.name).join(', ')}, or a kit of your own (tband kits lists them)`
+      : undefined
+
+const oneOf =
+  (choices: readonly string[]): SettingCheck<string> =>
+  (value) =>
+    choices.includes(value)
       ? undefined
-      : `must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}`
+      : `must be one of: ${choices.join(', ')}`
 
-type Check<T> = (value: T, platform: NodeJS.Platform) => string | undefined
+type Checks = {
+  [K in SettingName]: SettingCheck<NonNullable<Settings[K]>>
+}
 
 /**
 Why a value can't be used, worded to follow the flag's or setting's name;
-nothing when it is fine.
+nothing when it is fine. The settings file and the flags go through the
+same checks, so they always agree. The latency and the commands are checked
+as every tSoundKit app checks them.
 */
-const CHECKS: { [K in SettingName]: Check<NonNullable<Settings[K]>> } = {
-  output: (value, platform) =>
-    outputNameProblem(value, platform)?.replace(/^--output /v, ''),
-  stream: (value) =>
-    commandProblem('--stream', value)?.replace(/^--stream /v, ''),
-  latency: range(0, 2),
-  micLatency: range(0, 2),
-  mic: (value) => commandProblem('--mic', value)?.replace(/^--mic /v, ''),
-  tempo: range(MIN_TEMPO, MAX_TEMPO),
+const checksFor = (platform: NodeJS.Platform): Checks => ({
+  output: (value) => outputNameReason(value, platform),
+  stream: SHARED_SETTING_CHECKS.stream,
+  latency: SHARED_SETTING_CHECKS.latency,
+  micLatency: SHARED_SETTING_CHECKS.latency,
+  mic: SHARED_SETTING_CHECKS.stream,
+  tempo: rangeCheck(MIN_TEMPO, MAX_TEMPO),
   key: (value) =>
     parseKey(value) === undefined
       ? 'must be a key such as "C minor", "F#" or "Bb major"'
       : undefined,
-  scale: (value) =>
-    SCALE_MODES.includes(value as ScaleMode)
-      ? undefined
-      : `must be one of: ${SCALE_MODES.join(', ')}`,
-  quantize: (value) => quantizeProblem(value)?.replace(/^--quantize /v, ''),
-  undo: (value) => undoBudgetProblem(value)?.replace(/^--undo /v, ''),
-  volume: range(0, 1),
-  clickVolume: range(0, 1),
+  scale: oneOf(SCALE_MODES satisfies readonly ScaleMode[]),
+  quantize: quantizeReason,
+  swing: rangeCheck(MIN_SWING, MAX_SWING),
+  drumsKit: kitCheck('drums'),
+  bassKit: kitCheck('bass'),
+  chordsKit: kitCheck('chords'),
+  leadKit: kitCheck('lead'),
+  undo: undoBudgetReason,
+  volume: rangeCheck(0, 1),
+  clickVolume: rangeCheck(0, 1),
   exportFolder: (value) =>
     path.isAbsolute(value)
       ? undefined
       : 'must be a full path, starting from the top of the disk',
-  frameRate: range(MIN_FRAME_RATE, MAX_FRAME_RATE),
-}
+  convertBars: rangeCheck(1, CONVERT_BARS_LIMIT, { wholeNumber: true }),
+  frameRate: rangeCheck(MIN_FRAME_RATE, MAX_FRAME_RATE),
+  layout: oneOf(LAYOUTS satisfies readonly Layout[]),
+  theme: oneOf(THEMES satisfies readonly Theme[]),
+})
 
 /**
 Why a setting's value can't be used, or nothing when it can.
@@ -114,7 +168,17 @@ export const settingProblem = <K extends SettingName>(
   name: K,
   value: NonNullable<Settings[K]>,
   platform: NodeJS.Platform = process.platform
-): string | undefined => CHECKS[name](value, platform)
+): string | undefined => checksFor(platform)[name](value)
+
+/**
+The sound a new song starts with on each track, in track order, from the
+kit settings; undefined leaves a track on its first sound.
+*/
+export const startingSounds = (settings: Settings): Array<Sound | undefined> =>
+  TRACK_KINDS.map((kind) => {
+    const name = settings[kitSetting(kind)]
+    return name === undefined ? undefined : kitNamed(kind, name)
+  })
 
 export type ReadSettings = {
   values: Settings
@@ -133,22 +197,9 @@ export const readSettings = (
   file = settingsFile(),
   platform: NodeJS.Platform = process.platform
 ): ReadSettings => {
-  const loaded = loadSettings(file, SETTINGS)
-  const values: Settings = {}
-  const problems = [...loaded.problems]
-  for (const [name, value] of Object.entries(loaded.values)) {
-    const problem = settingProblem(
-      name as SettingName,
-      value as never,
-      platform
-    )
-    if (problem === undefined) {
-      Object.assign(values, { [name]: value })
-    } else {
-      problems.push(`"${name}" in ${file} ${problem}, so it was skipped`)
-    }
-  }
-
+  const { values, problems } = loadSettings(file, SETTINGS, {
+    checks: checksFor(platform),
+  })
   return { values, problems }
 }
 

@@ -73,6 +73,12 @@ export type ConverterOptions = {
   How late the microphone's audio arrives, in seconds.
   */
   inputLatency?: number
+  /**
+  Longest loop a conversion sets, in bars, when there's no loop yet: the
+  `convertBars` setting. Unless set, a recording sets up to
+  MAX_CONVERTED_BARS and a MIDI file up to MAX_IMPORTED_BARS.
+  */
+  maxBars?: number
 }
 
 const MICROPHONE = '\u0000microphone'
@@ -358,6 +364,9 @@ export class Converter implements ConvertControls {
       tempo: song.tempo,
       loopTicks: song.loopTicks,
       grid: quantizeTicks(song.quantize),
+      ...(this.options.maxBars !== undefined && {
+        maxBars: this.options.maxBars,
+      }),
     }
     const label = band.trackLabel(track)
     // A kit alone places no hits, so it can use all of the recording.
@@ -707,6 +716,9 @@ export class Converter implements ConvertControls {
       snap: this.snap,
       loopTicks: song.loopTicks,
       grid: quantizeTicks(song.quantize),
+      ...(this.options.maxBars !== undefined && {
+        maxBars: this.options.maxBars,
+      }),
     })
     if (imported.events.length === 0) {
       return imported.unknown > 0

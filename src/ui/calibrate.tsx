@@ -19,6 +19,7 @@ import {
 import { Engine } from '../engine/engine.js'
 import { keepSettings } from '../settings.js'
 import { drumSounds } from '../sounds/drums.js'
+import { ink } from './theme.js'
 
 /**
 How a latency check ended: play on, with the measured latency when there
@@ -200,7 +201,7 @@ export function Calibrate({
         <Text>The first bar counts you in; the next three count.</Text>
         <Text> </Text>
         <Text>
-          <Text color="cyan">{clickDots(check)}</Text>
+          <Text color={ink('cyan')}>{clickDots(check)}</Text>
           <Text dimColor>
             {'  '}
             {check.played <= CALIBRATION_LEAD_IN ? 'count-in' : 'tap along'}
@@ -221,13 +222,13 @@ export function Calibrate({
         {finished.saved?.problem === undefined ? (
           <Text>Saved as the latency in {file}</Text>
         ) : (
-          <Text color="yellow">
+          <Text color={ink('yellow')}>
             Couldn&apos;t save it: {finished.saved.problem}. tBand uses it until
             you quit.
           </Text>
         )}
         {finished.saved?.note === undefined ? undefined : (
-          <Text color="yellow">{finished.saved.note}</Text>
+          <Text color={ink('yellow')}>{finished.saved.note}</Text>
         )}
       </>
     )
@@ -236,7 +237,7 @@ export function Calibrate({
     body = (
       <>
         {problemLines(finished.result.problem).map((line, index) => (
-          <Text key={line} bold={index === 0} color="yellow">
+          <Text key={line} bold={index === 0} color={ink('yellow')}>
             {line}
           </Text>
         ))}
@@ -249,7 +250,7 @@ export function Calibrate({
   return (
     <Box flexDirection="column" paddingX={1}>
       <Text>
-        <Text bold color="cyan">
+        <Text bold color={ink('cyan')}>
           tBand
         </Text>
         <Text> latency check</Text>

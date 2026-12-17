@@ -175,21 +175,26 @@ export const outputNames = (
 ]
 
 /**
+Why an output name can't be used, worded to follow the flag's or setting's
+name, or nothing when it is a known name.
+*/
+export const outputNameReason = (
+  name: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): string | undefined =>
+  name === undefined || name === 'off' || outputNames(platform).includes(name)
+    ? undefined
+    : `must be one of: ${outputNames(platform).join(', ')}`
+
+/**
 Why `--output` can't be used, or nothing when it is a known name.
 */
 export const outputNameProblem = (
   name: string | undefined,
   platform: NodeJS.Platform = process.platform
 ): string | undefined => {
-  if (
-    name === undefined ||
-    name === 'off' ||
-    outputNames(platform).includes(name)
-  ) {
-    return undefined
-  }
-
-  return `--output must be one of: ${outputNames(platform).join(', ')}`
+  const reason = outputNameReason(name, platform)
+  return reason === undefined ? undefined : `--output ${reason}`
 }
 
 /**

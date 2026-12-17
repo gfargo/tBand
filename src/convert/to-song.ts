@@ -12,11 +12,19 @@ import {
   type ScaleMode,
 } from '../music/theory.js'
 import { BAR_TICKS, PPQ, type RecordedEvent } from '../song/song.js'
+import { MAX_IMPORTED_BARS } from './from-midi.js'
 
 /**
-Longest loop a recording sets, in bars, when there's no loop yet.
+Longest loop a recording sets, in bars, when there's no loop yet, unless
+`--bars` or the `convertBars` setting says otherwise.
 */
 export const MAX_CONVERTED_BARS = 8
+
+/**
+The most bars `--bars` and the `convertBars` setting take: as many as a
+MIDI file can set.
+*/
+export const CONVERT_BARS_LIMIT = MAX_IMPORTED_BARS
 
 export type Placement = {
   /**
@@ -32,6 +40,11 @@ export type Placement = {
   Grid to snap to, in ticks (0 = no quantize).
   */
   grid: number
+  /**
+  Longest loop a recording sets, in bars, when there's no loop yet
+  (MAX_CONVERTED_BARS unless set).
+  */
+  maxBars?: number
 }
 
 export type Musical = {
@@ -64,6 +77,11 @@ export type Converted = {
   left out unheard.
   */
   cut?: boolean
+  /**
+  The longest loop the recording could set, in bars, for saying where it
+  was cut (MAX_CONVERTED_BARS unless set).
+  */
+  maxBars?: number
 }
 
 export const plural = (count: number, word: string): string =>
@@ -76,7 +94,7 @@ longest loop says so, as what was past it wasn't counted.
 */
 export const leftOut = (converted: Converted, word: string): string => {
   if (converted.cut === true) {
-    return `Left out the recording past ${plural(MAX_CONVERTED_BARS, 'bar')}.`
+    return `Left out the recording past ${plural(converted.maxBars ?? MAX_CONVERTED_BARS, 'bar')}.`
   }
 
   const bars = plural(converted.loopTicks / BAR_TICKS, 'bar')
@@ -107,7 +125,8 @@ export const fitRecording = (
     return audio
   }
 
-  const ticks = MAX_CONVERTED_BARS * BAR_TICKS - placement.startTick
+  const ticks =
+    (placement.maxBars ?? MAX_CONVERTED_BARS) * BAR_TICKS - placement.startTick
   const frames = Math.ceil((ticks / ticksPerSecond(placement.tempo) + 1) * rate)
   return audio.length > frames ? audio.subarray(0, frames) : audio
 }
@@ -146,7 +165,7 @@ const place = (
       ...ticked.map((event) => event.tick + Math.max(1, event.length))
     )
     const bars = Math.min(
-      MAX_CONVERTED_BARS,
+      placement.maxBars ?? MAX_CONVERTED_BARS,
       Math.max(1, Math.ceil((last - 1) / BAR_TICKS))
     )
     loopTicks = bars * BAR_TICKS
@@ -160,6 +179,7 @@ const place = (
       loopTicks,
       dropped,
       folded: 0,
+      ...(placement.maxBars !== undefined && { maxBars: placement.maxBars }),
     }
   }
 

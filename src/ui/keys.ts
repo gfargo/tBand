@@ -3,10 +3,16 @@ import {
   keyMap,
   matchesBinding,
   type ActionKeys,
+  type KeyBinding,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
-import { PLAY_ROWS } from '../band/layout.js'
+import {
+  currentLayout,
+  LAYOUT_ROWS,
+  PLAY_ROWS,
+  type Layout,
+} from '../band/layout.js'
 
 /**
 The keys tBand shares with the other apps (tPiano, tDrums, tBass, tSampler
@@ -99,4 +105,106 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     ],
     label: 'Tone, space, or move',
   },
+}
+
+/**
+A key that does another key's job in a layout, and how the help writes it
+where that differs from how the shared key map would.
+*/
+type MovedKey = KeyBinding & { label?: string }
+
+/**
+TBand's own keys that move in a keyboard layout, because the layout's play
+keys land on them: each QWERTY key with the key that does its job instead.
+On AZERTY the comma plays, so the kit is on the keys where QWERTY has , and
+. (; and :), and the Layers screen moves to M, where QWERTY has ;. On
+Dvorak the play keys take O K I ; ' , . and P, so those jobs move to the
+letters in the same places or to free ones. QWERTZ only swaps Y and Z, which
+no other key uses.
+*/
+export const MOVED_KEYS: Readonly<
+  Record<Layout, Readonly<Record<string, MovedKey>>>
+> = {
+  qwerty: {},
+  qwertz: {},
+  azerty: {
+    ',': { char: ';', shift: false },
+    // : reads as Shift+;, as it does on a US keyboard.
+    '.': { char: ';', shift: true, label: ':' },
+    ';': { char: 'm' },
+  },
+  dvorak: {
+    o: { char: 'r' },
+    k: { char: 't' },
+    i: { char: 'c' },
+    ';': { char: 's' },
+    "'": { char: 'n' },
+    ',': { char: 'w' },
+    '.': { char: 'v' },
+    p: { char: 'z' },
+  },
+}
+
+const withoutLabel = (moved: MovedKey | undefined): KeyBinding | undefined => {
+  if (moved === undefined) {
+    return undefined
+  }
+
+  const { label: _label, ...binding } = moved
+  return binding
+}
+
+/**
+The QWERTY key whose job a press does in a layout: the press itself, the
+key that moved onto it, or nothing for a key whose job moved away.
+*/
+export const layoutChar = (
+  press: KeyPress,
+  layout: Layout = currentLayout()
+): string | undefined => {
+  const moved = MOVED_KEYS[layout]
+  for (const [qwerty, binding] of Object.entries(moved)) {
+    if (matchesBinding(binding, press)) {
+      return qwerty
+    }
+  }
+
+  return Object.hasOwn(moved, press.char) ? undefined : press.char
+}
+
+/**
+How the help and footers write the key that does a QWERTY key's job in a
+layout: `O`, or `R` on Dvorak.
+*/
+export const layoutKey = (
+  qwerty: string,
+  layout: Layout = currentLayout()
+): string => {
+  const moved = MOVED_KEYS[layout][qwerty]
+  return moved?.label ?? formatBinding(moved ?? { char: qwerty })
+}
+
+/**
+TBand's own keys in a layout: its play keys, and the keys that moved for
+them. Every layout's keys are checked against each other and the shared
+ones, so no play key does two jobs.
+*/
+export const appKeysFor = (layout: Layout): Record<string, ActionKeys> => {
+  const moved = MOVED_KEYS[layout]
+  return Object.fromEntries(
+    Object.entries(APP_KEYS).map(([action, entry]) => [
+      action,
+      {
+        ...entry,
+        keys:
+          action === 'play'
+            ? chars(LAYOUT_ROWS[layout].join(''))
+            : entry.keys.map((binding) =>
+                binding.char === undefined
+                  ? binding
+                  : (withoutLabel(moved[binding.char]) ?? binding)
+              ),
+      },
+    ])
+  )
 }

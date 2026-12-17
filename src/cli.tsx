@@ -3,7 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
-import { mergeOptions } from '@gfargo/tsoundkit/settings'
+import {
+  latencyProblem,
+  MAX_LATENCY,
+  mergeOptions,
+} from '@gfargo/tsoundkit/settings'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
@@ -16,6 +20,7 @@ import { analyse } from './convert/analyse.js'
 import { Converter, isMidiFile } from './convert/converter.js'
 import {
   defaultPart,
+  MAX_IMPORTED_BARS,
   midiParts,
   midiToEvents,
   partsFor,
@@ -27,9 +32,11 @@ import {
   hitsToEvents,
   leftOut,
   notesToEvents,
+  MAX_CONVERTED_BARS,
   plural,
   type Converted,
 } from './convert/to-song.js'
+import { LAYOUTS, setLayout, type Layout } from './band/layout.js'
 import { PADS } from './drums/pads.js'
 import { FLAGS } from './flags.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
@@ -42,6 +49,7 @@ import {
   readSettings,
   settingProblem,
   settingsFile,
+  startingSounds,
   type SettingName,
   type Settings,
 } from './settings.js'
@@ -58,8 +66,11 @@ import {
   BAR_TICKS,
   enterScene,
   fileSlug,
+  clampSwing,
   hasNotes,
   MAX_SCENES,
+  MAX_SWING,
+  MIN_SWING,
   sceneAt,
   sceneHasNotes,
   jamName,
@@ -74,6 +85,7 @@ import {
   type Song,
 } from './song/song.js'
 import { VIEWS } from './ui/controls.js'
+import { setTheme, THEMES, type Theme } from './ui/theme.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
 const cli = meow(
@@ -96,6 +108,8 @@ const cli = meow(
     --scale          pentatonic, diatonic or chromatic
     --quantize       Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or
                      1/32 (default 1/16)
+    --swing          How far the off-beat sixteenths swing, ${MIN_SWING}-${MAX_SWING}
+                     (${MIN_SWING} plays straight, 66 is a shuffle)
     --view           Screen to start on: play, sound, song, convert, layers
                      or scenes
     --samples        A folder of your own drum WAVs (kick.wav, snare.wav, ...),
@@ -107,11 +121,13 @@ const cli = meow(
     --output         Sound output: pacat, aplay, sox, ffplay, ... or none
     --stream         Custom command that plays raw audio from stdin,
                      e.g. "pacat --raw --rate={rate} --channels={channels}"
-    --latency        How late the sound output plays, in seconds
+    --latency        How late the sound output plays, in seconds (0-${MAX_LATENCY})
     --mic-latency    How late the microphone's audio arrives, in seconds
                      (default 0.03), to line up what you record
     --track          With convert: drums, bass, chords or lead (default lead)
     --out            With convert: write the result to a .mid file
+    --bars           With convert: the longest loop it sets, 1-${MAX_IMPORTED_BARS} bars
+                     (default ${MAX_CONVERTED_BARS} for a WAV, a MIDI file's own length)
     --passes         With export: how many times to play the loop
     --scene          With export: which scene to write, from 1 (default:
                      the one that was playing when the song was saved)
@@ -125,21 +141,26 @@ const cli = meow(
 
   Settings
     Options you use every time can go in ${settingsFile()}
-    as JSON: output, stream, latency, micLatency, mic, undo, frameRate
-    (how many times a second the screen redraws, 5-60, default 25; lower
-    it for a slow terminal), and the tempo, key, scale and quantize a new
-    song starts with. Flags win over the file. The grid you pick with 8 is
-    kept there for the next new song.
+    as JSON: output, stream, latency, micLatency, mic, undo, volume,
+    clickVolume, exportFolder, convertBars (as --bars), frameRate (how
+    many times a second the screen redraws, 5-60, default 25; lower it for
+    a slow terminal), layout (${LAYOUTS.join(', ')}), theme (${THEMES.join(' or ')}),
+    and the tempo, key, scale, quantize, swing and drumsKit, bassKit,
+    chordsKit and leadKit a new song starts with. Flags win over the file.
+    The grid you pick with 8 is kept there for the next new song.
 
   Keys
-    Play the selected track on Z-M, A-J and Q-U. Enter records, Space plays,
+    Play the selected track on Z-M, A-J and Q-U, or the keys in the same
+    places with the layout setting (qwertz, azerty or dvorak; ? shows
+    them). Enter records, Space plays,
     Tab changes track, \` shows the track's piano roll below or beside the
     keys, ? shows every key, Ctrl+Z suspends to the shell. Once you record
     something, your song saves as you go and when you quit.
 
   Colors
-    Set NO_COLOR to draw without colors. The playhead, lit keys and the
-    chosen item then show in reverse video instead.
+    Set "theme": "light" in the settings file for a white or pale
+    terminal. Set NO_COLOR to draw without colors. The playhead, lit keys
+    and the chosen item then show in reverse video instead.
 
   Sound
     tBand makes its own audio and streams it to a player on your PATH:
@@ -197,15 +218,29 @@ const flags: Settings = {
   key: cli.flags.key,
   scale: cli.flags.scale,
   quantize: cli.flags.quantize,
+  swing: cli.flags.swing,
   undo: cli.flags.undo,
+  convertBars: cli.flags.bars,
 }
 for (const [name, value] of Object.entries(flags)) {
-  const problem =
-    value === undefined
-      ? undefined
-      : settingProblem(name as SettingName, value as never)
+  if (value === undefined) {
+    continue
+  }
+
+  const flag = flagName(name)
+  if (name === 'latency' || name === 'micLatency') {
+    // Every tSoundKit app takes the same latencies.
+    const problem = latencyProblem(value as number, flag)
+    if (problem !== undefined) {
+      fail(`${problem}.`)
+    }
+
+    continue
+  }
+
+  const problem = settingProblem(name as SettingName, value as never)
   if (problem !== undefined) {
-    fail(`--${flagName(name)} ${problem}.`)
+    fail(`--${flag} ${problem}.`)
   }
 }
 
@@ -244,6 +279,15 @@ const options = mergeOptions<Settings>(
   fromFile,
   flags
 )
+
+// The keys and colours to play with, from the settings file.
+if (options.layout !== undefined) {
+  setLayout(options.layout as Layout)
+}
+
+if (options.theme !== undefined) {
+  setTheme(options.theme as Theme)
+}
 
 /**
 Open --song: a name in the songs folder or a .json file. One that doesn't exist
@@ -285,6 +329,17 @@ const opened =
     ? undefined
     : openSong(cli.flags.song)
 const song: Song = opened?.song ?? { ...newSong(), name: jamName() }
+// A new song starts with the kits in the settings file, before the kits and
+// sets the song plays are loaded.
+if (opened?.fresh !== false) {
+  for (const [index, sound] of startingSounds(options).entries()) {
+    const track = song.tracks[index]
+    if (track !== undefined && sound !== undefined) {
+      track.sound = cloneSound(sound)
+    }
+  }
+}
+
 // A kit made with --samples is found again in the folder it came from.
 for (const folder of loadSongSampleKits(
   song.tracks.map((track) => track.sound)
@@ -313,6 +368,10 @@ if (start.key !== undefined) {
 
 if (start.scale !== undefined) {
   song.scale = start.scale as ScaleMode
+}
+
+if (start.swing !== undefined) {
+  song.swing = clampSwing(start.swing)
 }
 
 const startQuantize = parseQuantize(start.quantize)
@@ -448,6 +507,9 @@ switch (command) {
       tempo: song.tempo,
       loopTicks: 0,
       grid: quantizeTicks(song.quantize),
+      ...(options.convertBars !== undefined && {
+        maxBars: options.convertBars,
+      }),
     }
     let converted: Converted
     if (isMidiFile(input)) {
@@ -658,6 +720,7 @@ const converter = new Converter(band, {
   recorder: findRecorder(options.mic),
   files: cli.flags.convert,
   inputLatency: options.micLatency,
+  maxBars: options.convertBars,
 })
 
 // Ink asks the terminal about key-release support as soon as it starts,

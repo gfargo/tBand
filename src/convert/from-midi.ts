@@ -131,6 +131,11 @@ export type MidiPlacement = {
   Grid to snap starts to, in ticks (0 = as in the file).
   */
   grid: number
+  /**
+  Longest loop the file sets, in bars, when there's no loop yet
+  (MAX_IMPORTED_BARS unless set).
+  */
+  maxBars?: number
 }
 
 export type MidiMusical = {
@@ -174,7 +179,12 @@ export const midiToEvents = (
   options: MidiMusical & MidiPlacement
 ): Imported => {
   const loopTicks =
-    options.loopTicks > 0 ? options.loopTicks : fileLoopTicks(file)
+    options.loopTicks > 0
+      ? options.loopTicks
+      : Math.min(
+          fileLoopTicks(file),
+          (options.maxBars ?? MAX_IMPORTED_BARS) * BAR_TICKS
+        )
   const scale = PPQ / file.ticksPerBeat
   const snapTick = (tick: number) =>
     options.grid > 0

@@ -3,8 +3,8 @@ import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { normalizeKey, splitKeys, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
-import { slotForKey } from '../band/layout.js'
-import { PADS, type PadId } from '../drums/pads.js'
+import { padForKey, slotForKey } from '../band/layout.js'
+import type { PadId } from '../drums/pads.js'
 import {
   filterSongs,
   savedSongs,
@@ -18,7 +18,7 @@ import {
   type RollPlacement,
   type RollSetting,
 } from './roll-layout.js'
-import { sharedAction, type BandAction } from './keys.js'
+import { layoutChar, sharedAction, type BandAction } from './keys.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers' | 'scenes'
@@ -138,8 +138,6 @@ export type ControlsOptions = {
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '='])
 
-const padKeys = new Map(PADS.map((pad) => [pad.key, pad.id]))
-
 /**
 What Shift makes of a key on a US keyboard, for terminals that send the
 key and Shift rather than the character (the kitty protocol, as tBand asks
@@ -203,7 +201,7 @@ const isPlayKey = (band: Band, char: string): boolean => {
   }
 
   return band.trackState.sound.kind === 'drums'
-    ? padKeys.has(char)
+    ? padForKey(char) !== undefined
     : slotForKey(char) !== undefined
 }
 
@@ -266,7 +264,7 @@ export class Controls {
           return
         }
 
-        const pad = padKeys.get(key)
+        const pad = padForKey(key)?.id
         if (pad !== undefined && pad !== this.state.pad) {
           this.set({ pad })
         }
@@ -647,7 +645,11 @@ export class Controls {
       }
     }
 
-    this.character(press, confirm)
+    // In another keyboard layout, some keys do the job of other QWERTY keys.
+    const char = layoutChar(press)
+    if (char !== undefined) {
+      this.character({ ...press, char }, confirm)
+    }
   }
 
   /**

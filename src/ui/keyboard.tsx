@@ -2,12 +2,9 @@ import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
-import { chordNames, keyLabels, PLAY_ROWS } from '../band/layout.js'
-import { PADS } from '../drums/pads.js'
+import { chordNames, keyLabels, padForKey, playRows } from '../band/layout.js'
 import { keyName } from '../music/theory.js'
-import { bar, TRACK_COLOR } from './theme.js'
-
-const padByKey = new Map(PADS.map((pad) => [pad.key, pad]))
+import { bar, ink, paper, TRACK_COLOR, TRACK_PAPER } from './theme.js'
 
 /**
 Drum names that fit a narrow key.
@@ -44,7 +41,7 @@ export type KeyboardProps = {
 }
 
 const padLabel = (letter: string, room: number): string => {
-  const pad = padByKey.get(letter)
+  const pad = padForKey(letter)
   if (!pad) {
     return ''
   }
@@ -134,7 +131,7 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
         )}
       </Text>
       {rows.map((row) => {
-        const letters = [...PLAY_ROWS[row]!]
+        const letters = [...playRows()[row]!]
         const rowNames = names?.[row] ?? []
         // Chord names, where every one in the row fits: beside the letter on
         // tall keys, after the numeral on short ones.
@@ -178,12 +175,16 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
                       line === 0
                         ? ` ${letter.toUpperCase()}`
                         : ` ${empty ? '' : label}`
-                    const background = lit ? color : empty ? undefined : 'gray'
-                    const foreground = lit
-                      ? 'black'
+                    const background = lit
+                      ? TRACK_PAPER[kind]
                       : empty
                         ? undefined
-                        : 'white'
+                        : paper('gray')
+                    const foreground = lit
+                      ? ink('black')
+                      : empty
+                        ? undefined
+                        : ink('white')
                     const style = {
                       backgroundColor: background,
                       color: foreground,
