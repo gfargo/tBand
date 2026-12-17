@@ -48,8 +48,35 @@ for (const [flag, value] of [
     const result = run('export', 'out.wav', flag!, value!)
     t.is(result.status, 1)
     t.regex(result.stderr, new RegExp(`^${flag} must be`, 'v'))
+    // One wording with the other apps: no full stop at the end.
+    t.false(result.stderr.trimEnd().endsWith('.'))
   })
 }
+
+test('a flag and its setting give the same reason', (t) => {
+  t.is(
+    run('export', 'out.wav', '--tempo', '20').stderr,
+    '--tempo must be a number of beats per minute from 40 to 240\n'
+  )
+  t.is(
+    run('export', 'out.wav', '--bars', '33').stderr,
+    '--bars must be a whole number of bars from 1 to 32\n'
+  )
+  t.is(
+    run('export', 'out.wav', '--passes', '0').stderr,
+    '--passes must be a whole number from 1 to 64\n'
+  )
+  t.is(
+    run('export', 'out.wav', '--mic-latency', '3').stderr,
+    '--mic-latency must be a number of seconds from 0 to 2\n'
+  )
+})
+
+test('convert --track with a track tBand lacks is refused', (t) => {
+  const result = run('convert', 'take.wav', '--track', 'keys')
+  t.is(result.status, 1)
+  t.is(result.stderr, '--track must be one of: drums, bass, chords, lead\n')
+})
 
 test('export writes the scene picked with --scene', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-scenes-'))

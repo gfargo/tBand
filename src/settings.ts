@@ -113,6 +113,23 @@ const kitCheck =
       ? `must be one of: ${LIBRARY[kind].map((sound) => sound.name).join(', ')}, or a kit of your own (tband kits lists them)`
       : undefined
 
+/**
+A range check worded with its unit, such as `must be a number of beats per
+minute from 40 to 240`: tSoundKit's rangeCheck decides, so the values it
+takes are the same.
+*/
+const unitRangeCheck =
+  (
+    min: number,
+    max: number,
+    unit: string,
+    { wholeNumber = false }: { wholeNumber?: boolean } = {}
+  ): SettingCheck<number> =>
+  (value) =>
+    rangeCheck(min, max, { wholeNumber })(value) === undefined
+      ? undefined
+      : `must be ${wholeNumber ? 'a whole number' : 'a number'} of ${unit} from ${min} to ${max}`
+
 const oneOf =
   (choices: readonly string[]): SettingCheck<string> =>
   (value) =>
@@ -136,7 +153,7 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
   latency: SHARED_SETTING_CHECKS.latency,
   micLatency: SHARED_SETTING_CHECKS.latency,
   mic: SHARED_SETTING_CHECKS.stream,
-  tempo: rangeCheck(MIN_TEMPO, MAX_TEMPO),
+  tempo: unitRangeCheck(MIN_TEMPO, MAX_TEMPO, 'beats per minute'),
   key: (value) =>
     parseKey(value) === undefined
       ? 'must be a key such as "C minor", "F#" or "Bb major"'
@@ -155,7 +172,9 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
     path.isAbsolute(value)
       ? undefined
       : 'must be a full path, starting from the top of the disk',
-  convertBars: rangeCheck(1, CONVERT_BARS_LIMIT, { wholeNumber: true }),
+  convertBars: unitRangeCheck(1, CONVERT_BARS_LIMIT, 'bars', {
+    wholeNumber: true,
+  }),
   frameRate: rangeCheck(MIN_FRAME_RATE, MAX_FRAME_RATE),
   layout: oneOf(LAYOUTS satisfies readonly Layout[]),
   theme: oneOf(THEMES satisfies readonly Theme[]),

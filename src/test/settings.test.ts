@@ -133,7 +133,7 @@ test('a setting that cannot be used is skipped, and the rest still count', (t) =
       '"output" in FILE must be one of: pacat, aplay, sox, ffplay, none, so it was skipped',
       '"stream" in FILE has an unclosed " quote, so it was skipped',
       '"latency" in FILE should be a number, so it was skipped',
-      '"tempo" in FILE must be a number from 40 to 240, so it was skipped',
+      '"tempo" in FILE must be a number of beats per minute from 40 to 240, so it was skipped',
       '"key" in FILE must be a key such as "C minor", "F#" or "Bb major", so it was skipped',
       '"scale" in FILE must be one of: pentatonic, diatonic, chromatic, so it was skipped',
       '"undo" in FILE must be a whole number from 0 to 1000, so it was skipped',
@@ -275,7 +275,7 @@ test('the convert length is read and checked, 1 to 32 whole bars', (t) => {
     t.deepEqual(skipped(file, { convertBars }), {
       values: {},
       problems: [
-        '"convertBars" in FILE must be a whole number from 1 to 32, so it was skipped',
+        '"convertBars" in FILE must be a whole number of bars from 1 to 32, so it was skipped',
       ],
     })
   }

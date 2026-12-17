@@ -7,6 +7,7 @@ import {
   latencyProblem,
   MAX_LATENCY,
   mergeOptions,
+  rangeCheck,
 } from '@gfargo/tsoundkit/settings'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
@@ -193,15 +194,9 @@ const numberFlag = (
     return undefined
   }
 
-  if (
-    !Number.isFinite(value) ||
-    value < min ||
-    value > max ||
-    (integer && !Number.isSafeInteger(value))
-  ) {
-    fail(
-      `--${name} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}.`
-    )
+  const reason = rangeCheck(min, max, { wholeNumber: integer })(value)
+  if (reason !== undefined) {
+    fail(`--${name} ${reason}`)
   }
 
   return value
@@ -232,7 +227,7 @@ for (const [name, value] of Object.entries(flags)) {
     // Every tSoundKit app takes the same latencies.
     const problem = latencyProblem(value as number, flag)
     if (problem !== undefined) {
-      fail(`${problem}.`)
+      fail(problem)
     }
 
     continue
@@ -240,7 +235,7 @@ for (const [name, value] of Object.entries(flags)) {
 
   const problem = settingProblem(name as SettingName, value as never)
   if (problem !== undefined) {
-    fail(`--${flag} ${problem}.`)
+    fail(`--${flag} ${problem}`)
   }
 }
 
@@ -497,9 +492,7 @@ switch (command) {
       fail('Name a WAV or MIDI file: tband convert take.wav --track bass')
     const kind = cli.flags.track as TrackKind
     if (!TRACK_KINDS.includes(kind)) {
-      fail(
-        `Unknown track "${cli.flags.track}". Tracks: ${TRACK_KINDS.join(', ')}`
-      )
+      fail(`--track must be one of: ${TRACK_KINDS.join(', ')}`)
     }
 
     const placement = {
