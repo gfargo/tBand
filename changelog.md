@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.1](https://github.com/gfargo/tBand/compare/v0.21.0...v0.21.1) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([912f61b](https://github.com/gfargo/tBand/commit/912f61b01f1709f4f278daf6a2ffb89b83fca716))
+* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([8e71413](https://github.com/gfargo/tBand/commit/8e714135cc299c5b20822538083107494b5980dd))
+
 ## [0.21.0](https://github.com/gfargo/tBand/compare/v0.20.1...v0.21.0) (2026-12-17)
 
 
