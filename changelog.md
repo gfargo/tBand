@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/gfargo/tBand/compare/v0.20.0...v0.20.1) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.18.1 so the countdown keeps its beat count ([12d8b13](https://github.com/gfargo/tBand/commit/12d8b13c973cbb86b8f5fc63ab4f693255280643))
+* **deps:** move to tSoundKit 0.18.1 so the countdown keeps its beat count ([b9717ec](https://github.com/gfargo/tBand/commit/b9717ec77d24d26524c60adc383a6041f1f41cc5))
+
 ## [0.20.0](https://github.com/gfargo/tBand/compare/v0.19.0...v0.20.0) (2026-12-16)
 
 
