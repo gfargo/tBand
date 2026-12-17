@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/gfargo/tBand/compare/v0.20.1...v0.21.0) (2026-12-17)
+
+
+### 🌟 New Features
+
+* swing, new-song kits, convert --bars, keyboard layout and light theme settings ([9e245e1](https://github.com/gfargo/tBand/commit/9e245e1366a6b2c59da807339249ea14a6dfcac8))
+
+
+### 🐞 Bug Fixes
+
+* word settings and flag errors the same way as the other apps ([6f7b12f](https://github.com/gfargo/tBand/commit/6f7b12f6644bb625ec21417544858fed9e4f8697))
+
 ## [0.20.1](https://github.com/gfargo/tBand/compare/v0.20.0...v0.20.1) (2026-12-17)
 
 
