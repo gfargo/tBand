@@ -7,10 +7,13 @@ import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import {
+  flagName,
   keepSettings,
   keptBroken,
   readSettings,
+  settingProblem,
   settingsFile,
+  startingSounds,
 } from '../settings.js'
 import { configDirectory, legacyConfigDirectory } from '../song/song.js'
 import { hum } from './helpers.js'
@@ -106,6 +109,7 @@ test('settings are read and checked', (t) => {
     key: 'F# minor',
     scale: 'diatonic',
     undo: 20,
+    theme: 'dark',
   })
 })
 
@@ -126,10 +130,10 @@ test('a setting that cannot be used is skipped, and the rest still count', (t) =
   t.deepEqual(
     problems.map((problem) => problem.replace(file, 'FILE')),
     [
-      '"latency" in FILE should be a number, so it was skipped',
       '"output" in FILE must be one of: pacat, aplay, sox, ffplay, none, so it was skipped',
       '"stream" in FILE has an unclosed " quote, so it was skipped',
-      '"tempo" in FILE must be a number from 40 to 240, so it was skipped',
+      '"latency" in FILE should be a number, so it was skipped',
+      '"tempo" in FILE must be a number of beats per minute from 40 to 240, so it was skipped',
       '"key" in FILE must be a key such as "C minor", "F#" or "Bb major", so it was skipped',
       '"scale" in FILE must be one of: pentatonic, diatonic, chromatic, so it was skipped',
       '"undo" in FILE must be a whole number from 0 to 1000, so it was skipped',
@@ -177,6 +181,145 @@ test('the frame rate is read and checked', (t) => {
       ['"frameRate" in FILE must be a number from 5 to 60, so it was skipped']
     )
   }
+})
+
+const skipped = (file: string, settings: Record<string, unknown>) => {
+  write(file, settings)
+  const { values, problems } = readSettings(file, 'linux')
+  return {
+    values,
+    problems: problems.map((problem) => problem.replace(file, 'FILE')),
+  }
+}
+
+test('swing is read and checked, 50 to 75', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  for (const swing of [50, 54.5, 66, 75]) {
+    t.deepEqual(skipped(file, { swing }), { values: { swing }, problems: [] })
+  }
+
+  for (const swing of [49, 76, 0, 100]) {
+    t.deepEqual(skipped(file, { swing }), {
+      values: {},
+      problems: [
+        '"swing" in FILE must be a number from 50 to 75, so it was skipped',
+      ],
+    })
+  }
+
+  t.deepEqual(skipped(file, { swing: 'lots' }).problems, [
+    '"swing" in FILE should be a number, so it was skipped',
+  ])
+})
+
+test('the kits a new song starts with are read and checked', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  const kits = {
+    drumsKit: 'Dusty',
+    bassKit: 'acid squelch',
+    chordsKit: 'Organ',
+    leadKit: 'Chip',
+  }
+  const read = skipped(file, kits)
+  t.deepEqual(read, { values: kits, problems: [] })
+  t.deepEqual(
+    startingSounds(read.values).map((sound) => sound?.name),
+    ['Dusty', 'Acid Squelch', 'Organ', 'Chip']
+  )
+  // A track with no kit setting keeps its first sound.
+  t.deepEqual(
+    startingSounds({ bassKit: 'Wood' }).map((sound) => sound?.name),
+    [undefined, 'Wood', undefined, undefined]
+  )
+  const wrong = skipped(file, { drumsKit: 'Round Sub', leadKit: 'Kazoo' })
+  t.deepEqual(wrong.values, {})
+  t.deepEqual(wrong.problems, [
+    '"drumsKit" in FILE must be one of: Circuit, Studio, Dusty, Boom, Brush, Clank, Chip, Hand, or a kit of your own (tband kits lists them), so it was skipped',
+    '"leadKit" in FILE must be one of: Soft Square, Saw Lead, Whistle, Sync Sweep, Flute-ish, Chip, Mono Glide, Pluck Arp, or a kit of your own (tband kits lists them), so it was skipped',
+  ])
+})
+
+test('a kit setting can name a kit of your own', (t) => {
+  const config = temporary()
+  const before = process.env['XDG_CONFIG_HOME']
+  process.env['XDG_CONFIG_HOME'] = config
+  try {
+    write(path.join(config, 'tband', 'kits', 'bass', 'deep.json'), {
+      app: 'tband',
+      kind: 'bass',
+      name: 'Deep',
+      description: 'Mine',
+    })
+    t.is(settingProblem('bassKit', 'deep'), undefined)
+    t.is(startingSounds({ bassKit: 'Deep' })[1]?.name, 'Deep')
+    t.regex(settingProblem('chordsKit', 'Deep')!, /^must be one of: /v)
+  } finally {
+    if (before === undefined) {
+      delete process.env['XDG_CONFIG_HOME']
+    } else {
+      process.env['XDG_CONFIG_HOME'] = before
+    }
+  }
+})
+
+test('the convert length is read and checked, 1 to 32 whole bars', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  for (const convertBars of [1, 8, 16, 32]) {
+    t.deepEqual(skipped(file, { convertBars }), {
+      values: { convertBars },
+      problems: [],
+    })
+  }
+
+  for (const convertBars of [0, 33, 2.5, -4]) {
+    t.deepEqual(skipped(file, { convertBars }), {
+      values: {},
+      problems: [
+        '"convertBars" in FILE must be a whole number of bars from 1 to 32, so it was skipped',
+      ],
+    })
+  }
+
+  t.is(flagName('convertBars'), 'bars')
+  t.is(flagName('micLatency'), 'mic-latency')
+})
+
+test('the keyboard layout and the theme are read and checked', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  for (const layout of ['qwerty', 'qwertz', 'azerty', 'dvorak']) {
+    for (const theme of ['dark', 'light']) {
+      t.deepEqual(skipped(file, { layout, theme }), {
+        values: { layout, theme },
+        problems: [],
+      })
+    }
+  }
+
+  t.deepEqual(skipped(file, { layout: 'colemak', theme: 'solarized' }), {
+    values: {},
+    problems: [
+      '"layout" in FILE must be one of: qwerty, qwertz, azerty, dvorak, so it was skipped',
+      '"theme" in FILE must be one of: dark, light, so it was skipped',
+    ],
+  })
+  // Names are as written: "QWERTZ" is not one.
+  t.is(skipped(file, { layout: 'QWERTZ' }).problems.length, 1)
+})
+
+test('latency and the commands are checked as every tSoundKit app checks them', (t) => {
+  const file = path.join(temporary(), 'settings.json')
+  t.deepEqual(
+    skipped(file, { latency: 2.5, micLatency: -0.1, mic: ' ' }).problems,
+    [
+      '"latency" in FILE must be a number of seconds from 0 to 2, so it was skipped',
+      '"micLatency" in FILE must be a number of seconds from 0 to 2, so it was skipped',
+      '"mic" in FILE is empty, so it was skipped',
+    ]
+  )
+  t.deepEqual(skipped(file, { latency: 2, micLatency: 0 }).values, {
+    latency: 2,
+    micLatency: 0,
+  })
 })
 
 test('a broken or missing settings file reads as no settings', (t) => {

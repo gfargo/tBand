@@ -9,6 +9,8 @@ import {
   MAX_TEMPO,
   MIN_TEMPO,
   PPQ,
+  swingTick,
+  unswingTick,
   type Layer,
   type RecordedEvent,
   type Song,
@@ -696,7 +698,8 @@ export class Looper {
     }
 
     const raw = this.tickAt(heard)
-    let tick = this.snap(raw)
+    // A note played on a swung sixteenth records as that sixteenth.
+    let tick = this.snap(unswingTick(raw, this.song.swing))
     let cycle = 0
     if (this.hasLoop) {
       const loop = this.song.loopTicks
@@ -1439,9 +1442,12 @@ export class Looper {
     loop: number,
     strum: number
   ): void {
-    const firstCycle = Math.floor((fromTick - event.tick) / loop)
+    // With swing, a note plays later than its tick: it is scheduled in the
+    // block where it sounds, so a change that reschedules never loses it.
+    const swung = swingTick(event.tick, this.song.swing)
+    const firstCycle = Math.floor((fromTick - swung) / loop)
     for (let cycle = firstCycle; ; cycle++) {
-      const tick = cycle * loop + event.tick
+      const tick = cycle * loop + swung
       if (tick >= toTick) {
         break
       }

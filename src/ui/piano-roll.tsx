@@ -9,6 +9,7 @@ import {
   type Quantize,
   type RecordedEvent,
 } from '../song/song.js'
+import { ink } from './theme.js'
 
 /**
 A note as the roll draws it: its row (a MIDI note, or a drum pad's place in
@@ -628,7 +629,7 @@ const Line = memo(
           bold={run.bold}
           dimColor={run.dim}
           inverse={run.inverse}
-          color={run.color}
+          color={ink(run.color)}
         >
           {run.char}
         </Text>

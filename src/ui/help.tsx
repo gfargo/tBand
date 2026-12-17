@@ -8,7 +8,14 @@ import {
   KEY_RELEASE_TEXT,
   type HelpPageKeys,
 } from '@gfargo/tsoundkit/ink'
-import { keysFor } from './keys.js'
+import {
+  currentLayout,
+  keyAt,
+  LAYOUT_ROWS,
+  type Layout,
+} from '../band/layout.js'
+import { keysFor, layoutKey } from './keys.js'
+import { ink } from './theme.js'
 
 /**
 The help line for 8, the grid new notes snap to, and *, which snaps the
@@ -20,79 +27,101 @@ const GRID_ENTRY = 'grid (new notes), snap'
 const gridEntry = (quantize: string | undefined): string =>
   quantize === undefined ? GRID_ENTRY : `grid ${quantize} (new notes), snap`
 
-/**
-Every key, in four groups. The keys tBand shares with the other apps
-(tPiano, tDrums, tBass, tSampler and tSynth) are written from the shared key
-map, so the help always names the keys that work. Letter keys are written as
-capitals, as the shared key map writes them.
-*/
-export const HELP_SECTIONS: ReadonlyArray<
+type HelpSections = ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
-> = [
-  [
-    'Play',
-    [
-      ['Z–M A–J Q–U', 'play (Shift: accent)'],
-      ['1–4  Tab', 'pick a track (⇧Tab back)'],
-      [', .  [ ]', 'kit or set (heard), octave'],
-      ['← →', 'tone (⇧ bigger steps)'],
-      ['↑ ↓', 'echo, reverb (⇧ bigger)'],
-      ['6  7', 'mute / solo'],
-      ['/', 'next scene, at a bar line'],
-      ['`', 'piano roll: below, beside, off'],
-    ],
-  ],
-  [
-    'Loop',
-    [
-      [keysFor('record'), 'record / close / overdub'],
-      [keysFor('playStop'), 'play / stop'],
-      [
-        `${keysFor('takeBackNote')}  ${keysFor('bringBack')}`,
-        'take back a note / bring back (Delete: layer)',
-      ],
-      [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
-      [
-        `${keysFor('tempoDown', 'tempoUp')}  ${keysFor('tapTempo')}`,
-        'tempo (Shift: ±5), tap it',
-      ],
-      [`${keysFor('click')}  9`, 'click, scale'],
-      [`${keysFor('quantize')}  ${keysFor('snapLoop')}`, GRID_ENTRY],
-    ],
-  ],
-  [
-    'Screens',
-    [
-      ['O', 'Sound: shape the sound'],
-      ['K', 'Song: name, open, export'],
-      ['I', 'Convert: audio, MIDI'],
-      [';', 'Layers: mute, delete'],
-      ["'", 'Scenes: add, copy, switch'],
-      ['P  { }  L', 'Sound: pad, section, reset'],
-      [keysFor('silence'), 'back, or silence'],
-      [keysFor('help'), 'this help'],
-      [keysFor('suspend'), 'suspend (fg comes back)'],
-      [keysFor('quit'), 'quit (it saves as you go)'],
-    ],
-  ],
-  [
-    'Drum pads',
-    [
-      ['Z X A Q', 'kick, snare, clap, rim'],
-      ['C V', 'hat, open hat'],
-      ['S D F', 'low, mid, high tom'],
-      ['R E W', 'crash, ride, cowbell'],
-    ],
-  ],
-]
+>
 
 /**
-The help's sections, with the grid recorded notes snap to now.
+Every key, in four groups, for a keyboard layout. The keys tBand shares with
+the other apps (tPiano, tDrums, tBass, tSampler and tSynth) are written from
+the shared key map, so the help always names the keys that work; the play
+keys, the pads and tBand's own keys are the layout's. Letter keys are
+written as capitals, as the shared key map writes them.
+*/
+export const helpSectionsFor = (layout: Layout): HelpSections => {
+  const key = (qwerty: string) => layoutKey(qwerty, layout)
+  const rows = LAYOUT_ROWS[layout]
+    .map((letters) =>
+      [letters[0]!, letters.at(-1)!]
+        .map((letter) => letter.toUpperCase())
+        .join('–')
+    )
+    .join(' ')
+  const pads = (letters: string) =>
+    [...letters].map((letter) => keyAt(letter, layout).toUpperCase()).join(' ')
+  return [
+    [
+      'Play',
+      [
+        [rows, 'play (Shift: accent)'],
+        ['1–4  Tab', 'pick a track (⇧Tab back)'],
+        [`${key(',')} ${key('.')}  [ ]`, 'kit or set (heard), octave'],
+        ['← →', 'tone (⇧ bigger steps)'],
+        ['↑ ↓', 'echo, reverb (⇧ bigger)'],
+        ['6  7', 'mute / solo'],
+        ['/', 'next scene, at a bar line'],
+        ['`', 'piano roll: below, beside, off'],
+      ],
+    ],
+    [
+      'Loop',
+      [
+        [keysFor('record'), 'record / close / overdub'],
+        [keysFor('playStop'), 'play / stop'],
+        [
+          `${keysFor('takeBackNote')}  ${keysFor('bringBack')}`,
+          'take back a note / bring back (Delete: layer)',
+        ],
+        [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
+        [
+          `${keysFor('tempoDown', 'tempoUp')}  ${keysFor('tapTempo')}`,
+          'tempo (Shift: ±5), tap it',
+        ],
+        [`${keysFor('click')}  9`, 'click, scale'],
+        [`${keysFor('quantize')}  ${keysFor('snapLoop')}`, GRID_ENTRY],
+      ],
+    ],
+    [
+      'Screens',
+      [
+        [key('o'), 'Sound: shape the sound'],
+        [key('k'), 'Song: name, open, export'],
+        [key('i'), 'Convert: audio, MIDI'],
+        [key(';'), 'Layers: mute, delete'],
+        [key("'"), 'Scenes: add, copy, switch'],
+        [`${key('p')}  { }  ${key('l')}`, 'Sound: pad, section, reset'],
+        [keysFor('silence'), 'back, or silence'],
+        [keysFor('help'), 'this help'],
+        [keysFor('suspend'), 'suspend (fg comes back)'],
+        [keysFor('quit'), 'quit (it saves as you go)'],
+      ],
+    ],
+    [
+      'Drum pads',
+      [
+        [pads('zxaq'), 'kick, snare, clap, rim'],
+        [pads('cv'), 'hat, open hat'],
+        [pads('sdf'), 'low, mid, high tom'],
+        [pads('rew'), 'crash, ride, cowbell'],
+      ],
+    ],
+  ]
+}
+
+/**
+Every key on a QWERTY keyboard.
+*/
+export const HELP_SECTIONS: HelpSections = helpSectionsFor('qwerty')
+
+/**
+The help's sections, with the grid recorded notes snap to now, in the
+keyboard layout tBand plays with.
 */
 export const helpSections = (
-  quantize?: string
-): ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> =>
-  HELP_SECTIONS.map(([title, rows]) => [
+  quantize?: string,
+  layout: Layout = currentLayout()
+): HelpSections =>
+  helpSectionsFor(layout).map(([title, rows]) => [
     title,
     rows.map(([keys, label]) => [
       keys,
@@ -193,7 +222,7 @@ export default function Help(props: HelpProps) {
       height={height}
       notes={synced ? [SYNC_NOTE] : []}
       keyRelease={mode}
-      keyColor="cyan"
+      keyColor={ink('cyan')}
       page={Math.min(page, pages - 1)}
       pageKeys={HELP_PAGE_KEYS}
     />

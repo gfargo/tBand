@@ -43,6 +43,8 @@ Pick a track with `1`–`4` or `Tab`. The keys sit in three rows of seven, and e
 Z X C V B N M        bottom      /  triads
 ```
 
+On a QWERTZ, AZERTY or Dvorak keyboard, set `"layout"` in your [settings file](#settings) to `qwertz`, `azerty` or `dvorak`, and the play keys and drum pads stay in the same places on the keyboard: on AZERTY the bottom row is `W X C V B N ,`, and on Dvorak the rows are `; Q J K X B M`, `A O E U I D H` and `' , . P Y F G`. Where those keys would land on one of tBand's own, that key moves: on AZERTY the kit is on `;` and `:` and the Layers screen on `M`; on Dvorak the Sound, Song, Convert, Layers and Scenes screens are on `R` `T` `C` `S` `N`, the kit on `W` `V` and hearing a pad on `Z`. QWERTZ only swaps `Y` and `Z`. The help (`?`) and the footers always name the keys of the layout you play with.
+
 On the chords track each key shows its Roman numeral and, where the window has room, the chord's name, such as `i7` and `Cm7`.
 
 On the drums track the same keys are twelve pads: kick, snare, hat and open hat on the bottom row, clap and three toms in the middle, and rim, cowbell, ride and crash on top. Hold `Shift` for an accent.
@@ -83,7 +85,7 @@ The help lays every key out in as many columns as fit. In a small window it goes
 
 ![The tBand help screen, with the keys grouped into Play, Loop, Screens and Drum pads](media/tband-help.svg)
 
-Track rows show `M` or `S` only while a track is muted or soloed. Set `NO_COLOR` to draw without colors; the playhead, lit keys and the chosen item then show in reverse video instead.
+Track rows show `M` or `S` only while a track is muted or soloed. On a white or pale terminal, set `"theme": "light"` in your [settings file](#settings) for darker colors that read on it. Set `NO_COLOR` to draw without colors, whichever theme you use; the playhead, lit keys and the chosen item then show in reverse video instead.
 
 ### Sounds
 
@@ -156,7 +158,7 @@ Save the result as your own sound from the Song screen. It shows up next to the 
 
 ## Song screen
 
-Press `K` to set the key, mode, scale, tempo, quantize and click, and to save or open songs. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
+Press `K` to set the key, mode, scale, tempo, swing, quantize and click, and to save or open songs. `Swing` plays the second sixteenth of each eighth late, from `straight` (50%) up to 75%, with 66% close to a triplet shuffle (`Shift` with `←` `→` moves it by 5). Only playback moves, so a note you play on the swung sixteenth records on the sixteenth, and export and bounce play the swing too. From here you can also export the loop as MIDI, with a track for each part and drums on channel 10, or bounce it to a WAV with every effect. The MIDI file is as long as the loop, so a sequencer loops it in time, and an export never writes over an earlier one. Both leave out muted tracks and layers, and play only the soloed ones when a track is soloed. Once you've recorded something, the song saves as you go, a second after each change, and again when you quit: back to the .json file you opened, or to the songs folder. A session where nothing was recorded leaves no file.
 
 `Open song` lists your saved songs, the most recently saved first, with each one's length and when it was saved. Type to filter the list, fzf style: letters can have others between them, case doesn't matter, every word you type has to match, and the count shows how many songs match. `↑` `↓` pick one, `Enter` opens it, `Backspace` deletes a letter and `Esc` closes the list. Opening another song stops the loop and saves the one you were playing first, if anything is recorded, a take you're still recording included. A song you open isn't written again until you change something in it.
 
@@ -189,13 +191,13 @@ Press `I` for the Convert screen and pick a source: the microphone, or a WAV or 
 - **On bass, chords or lead,** tBand follows the pitch of what you hum, sing or play and writes it as notes in the song's key: a bass line, a lead line, or one chord on each note's scale degree. `Snap notes` keeps every note in the scale, or set it to chromatic.
 - **On drums,** tBand finds each hit and sorts it into kick, snare, hat or open hat. It can play the beat on the current kit, make a new kit from your own sounds, or both. A new kit gets a name, and you can pick it like any other.
 
-With a loop playing, the mic records exactly one pass of the loop, starting at the top. A WAV file longer than the loop goes round it again, over what's already placed, and tBand says how many notes or hits went round. With no loop, you get a bar of clicks to count you in. While the first take is still open, the Convert screen asks you to close the loop first, so the take decides its length. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
+With a loop playing, the mic records exactly one pass of the loop, starting at the top. With no loop yet, a recording sets a loop of up to 8 bars, and what's past that is left out; set `convertBars` in your [settings file](#settings), or `--bars` for `tband convert`, for a longer or shorter one, up to 32 bars. A WAV file longer than the loop goes round it again, over what's already placed, and tBand says how many notes or hits went round. With no loop, you get a bar of clicks to count you in. While the first take is still open, the Convert screen asks you to close the loop first, so the take decides its length. Whatever you convert lands on the track as a new layer, so `Backspace` takes it away in one go if you don't like it.
 
 ### MIDI files
 
 A `.mid` file, such as a loop saved from [tPiano](https://github.com/gfargo/tPiano) or [tDrums](https://github.com/gfargo/tDrums), a line exported from [tBass](https://github.com/gfargo/tBass), or a part from your DAW, comes onto the track as a new layer, note for note. On bass, chords or lead, `Snap notes` moves each note into the song's scale, or set it to off to keep the notes as in the file; notes that start together and last as long as each other become one chord. On drums, the file's General MIDI drum notes (channel 10) play the pads they name, and notes with no pad here are left out. Drum parts only go on the drums track and the other parts only on the others. When a file has more than one part that fits the track, `Part` picks one (← →), or every part at once; tBand starts on a part named for the track, so its own exports come back where they were.
 
-With no loop yet, the file sets the loop's length, rounded up to whole bars (up to 32). With a loop, the file's notes start at its top, and any past its end are left out. Notes snap to the song's quantize grid, and the song keeps its tempo; the Convert screen says when the file was saved at another.
+With no loop yet, the file sets the loop's length, rounded up to whole bars (up to 32, or `convertBars` when that's set). With a loop, the file's notes start at its top, and any past its end are left out. Notes snap to the song's quantize grid, and the song keeps its tempo; the Convert screen says when the file was saved at another.
 
 ![Converting a hummed melody into a lead line](media/tband-convert.svg)
 
@@ -221,16 +223,18 @@ tband kits                      List the sounds and slice sets for every track
 --key, -k      Key, such as "C minor", "F#" or "Bb major"; a saved song's notes move with it
 --scale        pentatonic, diatonic or chromatic
 --quantize     Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or 1/32 (default 1/16)
+--swing        How far the off-beat sixteenths swing, 50-75 (50 plays straight)
 --view         Screen to start on: play, sound, song, convert, layers or scenes
 --samples      A folder of your own drum WAVs (kick.wav, snare.wav, ...)
 --convert      A WAV or MIDI file to offer on the Convert screen (repeatable)
 --mic          Command that records the mic as raw 16-bit mono 44.1 kHz audio
 --output       Sound output: pacat, aplay, sox, ffplay, ... or none
 --stream       Custom command that plays raw audio from stdin
---latency      How late the sound output plays, in seconds
+--latency      How late the sound output plays, in seconds (0-2)
 --mic-latency  How late the mic's audio arrives, in seconds (default 0.03)
 --track        With convert: drums, bass, chords or lead (default lead)
 --out          With convert: write the result to a .mid file
+--bars         With convert: the longest loop it sets, 1-32 bars (default 8 for a WAV)
 --passes       With export: how many times to play the loop
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
@@ -255,22 +259,30 @@ tBand 0.6 and earlier used `~/.config/tband` on every platform. On macOS and Win
 
 Options you use every time can go in `settings.json` in that folder, so you don't have to type them. Flags still win over the file, and `tband --help` shows where the file is on your machine.
 
-| Key            | What it sets                                                                 |
-| -------------- | ---------------------------------------------------------------------------- |
-| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`      |
-| `stream`       | A custom player command, as `--stream`                                       |
-| `latency`      | How late the sound output plays, in seconds, as `--latency`                  |
-| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`             |
-| `mic`          | The command that records the mic, as `--mic`                                 |
-| `tempo`        | The tempo a new song starts at (40-240)                                      |
-| `key`          | The key a new song starts in, such as `"A minor"`                            |
-| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`    |
-| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`         |
-| `undo`         | Recorded notes Backspace can take back, as `--undo`                          |
-| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                        |
-| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                |
-| `exportFolder` | Where song exports go, as a full path (the folder you started in unless set) |
-| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)          |
+| Key            | What it sets                                                                      |
+| -------------- | --------------------------------------------------------------------------------- |
+| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`           |
+| `stream`       | A custom player command, as `--stream`                                            |
+| `latency`      | How late the sound output plays, in seconds, as `--latency`                       |
+| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`                  |
+| `mic`          | The command that records the mic, as `--mic`                                      |
+| `tempo`        | The tempo a new song starts at (40-240)                                           |
+| `key`          | The key a new song starts in, such as `"A minor"`                                 |
+| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`         |
+| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`              |
+| `swing`        | The swing a new song starts with, 50 to 75, as `--swing` (50, straight)           |
+| `drumsKit`     | The drum kit a new song starts with, such as `"Dusty"`                            |
+| `bassKit`      | The bass sound a new song starts with, such as `"Acid Squelch"`                   |
+| `chordsKit`    | The chords sound a new song starts with, such as `"Organ"`                        |
+| `leadKit`      | The lead sound a new song starts with, such as `"Chip"`                           |
+| `undo`         | Recorded notes Backspace can take back, as `--undo`                               |
+| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                             |
+| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                     |
+| `exportFolder` | Where song exports go, as a full path (the folder you started in unless set)      |
+| `convertBars`  | The longest loop a conversion sets, 1 to 32 bars, as `--bars` (8 unless set)      |
+| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)               |
+| `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing)) |
+| `theme`        | `light` for a white or pale terminal; `dark` keeps tBand's usual colors           |
 
 ```json
 {
@@ -281,7 +293,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 }
 ```
 
-A saved song keeps its own tempo, key, scale and grid; the file only sets where a new one starts. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. Lower `frameRate` if the screen lags in a slow terminal or over SSH. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
+A saved song keeps its own tempo, key, scale, grid, swing and sounds; the file only sets where a new one starts. A kit can be any sound `tband kits` lists for that track, your own and slice sets included, in any case. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. Lower `frameRate` if the screen lags in a slow terminal or over SSH. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
 
 ## Key releases and your terminal
 

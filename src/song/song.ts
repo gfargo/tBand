@@ -40,6 +40,71 @@ export const MIN_TEMPO = 40
 export const MAX_TEMPO = 240
 
 /**
+How far each eighth's second sixteenth moves, as the percentage of the
+eighth before it: 50 plays straight, 66 is close to a triplet shuffle and 75
+is as hard as it goes.
+*/
+export const MIN_SWING = 50
+export const MAX_SWING = 75
+
+/**
+A swing amount brought into range, from MIN_SWING to MAX_SWING.
+*/
+export const clampSwing = (swing: number): number =>
+  Number.isFinite(swing)
+    ? Math.min(MAX_SWING, Math.max(MIN_SWING, swing))
+    : MIN_SWING
+
+/**
+Ticks in an eighth note: the two sixteenths that swing moves apart.
+*/
+const SWING_PAIR = PPQ / 2
+
+/**
+Where a tick plays with swing. In each eighth, the second sixteenth moves
+from halfway to `swing` percent of the way through, and the ticks around it
+move in proportion, so the beats and eighths stay where they are and nothing
+changes order.
+*/
+export const swingTick = (tick: number, swing: number): number => {
+  if (swing <= MIN_SWING) {
+    return tick
+  }
+
+  const start = Math.floor(tick / SWING_PAIR) * SWING_PAIR
+  const at = tick - start
+  const half = SWING_PAIR / 2
+  const off = (SWING_PAIR * clampSwing(swing)) / 100
+  return (
+    start +
+    (at < half
+      ? (at * off) / half
+      : off + ((at - half) * (SWING_PAIR - off)) / half)
+  )
+}
+
+/**
+The tick a note played with swing stands for: `swingTick` the other way,
+so a note played on the swung sixteenth records as the sixteenth itself.
+*/
+export const unswingTick = (tick: number, swing: number): number => {
+  if (swing <= MIN_SWING) {
+    return tick
+  }
+
+  const start = Math.floor(tick / SWING_PAIR) * SWING_PAIR
+  const at = tick - start
+  const half = SWING_PAIR / 2
+  const off = (SWING_PAIR * clampSwing(swing)) / 100
+  return (
+    start +
+    (at < off
+      ? (at * half) / off
+      : half + ((at - off) * half) / (SWING_PAIR - off))
+  )
+}
+
+/**
 One recorded note, chord or drum hit.
 */
 export type RecordedEvent = {
@@ -134,6 +199,11 @@ export type Song = {
   */
   loopTicks: number
   quantize: Quantize
+  /**
+  How much the off-beat sixteenths swing, from MIN_SWING (straight) to
+  MAX_SWING.
+  */
+  swing: number
   metronome: boolean
   /**
   Whether recorded notes move with the key when it changes. Drums never
@@ -171,6 +241,7 @@ export const newSong = (): Song => ({
   scale: 'pentatonic',
   loopTicks: 0,
   quantize: DEFAULT_QUANTIZE,
+  swing: MIN_SWING,
   metronome: true,
   followKey: true,
   tracks: TRACK_KINDS.map((kind) => newTrack(LIBRARY[kind][0]!)),
@@ -471,6 +542,10 @@ export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
     song.quantize = data['quantize']
   } else if (defaults.quantize !== undefined) {
     song.quantize = defaults.quantize
+  }
+
+  if (typeof data['swing'] === 'number') {
+    song.swing = clampSwing(data['swing'])
   }
 
   if (typeof data['metronome'] === 'boolean') {

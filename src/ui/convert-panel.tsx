@@ -2,6 +2,7 @@ import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { ConvertItem } from '../convert/converter.js'
 import { fitText } from './fit.js'
+import { ink } from './theme.js'
 
 export type ConvertPanelProps = {
   readonly items: readonly ConvertItem[]
@@ -61,7 +62,7 @@ export default function ConvertPanel({
         })}
       </Box>
       <Text> </Text>
-      <Text wrap="wrap" color={busy ? 'yellow' : undefined}>
+      <Text wrap="wrap" color={busy ? ink('yellow') : undefined}>
         {status}
       </Text>
     </Box>

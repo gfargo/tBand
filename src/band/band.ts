@@ -36,8 +36,10 @@ import { bounceSongInSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
   allScenes,
+  clampSwing,
   copyScene,
   MAX_SCENES,
+  MIN_SWING,
   MAX_TEMPO,
   MIN_TEMPO,
   DEFAULT_QUANTIZE,
@@ -56,7 +58,7 @@ import {
   type Scene,
   type Song,
 } from '../song/song.js'
-import { playForKey, type Played } from './layout.js'
+import { keyAt, playForKey, type Played } from './layout.js'
 
 type HeldKey = {
   track: number
@@ -511,7 +513,7 @@ export class Band {
       return
     }
 
-    const played = playForKey(kind, 'z', {
+    const played = playForKey(kind, keyAt('z'), {
       key: this.song.key,
       scale: this.song.scale,
       octave: this.trackState.octave,
@@ -813,6 +815,21 @@ export class Band {
 
     this.setTempo(tempo)
     this.say(`Tempo ${this.song.tempo}`)
+  }
+
+  /**
+  Swing the off-beat sixteenths by this much, from MIN_SWING (straight) to
+  MAX_SWING. What's recorded stays where it was played; only playback moves.
+  */
+  setSwing(swing: number): void {
+    this.song.swing = clampSwing(Math.round(swing))
+    this.looper.reschedule()
+    this.say(
+      this.song.swing === MIN_SWING
+        ? 'Swing off: straight sixteenths'
+        : `Swing ${this.song.swing}%`
+    )
+    this.changed()
   }
 
   toggleMetronome(): void {

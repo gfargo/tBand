@@ -6,6 +6,7 @@ import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { encodeMidi } from '@gfargo/tsoundkit/midi'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { hum, RATE } from './helpers.js'
 import { parseMidi } from './midi-file.js'
@@ -35,13 +36,47 @@ for (const [flag, value] of [
   ['--scale', 'blues'],
   ['--undo', '-1'],
   ['--quantize', '1/3'],
+  ['--latency', '3'],
+  ['--swing', '40'],
+  ['--swing', '80'],
+  ['--swing', 'abc'],
+  ['--bars', '0'],
+  ['--bars', '33'],
+  ['--bars', '1.5'],
 ]) {
   test(`${flag} ${value} is refused with a clear message`, (t) => {
     const result = run('export', 'out.wav', flag!, value!)
     t.is(result.status, 1)
     t.regex(result.stderr, new RegExp(`^${flag} must be`, 'v'))
+    // One wording with the other apps: no full stop at the end.
+    t.false(result.stderr.trimEnd().endsWith('.'))
   })
 }
+
+test('a flag and its setting give the same reason', (t) => {
+  t.is(
+    run('export', 'out.wav', '--tempo', '20').stderr,
+    '--tempo must be a number of beats per minute from 40 to 240\n'
+  )
+  t.is(
+    run('export', 'out.wav', '--bars', '33').stderr,
+    '--bars must be a whole number of bars from 1 to 32\n'
+  )
+  t.is(
+    run('export', 'out.wav', '--passes', '0').stderr,
+    '--passes must be a whole number from 1 to 64\n'
+  )
+  t.is(
+    run('export', 'out.wav', '--mic-latency', '3').stderr,
+    '--mic-latency must be a number of seconds from 0 to 2\n'
+  )
+})
+
+test('convert --track with a track tBand lacks is refused', (t) => {
+  const result = run('convert', 'take.wav', '--track', 'keys')
+  t.is(result.status, 1)
+  t.is(result.stderr, '--track must be one of: drums, bass, chords, lead\n')
+})
 
 test('export writes the scene picked with --scene', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-scenes-'))
@@ -322,4 +357,73 @@ test('convert listens to a long WAV only as far as eight bars', (t) => {
   t.is(result.status, 0, result.stderr)
   t.regex(result.stdout, /^16 notes in 8 bars at 192 BPM$/mv)
   t.regex(result.stdout, /^Left out the recording past 8 bars\.$/mv)
+})
+
+test('convert --bars listens to a long WAV as far as it says', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-bars-'))
+  const file = path.join(directory, 'long.wav')
+  // 20 notes two beats apart at 192 BPM: ten bars.
+  const melody = Array.from({ length: 20 }, (_, index) =>
+    index % 2 === 0 ? 60 : 67
+  )
+  fs.writeFileSync(file, encodeWav(hum(melody, 60 / 96), RATE, 1))
+  const four = run('convert', file, '--tempo', '192', '--bars', '4')
+  t.is(four.status, 0, four.stderr)
+  t.regex(four.stdout, /^8 notes in 4 bars at 192 BPM$/mv)
+  t.regex(four.stdout, /^Left out the recording past 4 bars\.$/mv)
+  const all = run('convert', file, '--tempo', '192', '--bars', '12')
+  t.is(all.status, 0, all.stderr)
+  t.regex(all.stdout, /^20 notes in 10 bars at 192 BPM$/mv)
+  t.notRegex(all.stdout, /Left out/v)
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('convert --bars cuts a long MIDI file short, and the setting does too', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-bars-mid-'))
+  const file = path.join(directory, 'long.mid')
+  // A note on the first beat of each of twelve bars.
+  const notes = Array.from({ length: 12 }, (_, bar) => ({
+    tick: bar * 4 * 96,
+    note: 60,
+    velocity: 100,
+    duration: 48,
+  }))
+  fs.writeFileSync(
+    file,
+    encodeMidi([{ channel: 0, notes }], { tempo: 96, end: 12 * 4 * 96 })
+  )
+  const whole = run('convert', file, '--track', 'lead')
+  t.regex(whole.stdout, /^12 notes in 12 bars at 96 BPM$/mv)
+  const cut = run('convert', file, '--track', 'lead', '--bars', '5')
+  t.is(cut.status, 0, cut.stderr)
+  t.regex(cut.stdout, /^5 notes in 5 bars at 96 BPM$/mv)
+  t.regex(cut.stdout, /^Left out 7 notes past 5 bars\.$/mv)
+  const config = path.join(directory, 'config')
+  fs.mkdirSync(path.join(config, 'tband'), { recursive: true })
+  fs.writeFileSync(
+    path.join(config, 'tband', 'settings.json'),
+    JSON.stringify({ convertBars: 3 })
+  )
+  const fromFile = spawnSync(
+    process.execPath,
+    [cli, 'convert', file, '--track', 'lead'],
+    { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config } }
+  )
+  t.regex(fromFile.stdout, /^3 notes in 3 bars at 96 BPM$/mv)
+  fs.rmSync(directory, { recursive: true })
+})
+
+test('--help names the new settings and flags', (t) => {
+  const help = run('--help').stdout
+  for (const word of [
+    '--swing',
+    '--bars',
+    'swing',
+    'drumsKit',
+    'convertBars',
+    'layout (qwerty, qwertz, azerty, dvorak)',
+    'theme (dark or light)',
+  ]) {
+    t.true(help.includes(word), `--help names ${word}`)
+  }
 })
