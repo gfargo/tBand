@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/gfargo/tBand/compare/v0.21.1...v0.22.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* send to tFx while it's running ([#108](https://github.com/gfargo/tBand/issues/108)) ([4c35adb](https://github.com/gfargo/tBand/commit/4c35adb9e8674bdd7769aade050a14498ba72613))
+
 ## [0.21.1](https://github.com/gfargo/tBand/compare/v0.21.0...v0.21.1) (2026-12-17)
 
 
