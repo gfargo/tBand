@@ -131,7 +131,7 @@ New notes snap to the quantize grid as you record them: 1/16 to start with, and 
 
 The selected track's loop shows as a piano roll under the keys whenever it fits. Press `~` to move it beside them, again to hide it, and again to bring it back below; tBand remembers where you left it. Each note gets a row, named for the song's key, with the notes outside the key dimmed; on the drums track each pad the loop uses gets a row. Bar numbers run along the top with `│` at each bar, `┊` at each beat and `·` on the grid. Notes in the newest layer, the one `Delete` takes back, start with `●` and hold with `━`; older ones with `•` and `─`. Accents start with `◆` (`♦` in an older layer). While the loop plays, `▼` over the bar numbers marks where it is (red while recording) and the notes sounding show in reverse video; the names of notes you hold light up. The roll shrinks to fit: when it has more notes than rows, neighbouring notes share a row (`F2+`), the keys go down to one line each to make room, and beside the keys becomes below them in a narrow window. When even a small roll has no room, it hides and says so. Muted layers don't show, as they don't play.
 
-![The chords track's two-bar loop on a piano roll under the keys, one row per note, with the chords sounding in reverse video](media/tband-roll.svg)
+![The chords track's two-bar loop on a piano roll, moved beside the keys with `~`, one row per note, with the chords sounding in reverse video](media/tband-roll.svg)
 
 ## Scenes
 

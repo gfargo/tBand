@@ -166,9 +166,7 @@ const SCENES = [
     keys: [
       'Space',
       ...film(6, 160),
-      'Tab',
-      'Tab',
-      'Tab',
+      '4',
       ...film(3, 160),
       ...lead(['d', 'f', 'g', 'f', 'd', 's', 'a', 'f', 'g', 'h', 'g', 'd']),
       ...film(6, 160),
@@ -180,7 +178,7 @@ const SCENES = [
     kitty: true,
     files: SONG_FILES,
     args: SONG,
-    keys: ['Space', 'Tab', 'Tab', 'Tab', 900, '+d', '+g'],
+    keys: ['Space', '4', 900, '+d', '+g'],
     wait: 200,
   },
   {
@@ -189,7 +187,7 @@ const SCENES = [
     kitty: true,
     files: SONG_FILES,
     args: SONG,
-    keys: ['Space', 'Tab', 'Tab', 900, '+f'],
+    keys: ['Space', '3', 900, '+f'],
     wait: 200,
   },
   {
@@ -208,7 +206,7 @@ const SCENES = [
     kitty: true,
     files: SONG_FILES,
     args: SONG,
-    keys: ['Space', 'Tab', 'Tab', '`', 1300],
+    keys: ['Space', '3', 'S-`', 1300],
     wait: 0,
   },
   {
@@ -217,7 +215,7 @@ const SCENES = [
     kitty: true,
     files: SONG_FILES,
     args: SONG,
-    keys: ['Space', 'Tab', 'o', 900],
+    keys: ['Space', '2', 'o', 900],
     wait: 0,
   },
   {
@@ -235,7 +233,7 @@ const SCENES = [
     kitty: true,
     files: { ...SONG_FILES, 'hum.wav': humWav() },
     args: [...SONG, '--convert', 'hum.wav', '--view', 'convert'],
-    keys: ['Space', 'Tab', 'Tab', 'Tab', 'Right', 400, 'Enter', 1500],
+    keys: ['Space', '4', 'Right', 400, 'Enter', 1500],
     wait: 0,
   },
   {
@@ -244,7 +242,7 @@ const SCENES = [
     kitty: true,
     files: SONG_FILES,
     args: SONG,
-    keys: ['Space', 'Tab', 900, '+f'],
+    keys: ['Space', '2', 900, '+f'],
     wait: 150,
   },
   {
