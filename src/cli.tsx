@@ -705,6 +705,7 @@ const { output, problems } = await openOutput(fxSend ?? band.engine, {
   latency,
 })
 band.output = output
+band.soundOff = options.output === 'none'
 if (fxSend) {
   fxSend.heardFrame = () => output.heardFrame()
 }
@@ -756,6 +757,7 @@ const app = render(
     converter={converter}
     initialView={initialView}
     sync={sync}
+    fx={fxSend}
     frameRate={frameRate}
   />,
   { ...RENDER_OPTIONS, maxFps: frameRate }

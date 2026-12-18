@@ -175,6 +175,11 @@ export class Band {
   */
   messageTime: number
   output: AudioOutput | undefined
+  /**
+  No sound was asked for (`--output none`), so the header says "off"
+  rather than that no player was found.
+  */
+  soundOff = false
   onChange?: () => void
   /**
   Called when the tempo changes here (a key, a tap, a song opened), not when

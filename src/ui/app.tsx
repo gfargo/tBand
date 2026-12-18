@@ -7,10 +7,11 @@ import React, {
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { Box, Text, useFxState } from '@gfargo/tsoundkit/ink'
 import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { SetPicker } from '@gfargo/tsoundkit/set-picker'
 import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
+import type { SoundState } from '@gfargo/tsoundkit/header'
 import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
@@ -64,6 +65,10 @@ export type AppProps = {
   The link to the other apps, with `--sync`.
   */
   readonly sync?: Pick<BandSync, 'status'>
+  /**
+  The send to tFx, unless --no-fx: the header says so while it's linked.
+  */
+  readonly fx?: Parameters<typeof useFxState>[0]
   /**
   How many times a second the screen redraws while the band plays (the
   `frameRate` setting).
@@ -311,8 +316,10 @@ export default function App({
   initialRoll,
   onQuit,
   sync,
+  fx,
   frameRate = DEFAULT_FRAME_RATE,
 }: AppProps) {
+  const fxState = useFxState(fx)
   const { exit, suspendTerminal } = useApp()
   const controls = useMemo(
     () =>
@@ -508,7 +515,8 @@ export default function App({
         scale={song.scale}
         quantize={song.quantize}
         metronome={song.metronome}
-        sound={band.output?.name ?? 'off'}
+        sound={soundState(band)}
+        fx={fxState}
         wait={band.playWait(HEADER_WAIT_ROOM, frame)}
         sync={sync === undefined ? undefined : (room) => sync.status(room)}
       />
@@ -628,6 +636,27 @@ function SetsPanel({ band, state, width, height }: SetsPanelProps) {
       color={TRACK_COLOR[sound.kind]}
     />
   )
+}
+
+/**
+How the sound plays, for the header: nothing while a player works, "off"
+when asked for no sound, "no player" when none was found or the last one
+gave up.
+*/
+export const soundState = (
+  band: Pick<Band, 'output' | 'soundOff'>
+): SoundState | undefined => {
+  const { output } = band
+  if (band.soundOff) {
+    return { off: true }
+  }
+
+  // Before the sound starts (and in tests) there is nothing to say.
+  if (output === undefined) {
+    return undefined
+  }
+
+  return output.name === 'off' ? { noPlayer: true } : { player: output.name }
 }
 
 /**

@@ -65,7 +65,7 @@ const info: HeaderInfo = {
   scale: 'pentatonic',
   quantize: '1/16',
   metronome: true,
-  sound: 'pacat',
+  sound: { player: 'pacat' },
 }
 
 const headerText = (props: HeaderInfo, width: number) => {
@@ -75,18 +75,36 @@ const headerText = (props: HeaderInfo, width: number) => {
   return text
 }
 
-test('the header drops whole parts, the sound player first', (t) => {
+test('the header shows only what is unusual, and drops whole parts', (t) => {
+  // A working player, the usual grid and no click say nothing.
   t.is(
-    headerText(info, 118),
-    'tBand  ■ stopped  96 BPM  C minor pentatonic  q 1/16  click on  sound: pacat'
+    headerText({ ...info, metronome: false }, 118),
+    'tBand  ■ stopped  96 BPM  C minor pentatonic'
   )
   t.is(
-    headerText(info, 58),
-    'tBand  ■ stopped  96 BPM  C minor pentatonic  q 1/16'
+    headerText({ ...info, quantize: '1/8' }, 118),
+    'tBand  ■ stopped  96 BPM  C minor pentatonic  q 1/8  click'
+  )
+  t.is(
+    headerText({ ...info, quantize: '1/8' }, 54),
+    'tBand  ■ stopped  96 BPM  C minor pentatonic  q 1/8'
   )
   t.is(headerText(info, 44), 'tBand  ■ stopped  96 BPM  C minor pentatonic')
   // Then the scale, keeping the key.
   t.is(headerText(info, 40), 'tBand  ■ stopped  96 BPM  C minor')
+})
+
+test('a sound problem is never dropped, and the tFx link drops first', (t) => {
+  const off = { ...info, sound: { off: true } }
+  t.regex(headerText(off, 118), /sound: off/v)
+  t.regex(headerText(off, MIN_COLUMNS - 2), /sound: off|no sound/v)
+  t.regex(headerText({ ...info, sound: { noPlayer: true } }, 80), /no player/v)
+  const linked = {
+    ...info,
+    fx: { type: 'state', strip: 'tband', look: 'Dub', delay: 0 } as const,
+  }
+  t.regex(headerText(linked, 118), /→ tFx/v)
+  t.notRegex(headerText(linked, 50), /tFx/v)
 })
 
 test('no header part is ever cut off mid-word', (t) => {
