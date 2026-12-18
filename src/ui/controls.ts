@@ -1,10 +1,22 @@
 import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
-import { normalizeKey, splitKeys, type KeyPress } from '@gfargo/tsoundkit/keys'
+import {
+  normalizeKey,
+  reportsKeyText,
+  splitKeys,
+  type KeyPress,
+} from '@gfargo/tsoundkit/keys'
+import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
+import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
+import { slicesDirectory } from '@gfargo/tsoundkit/slices'
+import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { padForKey, slotForKey } from '../band/layout.js'
 import type { PadId } from '../drums/pads.js'
+import { SAMPLE_MODES, type SampleMode } from '../engine/patch.js'
+import { setSound } from '../sounds/sets.js'
 import {
   filterSongs,
   savedSongs,
@@ -19,9 +31,18 @@ import {
   type RollSetting,
 } from './roll-layout.js'
 import { layoutChar, sharedAction, type BandAction } from './keys.js'
-import { SONG_ITEMS } from './song-items.js'
+import { exportBase, SONG_ITEMS } from './song-items.js'
+import { VIEWS, type View } from './views.js'
 
-export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers' | 'scenes'
+/**
+The smallest window tBand draws in. Smaller, it says so, and only Ctrl+C,
+Ctrl+Z, Esc and key releases act.
+*/
+export const MIN_COLUMNS = 56
+export const MIN_ROWS = 18
+export const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS } as const
+
+export { VIEWS, type View } from './views.js'
 
 /**
 The Song screen's list of saved songs: what's typed into its filter and
@@ -32,15 +53,6 @@ export type SongBrowser = {
   readonly filter: string
   readonly selected: number
 }
-
-export const VIEWS: readonly View[] = [
-  'play',
-  'sound',
-  'song',
-  'convert',
-  'layers',
-  'scenes',
-]
 
 /**
 The rows of the Scenes screen: each scene, then adding an empty scene and
@@ -65,6 +77,10 @@ export const sceneRows = (band: Band): SceneRow[] => {
 export type ControlsState = {
   readonly view: View
   readonly showHelp: boolean
+  /**
+  The help's page, while it is open.
+  */
+  readonly helpPage: number
   readonly mode: InputMode
   readonly soundParameter: number
   readonly songItem: number
@@ -97,6 +113,10 @@ export type ControlsState = {
   Where the piano roll of the selected track goes on the play screen.
   */
   readonly roll: RollSetting
+  /**
+  The sample sets the selected track can play, while ` has them open.
+  */
+  readonly sets: SetPickerState<SampleMode> | undefined
 }
 
 /**
@@ -125,6 +145,10 @@ export type ControlsOptions = {
   Where the piano roll starts: hidden unless given.
   */
   readonly initialRoll?: RollSetting
+  /**
+  The roll was moved with ~: keep the choice for next time.
+  */
+  readonly onRoll?: (setting: RollSetting) => void
   /**
   Where a roll set to `setting` would go in the window now, to say so when
   it doesn't fit.
@@ -184,6 +208,12 @@ export const typedText = (input: string, key: Key): string => {
   }
 
   const char = text[0]!
+  // A kitty terminal that sends the text each key types has already
+  // spent Shift on it: "/" typed with Shift+7 on a German keyboard is "/".
+  if (key.eventType !== undefined && reportsKeyText() === true) {
+    return char
+  }
+
   const shifted = key.shift ? SHIFTED[char] : undefined
   if (shifted !== undefined) {
     return shifted
@@ -220,8 +250,19 @@ export class Controls {
   private readonly onQuit: ControlsOptions['onQuit']
   private readonly onSuspend: ControlsOptions['onSuspend']
   private readonly placeRoll: ControlsOptions['placeRoll']
+  private readonly onRoll: ControlsOptions['onRoll']
   private room = { width: 80, height: 24 }
+  private helpPages = 1
+  private picker: SetPicker<SampleMode> | undefined
   private confirmText: string | undefined
+  private readonly confirm = new ConfirmTwice({
+    onCancel: ({ message }) => {
+      this.set({ confirm: undefined })
+      if (this.band.message === message) {
+        this.band.say(undefined)
+      }
+    },
+  })
 
   constructor({
     band,
@@ -231,7 +272,9 @@ export class Controls {
     onSuspend,
     initialRoll = 'off',
     placeRoll,
+    onRoll,
   }: ControlsOptions) {
+    this.onRoll = onRoll
     this.band = band
     this.convert = convert
     this.onQuit = onQuit
@@ -240,6 +283,7 @@ export class Controls {
     this.state = {
       view: initialView,
       showHelp: false,
+      helpPage: 0,
       mode: 'unknown',
       soundParameter: 0,
       songItem: 0,
@@ -251,6 +295,7 @@ export class Controls {
       browser: undefined,
       naming: undefined,
       roll: initialRoll,
+      sets: undefined,
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -296,6 +341,28 @@ export class Controls {
       return
     }
 
+    // Every key, note keys and arrows too, answers or drops a question
+    // waiting for a second press.
+    this.confirm.key(this.askKey(input, key), key.eventType)
+
+    // Behind the too-small screen, keys would act on what can't be seen.
+    if (
+      isTooSmall(
+        { columns: this.room.width, rows: this.room.height },
+        MINIMUM
+      ) &&
+      !tooSmallAllows(input, key)
+    ) {
+      return
+    }
+
+    // The sample sets take the keys while they're open, but Ctrl+C and
+    // Ctrl+Z, and a note's release still ends the note.
+    if (this.picker?.isOpen) {
+      this.setsKey(normalizeKey(input, key))
+      return
+    }
+
     // Typing a filter or a name takes every key but Ctrl+C and Ctrl+Z.
     if (
       (this.state.browser !== undefined || this.state.naming !== undefined) &&
@@ -304,16 +371,16 @@ export class Controls {
       return
     }
 
-    // Page Up and Page Down move between sections on the Sound screen, and
-    // are left to the help to turn its pages while it is open.
+    // While the help is open, ↑ ↓ Page Up and Page Down turn its pages,
+    // when it has more than one, and nothing behind it acts.
+    if (this.state.showHelp) {
+      this.helpKey(input, key)
+      return
+    }
+
+    // Page Up and Page Down move between sections on the Sound screen.
     if (key.pageUp || key.pageDown) {
-      if (
-        key.eventType !== 'release' &&
-        !key.ctrl &&
-        !key.meta &&
-        !this.state.showHelp
-      ) {
-        this.clearConfirm()
+      if (key.eventType !== 'release' && !key.ctrl && !key.meta) {
         this.section(key.pageUp ? -1 : 1)
       }
 
@@ -325,11 +392,165 @@ export class Controls {
   }
 
   /**
+  Which question a key would answer: \ the track's clear, | the clear of
+  every track, Delete a layer or a scene on their screens.
+  */
+  private askKey(input: string, key: Key): string | undefined {
+    const press = normalizeKey(
+      input,
+      key.delete ? { ...key, shift: true } : key
+    )
+    if (press.ctrl || press.meta) {
+      return undefined
+    }
+
+    const action = sharedAction(press)
+    if (action === 'clear') {
+      return 'track'
+    }
+
+    if (press.char === '\\' && press.shift) {
+      return 'all'
+    }
+
+    if (action === 'takeBackLayer') {
+      const { view } = this.state
+      return view === 'layers'
+        ? 'layer'
+        : view === 'scenes'
+          ? 'scene'
+          : undefined
+    }
+
+    return undefined
+  }
+
+  /**
+  How many pages the help has in the window now, so ↑ ↓ turn them only when
+  there is more than one.
+  */
+  setHelpPages(pages: number): void {
+    this.helpPages = Math.max(1, pages)
+    if (this.state.helpPage >= this.helpPages) {
+      this.set({ helpPage: this.helpPages - 1 })
+    }
+  }
+
+  /**
+  ` : the sample sets the selected track can play, to hear as ↑ ↓ pass them
+  and load with Enter. On bass, chords and lead, Tab picks how the set
+  plays: pitched from the nearest slice, or a slice a key.
+  */
+  private openSets(): void {
+    const { band } = this
+    const { kind, sampleSet, sampleMode = 'pitched' } = band.trackState.sound
+    const { track } = band
+    band.stopPreview()
+    this.picker?.close()
+    this.picker = new SetPicker<SampleMode>({
+      sampleRate: band.sampleRate,
+      directory: slicesDirectory(),
+      list: kind === 'drums' ? { only: 'hits' } : { first: 'instrument' },
+      modes: kind === 'drums' ? [] : SAMPLE_MODES,
+      closeKeys: ['`'],
+      onChange: (sets) => {
+        this.set({ sets })
+      },
+      preview(sound) {
+        band.engine.now(
+          sound === undefined
+            ? { type: 'preview' }
+            : { type: 'preview', track, sound }
+        )
+      },
+    })
+    this.picker.open({
+      current: sampleSet,
+      mode: kind === 'drums' ? undefined : sampleMode,
+    })
+  }
+
+  private setsKey(press: KeyPress): void {
+    const picker = this.picker!
+    if (press.ctrl && (press.char === 'c' || press.char === 'z')) {
+      picker.close()
+      this.command(press)
+      return
+    }
+
+    if (press.type === 'release') {
+      this.handle(press)
+      return
+    }
+
+    const step = picker.key(press)
+    if (step.kind === 'close') {
+      picker.close()
+      return
+    }
+
+    if (step.kind !== 'choose') {
+      return
+    }
+
+    const { band } = this
+    const sound = setSound(step.set, band.trackState.sound.kind)
+    if (step.mode !== undefined) {
+      sound.sampleMode = step.mode
+    }
+
+    const before = band.trackState.sound
+    band.setSound(sound)
+    if (band.trackState.sound === before) {
+      picker.failed(step.set.name, band.message ?? "it can't be played")
+      return
+    }
+
+    picker.close()
+  }
+
+  /**
+  A key while the help is open: its page keys turn it, ? and Esc close it,
+  Ctrl+C and Ctrl+Z work as ever, and a note's release still ends the note.
+  Every other key does nothing, as the player can't see what it would do.
+  */
+  private helpKey(input: string, key: Key): void {
+    if (!key.ctrl && !key.meta && helpOwnsKey(key, this.helpPages)) {
+      const step = helpPageStep(key)
+      if (step !== 0) {
+        this.set({
+          helpPage: turnHelpPage(this.state.helpPage, step, this.helpPages),
+        })
+      }
+
+      return
+    }
+
+    const press = normalizeKey(input, key)
+    if (press.type === 'release') {
+      this.handle(press)
+      return
+    }
+
+    const action = sharedAction(press)
+    if (
+      action === 'help' ||
+      action === 'silence' ||
+      action === 'quit' ||
+      action === 'suspend'
+    ) {
+      this.command(press)
+    }
+  }
+
+  /**
   A key while the song list or the name line is open. Returns false for the
   keys that still work as usual: Ctrl+C quits and Ctrl+Z suspends.
   */
   private typing(input: string, key: Key): boolean {
+    // A note held as the line opened still ends when its key comes up.
     if (key.eventType === 'release') {
+      this.handle(normalizeKey(input, key))
       return true
     }
 
@@ -534,6 +755,8 @@ export class Controls {
   }
 
   dispose(): void {
+    this.confirm.dispose()
+    this.picker?.close()
     this.tracker.releaseAll()
     this.tracker.dispose()
     this.listeners.clear()
@@ -591,27 +814,10 @@ export class Controls {
     return Math.min(this.state.layer, this.newestLayer())
   }
 
-  /**
-  Any key but the second press drops a clear, and its question with it.
-  */
-  private clearConfirm(): void {
-    if (this.state.confirm === undefined) {
-      return
-    }
-
-    this.set({ confirm: undefined })
-    if (this.band.message === this.confirmText) {
-      this.band.say(undefined)
-    }
-  }
-
   private command(press: KeyPress): void {
-    const { confirm } = this.state
-    this.clearConfirm()
-
     const action = sharedAction(press)
     if (action !== undefined) {
-      this.shared(action, press, confirm)
+      this.shared(action, press)
       return
     }
 
@@ -653,18 +859,14 @@ export class Controls {
     // In another keyboard layout, some keys do the job of other QWERTY keys.
     const char = layoutChar(press)
     if (char !== undefined) {
-      this.character({ ...press, char }, confirm)
+      this.character({ ...press, char })
     }
   }
 
   /**
   The actions tBand shares with the other apps, on the same keys.
   */
-  private shared(
-    action: BandAction,
-    press: KeyPress,
-    confirm: ControlsState['confirm']
-  ): void {
+  private shared(action: BandAction, press: KeyPress): void {
     const { band } = this
     switch (action) {
       case 'record': {
@@ -705,9 +907,9 @@ export class Controls {
 
       case 'takeBackLayer': {
         if (this.state.view === 'layers') {
-          this.deleteLayer(confirm)
+          this.deleteLayer(press.type)
         } else if (this.state.view === 'scenes') {
-          this.deleteScene(confirm)
+          this.deleteScene(press.type)
         } else {
           band.undoLayer()
         }
@@ -721,7 +923,7 @@ export class Controls {
       }
 
       case 'clear': {
-        this.clear('track', confirm)
+        this.clear('track', press.type)
         break
       }
 
@@ -752,19 +954,37 @@ export class Controls {
         break
       }
 
+      case 'exportMidi': {
+        void band.exportScene(exportBase(band))
+        break
+      }
+
+      case 'sampleSets': {
+        this.openSets()
+        break
+      }
+
       case 'help': {
-        this.set({ showHelp: !this.state.showHelp })
+        this.set({ showHelp: !this.state.showHelp, helpPage: 0 })
         break
       }
 
       case 'silence': {
-        if (this.state.showHelp || this.state.view !== 'play') {
-          band.stopPreview()
-          this.set({ showHelp: false, view: 'play' })
-        } else {
+        if (this.state.showHelp) {
+          // Esc closes the help, back to the screen it was open over.
+          this.set({ showHelp: false })
+        } else if (this.state.view === 'play') {
           band.releaseAll()
           band.engine.now({ type: 'allOff', hard: true })
-          band.say('Silenced')
+          // Esc also hides the problems showing; the help still lists them.
+          band.say(
+            band.dismissProblems()
+              ? 'Silenced; ? lists the problems still standing'
+              : 'Silenced'
+          )
+        } else {
+          band.stopPreview()
+          this.set({ view: 'play' })
         }
 
         break
@@ -814,7 +1034,7 @@ export class Controls {
   /**
   The Layers screen's Delete: remove the chosen layer, on a second press.
   */
-  private deleteLayer(confirm: ControlsState['confirm']): void {
+  private deleteLayer(type: KeyPress['type']): void {
     const { band } = this
     const { length } = band.trackState.layers
     if (length === 0) {
@@ -823,15 +1043,44 @@ export class Controls {
     }
 
     const index = this.selectedLayer()
-    if (confirm === 'layer') {
-      band.deleteLayer(index)
-      this.set({ layer: Math.min(index, this.newestLayer()) })
+    this.ask(
+      'layer',
+      `Press Delete again to delete layer ${index + 1} of ${length}`,
+      () => {
+        band.deleteLayer(index)
+        this.set({ layer: Math.min(index, this.newestLayer()) })
+      },
+      type
+    )
+  }
+
+  /**
+  Ask before a clear or a delete: the question shows until the same key
+  comes again (and the action runs), another key is pressed, or three
+  seconds pass. Auto-repeat never answers it.
+  */
+  private ask(
+    which: NonNullable<ControlsState['confirm']>,
+    message: string,
+    action: () => void,
+    type: KeyPress['type']
+  ): void {
+    const result = this.confirm.ask(
+      which,
+      message,
+      () => {
+        this.set({ confirm: undefined })
+        action()
+      },
+      type
+    )
+    if (result !== 'asked') {
       return
     }
 
-    this.set({ confirm: 'layer' })
-    this.confirmText = `Press Delete again to delete layer ${index + 1} of ${length}`
-    band.say(this.confirmText, { stay: true })
+    this.set({ confirm: which })
+    // It stays while the question waits for its second press.
+    this.band.say(message, { stay: true })
   }
 
   /**
@@ -858,7 +1107,7 @@ export class Controls {
   /**
   The Scenes screen's Delete: delete the chosen scene, on a second press.
   */
-  private deleteScene(confirm: ControlsState['confirm']): void {
+  private deleteScene(type: KeyPress['type']): void {
     const { band } = this
     const row = sceneRows(band)[this.selectedSceneRow()]
     if (row?.kind !== 'scene') {
@@ -871,47 +1120,45 @@ export class Controls {
       return
     }
 
-    if (confirm === 'scene') {
-      band.deleteScene(row.index)
-      this.set({ sceneItem: Math.min(row.index, band.song.scenes.length - 1) })
-      return
-    }
-
-    this.set({ confirm: 'scene' })
-    this.confirmText = `Press Delete again to delete scene ${row.index + 1}`
-    band.say(this.confirmText, { stay: true })
+    this.ask(
+      'scene',
+      `Press Delete again to delete scene ${row.index + 1}`,
+      () => {
+        band.deleteScene(row.index)
+        this.set({
+          sceneItem: Math.min(row.index, band.song.scenes.length - 1),
+        })
+      },
+      type
+    )
   }
 
   /**
   \ clears the track and | every track, each on a second press.
   */
-  private clear(
-    which: 'track' | 'all',
-    confirm: ControlsState['confirm']
-  ): void {
+  private clear(which: 'track' | 'all', type: KeyPress['type']): void {
     const { band } = this
-    if (confirm === which) {
-      if (which === 'all') {
-        band.clearAll()
-      } else {
-        band.clearTrack()
-      }
-
-      return
-    }
-
-    this.set({ confirm: which })
-    this.confirmText =
+    const message =
       which === 'all'
         ? band.song.scenes.length > 1
           ? `Press | again to clear every track and the loop length of scene ${band.song.scene + 1}`
           : 'Press | again to clear every track and the loop length'
         : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
-    // It stays while the clear waits for its second press.
-    band.say(this.confirmText, { stay: true })
+    this.ask(
+      which,
+      message,
+      () => {
+        if (which === 'all') {
+          band.clearAll()
+        } else {
+          band.clearTrack()
+        }
+      },
+      type
+    )
   }
 
-  private character(press: KeyPress, confirm: ControlsState['confirm']): void {
+  private character(press: KeyPress): void {
     const { band } = this
     switch (press.char) {
       case '1':
@@ -933,7 +1180,11 @@ export class Controls {
       }
 
       case '9': {
-        band.cycleScale()
+        // Plain 9 exports (a shared key); ( changes the scale.
+        if (press.shift) {
+          band.cycleScale()
+        }
+
         break
       }
 
@@ -984,14 +1235,11 @@ export class Controls {
       }
 
       case "'": {
-        this.openView('scenes')
-        break
-      }
-
-      case '/': {
-        // Shift+/ is ? (the help): / picks the next scene.
-        if (!press.shift) {
+        // " (Shift+') picks the next scene, at the next bar.
+        if (press.shift) {
           band.stepScene()
+        } else {
+          this.openView('scenes')
         }
 
         break
@@ -1000,7 +1248,7 @@ export class Controls {
       case '\\': {
         // Shift+\ is |: the shared \ clears one track, this clears them all.
         if (press.shift) {
-          this.clear('all', confirm)
+          this.clear('all', press.type)
         }
 
         break
@@ -1012,7 +1260,8 @@ export class Controls {
       }
 
       case '`': {
-        if (!press.shift) {
+        // Plain ` picks a sample set (a shared key); ~ places the roll.
+        if (press.shift) {
           this.cycleRoll()
         }
 
@@ -1039,6 +1288,7 @@ export class Controls {
   private cycleRoll(): void {
     const roll = nextRollSetting(this.state.roll)
     this.set({ roll })
+    this.onRoll?.(roll)
     if (roll === 'off') {
       this.band.say('Piano roll hidden')
       return
@@ -1223,6 +1473,11 @@ export class Controls {
 
   private songAction(): void {
     const item = SONG_ITEMS[this.state.songItem]
+    // The keys type from now on: end any note still held, so none hangs.
+    if (item?.opens !== undefined) {
+      this.tracker.releaseAll()
+    }
+
     if (item?.opens === 'rename') {
       this.set({ naming: this.band.song.name })
       return
@@ -1245,14 +1500,13 @@ export class Controls {
       return
     }
 
+    // On a setting, Enter does nothing: ← → change it.
     if (item?.action) {
       try {
         item.action(this.band)
       } catch (error) {
         this.band.say(`${item.label} failed: ${(error as Error).message}`)
       }
-    } else {
-      this.band.record()
     }
   }
 }

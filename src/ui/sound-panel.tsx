@@ -41,7 +41,7 @@ export default function SoundPanel({
         <Text bold color={color}>
           {band.trackLabel(band.track)}
         </Text>
-        <Text> {sound.name}</Text>
+        <Text> {band.soundName()}</Text>
         <Text dimColor>
           {sound.kind === 'drums'
             ? `  pad: ${padName} (play a pad to pick it)`
@@ -63,7 +63,7 @@ export default function SoundPanel({
               {(firstOfGroup ? parameter.group : '').padEnd(11)}
             </Text>
             <Text inverse={isSelected} bold={isSelected}>
-              {isSelected ? '▶ ' : '  '}
+              {' '}
               {parameter.label.padEnd(14)}
             </Text>
             <Text> </Text>

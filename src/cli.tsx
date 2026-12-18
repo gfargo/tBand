@@ -14,6 +14,8 @@ import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { FxSend } from '@gfargo/tsoundkit/fx-link'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { detectTheme } from '@gfargo/tsoundkit/theme'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { BandSync, joinOthers } from './band/sync.js'
@@ -86,8 +88,9 @@ import {
   songsDirectory,
   type Song,
 } from './song/song.js'
-import { VIEWS } from './ui/controls.js'
-import { setTheme, THEMES, type Theme } from './ui/theme.js'
+import type { RollSetting } from './ui/roll-layout.js'
+import { VIEWS } from './ui/views.js'
+import { setTheme, THEME_SETTINGS, type ThemeSetting } from './ui/theme.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
 const cli = meow(
@@ -137,8 +140,8 @@ const cli = meow(
                      the one that was playing when the song was saved)
     --undo           Recorded notes Backspace can take back, 0-${MAX_UNDO_STEPS}
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
-    --sync           Play in time with tPiano, tDrums, tBand or tBass running
-                     with --sync in another terminal
+    --sync           Play in time with tPiano, tDrums, tBand, tBass or
+                     tSynth running with --sync in another terminal
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, and
@@ -147,10 +150,11 @@ const cli = meow(
   Settings
     Options you use every time can go in ${settingsFile()}
     as JSON: output, stream, latency, micLatency, mic, undo, volume,
-    clickVolume, exportFolder (where the export key and
-    tband export with no file named save), convertBars (as --bars), frameRate (how
+    clickVolume, exportFolder (where 9 and tband export with no file
+    named save), convertBars (as --bars), frameRate (how
     many times a second the screen redraws, 5-60, default 25; lower it for
-    a slow terminal), layout (${LAYOUTS.join(', ')}), theme (${THEMES.join(' or ')}),
+    a slow terminal), roll (below, beside or off: where the piano roll
+    goes; ~ changes it and it's kept), layout (${LAYOUTS.join(', ')}), theme (${THEME_SETTINGS.join(', ')}; auto reads the terminal's background),
     and the tempo, key, scale, quantize, swing and drumsKit, bassKit,
     chordsKit and leadKit a new song starts with. Flags win over the file.
     The grid you pick with 8 is kept there for the next new song.
@@ -160,13 +164,14 @@ const cli = meow(
     places with the layout setting (qwertz, azerty or dvorak; ? shows
     them). Enter records, Space plays, 1-4 pick a track, Tab changes
     screen (Play, Sound, Song, Convert, Layers, Scenes; Shift+Tab goes
-    back), \` shows the track's piano roll below or beside the keys,
-    ? shows every key, Ctrl+Z suspends to the shell. Once you record
+    back), 9 exports the scene as MIDI and WAV, \` picks a sample set,
+    ~ puts the track's piano roll below or beside the keys, ? or / shows
+    every key, Ctrl+Z suspends to the shell. Once you record
     something, your song saves as you go and when you quit.
 
   Colors
-    Set "theme": "light" in the settings file for a white or pale
-    terminal. Set NO_COLOR to draw without colors. The playhead, lit keys
+    tBand reads the terminal's background and picks dark or light colours;
+    set "theme": "light" or "dark" in the settings file to choose. Set NO_COLOR to draw without colors. The playhead, lit keys
     and the chosen item then show in reverse video instead.
 
   Sound
@@ -284,10 +289,6 @@ const options = mergeOptions<Settings>(
 // The keys and colours to play with, from the settings file.
 if (options.layout !== undefined) {
   setLayout(options.layout as Layout)
-}
-
-if (options.theme !== undefined) {
-  setTheme(options.theme as Theme)
 }
 
 /**
@@ -681,7 +682,9 @@ band.onQuantize = (quantize) => {
   try {
     const backup = keepSettings({ quantize })
     if (backup !== undefined) {
-      band.say(`${keptBroken(backup)}; quantize ${quantize}`, { stay: true })
+      band.problem(`${keptBroken(backup)}; quantize ${quantize}`, {
+        id: 'settings',
+      })
     }
   } catch (error) {
     band.say(`Couldn't keep the grid: ${(error as Error).message}`)
@@ -704,6 +707,7 @@ const { output, problems } = await openOutput(fxSend ?? band.engine, {
   latency,
 })
 band.output = output
+band.soundOff = options.output === 'none'
 if (fxSend) {
   fxSend.heardFrame = () => output.heardFrame()
 }
@@ -714,7 +718,7 @@ if (problems.length > 0 && output.kind !== 'stream') {
 
 // Sound that stopped for good stays said; news about the player clears.
 output.onProblem = (message) => {
-  band.say(message, { stay: true })
+  band.problem(message, { id: 'sound' })
 }
 
 output.onNotice = (message) => {
@@ -730,8 +734,9 @@ if (cli.flags.sync) {
   }
 }
 
-if (notices.length > 0) {
-  band.say(notices.join(' · '), { stay: true })
+// Each start-up problem stays until Esc, and the help lists them.
+for (const notice of notices) {
+  band.problem(notice)
 }
 
 const converter = new Converter(band, {
@@ -740,6 +745,14 @@ const converter = new Converter(band, {
   inputLatency: options.micLatency,
   maxBars: options.convertBars,
 })
+
+// The colours: the theme setting, or on auto (the default) the terminal's
+// background, asked before Ink takes the terminal.
+setTheme(
+  await detectTheme({
+    setting: (options.theme as ThemeSetting | undefined) ?? 'auto',
+  })
+)
 
 // Ink asks the terminal about key-release support as soon as it starts,
 // before its input hook switches the terminal to raw mode. Switching early
@@ -755,40 +768,43 @@ const app = render(
     converter={converter}
     initialView={initialView}
     sync={sync}
+    fx={fxSend}
     frameRate={frameRate}
+    // With no choice kept, the roll shows below the keys when it fits.
+    initialRoll={(options.roll as RollSetting | undefined) ?? 'below'}
+    onRoll={(roll) => {
+      try {
+        keepSettings({ roll })
+      } catch {
+        // The roll goes back where it was next time; nothing else is lost.
+      }
+    }}
   />,
   { ...RENDER_OPTIONS, maxFps: frameRate }
 )
 
 /**
-Stop the band and save the song. Runs once, whether the app quit or the
-terminal was closed.
+Stop the band and save the song, however tBand ends: quit, a closed
+terminal window, a kill, or an error in the screens. Returns false when the
+song couldn't be saved, so tBand exits with 1.
 */
-let finished = false
-const saveAndStop = () => {
-  if (finished) {
-    return
-  }
-
-  finished = true
+const saveAndStop = (): boolean => {
   autosaver.stop()
   band.looper.stop()
   sync?.close()
   fxSend?.close()
   output.close()
-  let saved: string | undefined
-  if (hasNotes(band.song)) {
-    try {
-      saved = band.songPath()
-      saveSong(band.song, saved)
-    } catch (error) {
-      console.error(`Couldn't save the song: ${(error as Error).message}`)
-      saved = undefined
-    }
+  if (!hasNotes(band.song)) {
+    return true
   }
 
-  if (saved === undefined) {
-    return
+  let saved: string
+  try {
+    saved = band.songPath()
+    saveSong(band.song, saved)
+  } catch (error) {
+    console.error(`Couldn't save the song: ${(error as Error).message}`)
+    return false
   }
 
   const again =
@@ -798,24 +814,10 @@ const saveAndStop = () => {
   console.log(
     `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${again}"`
   )
+  return true
 }
 
-// Closing the terminal window or a kill sends a signal: save first. Ink puts
-// the terminal back on the same signal.
-for (const [signal, code] of [
-  ['SIGINT', 130],
-  ['SIGHUP', 129],
-  ['SIGTERM', 143],
-] as const) {
-  process.once(signal, () => {
-    app.unmount()
-    void converter.dispose()
-    saveAndStop()
-    process.exit(code)
-  })
-}
-
-await app.waitUntilExit()
-await converter.dispose()
-saveAndStop()
-process.exit(0)
+await runUntilExit(app, async () => {
+  await converter.dispose()
+  return saveAndStop()
+})

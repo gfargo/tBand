@@ -2,6 +2,7 @@ import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
+import { BAR_TICKS } from '../song/song.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { advance, RATE, tap } from './helpers.js'
@@ -192,9 +193,9 @@ test('on the Layers screen Ctrl+Y brings back a deleted layer and picks it', (t)
 
   press(';')
   press('', { upArrow: true })
-  press('', { delete: true })
-  press('', { delete: true })
-  t.is(band.message, 'Deleted layer 1 of 2; 1 left')
+  press('', { delete: true, eventType: 'press' })
+  press('', { delete: true, eventType: 'press' })
+  t.is(band.message, 'Deleted layer 1 of 2; Ctrl+Y brings it back')
   press('', { downArrow: true })
   press('y', { ctrl: true })
   t.is(band.message, 'Brought back a layer')
@@ -246,4 +247,55 @@ test.serial('the screen says what Ctrl+Y brought back', async (t) => {
   await wait(50)
   t.regex(screen.last, /Nothing to bring back on this track/v)
   app.unmount()
+})
+
+test('Backspace takes back a clear, and Ctrl+Y clears again', (t) => {
+  const band = new Band(RATE)
+  band.song.loopTicks = BAR_TICKS
+  band.song.tracks[1]!.layers = [
+    {
+      events: [{ tick: 0, length: 96, notes: [36], velocity: 0.8, cycle: -1 }],
+    },
+  ]
+  band.selectTrack(1)
+  const controls = new Controls({ band })
+  const press = (input: string, flags: Parameters<typeof inkKey>[0] = {}) => {
+    controls.handleInput(input, inkKey({ eventType: 'press', ...flags }))
+  }
+
+  press('\\')
+  press('\\')
+  t.is(band.message, 'Cleared bass; Backspace takes it back')
+  t.is(band.trackState.layers.length, 0)
+  press('\u{7F}', { backspace: true })
+  t.is(band.message, 'Bass is back; Ctrl+Y clears it again')
+  t.is(band.trackState.layers.length, 1)
+  press('y', { ctrl: true })
+  t.is(band.trackState.layers.length, 0)
+  press('\u{7F}', { backspace: true })
+  t.is(band.trackState.layers.length, 1)
+
+  // | clears every track and the loop length; Backspace puts both back.
+  press('|', { shift: true })
+  press('|', { shift: true })
+  t.is(band.song.loopTicks, 0)
+  press('\u{7F}', { backspace: true })
+  t.is(band.song.loopTicks, BAR_TICKS)
+  t.is(band.trackState.layers.length, 1)
+  t.is(band.message, 'The loop is back; Ctrl+Y clears it again')
+  controls.dispose()
+})
+
+test('a clear waiting for its second press goes on any other key, notes too', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  controls.handleInput('\\', inkKey({ eventType: 'press' }))
+  t.regex(band.message ?? '', /Press \\ again/v)
+  // A note played between the two presses drops the question.
+  controls.handleInput('z', inkKey({ eventType: 'press' }))
+  controls.handleInput('z', inkKey({ eventType: 'release' }))
+  t.is(controls.getState().confirm, undefined)
+  controls.handleInput('\\', inkKey({ eventType: 'press' }))
+  t.regex(band.message ?? '', /Press \\ again/v)
+  controls.dispose()
 })

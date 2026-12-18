@@ -7,21 +7,26 @@ import React, {
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { Box, MessageLine, Text, useFxState } from '@gfargo/tsoundkit/ink'
+import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
+import { SetPicker } from '@gfargo/tsoundkit/set-picker'
+import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
+import type { SoundState } from '@gfargo/tsoundkit/header'
 import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import type { BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
+import type { SampleMode } from '../engine/patch.js'
 import { keyName } from '../music/theory.js'
 import { DEFAULT_FRAME_RATE } from '../settings.js'
 import type { Looper } from '../song/looper.js'
 import type { Song } from '../song/song.js'
 import ConvertPanel from './convert-panel.js'
-import { Controls, sceneRows, type View } from './controls.js'
+import { Controls, MINIMUM, sceneRows, type View } from './controls.js'
 import { fitText } from './fit.js'
 import Header from './header.js'
-import Help, { helpFooter } from './help.js'
+import Help, { helpFooter, helpPages } from './help.js'
 import Keyboard from './keyboard.js'
-import { layoutKey } from './keys.js'
+import { layoutKey, layoutShiftKey } from './keys.js'
 import LayersPanel from './layers-panel.js'
 import PianoRoll, {
   rollHeight,
@@ -38,6 +43,7 @@ import {
   type RollSetting,
 } from './roll-layout.js'
 import ScenesPanel from './scenes-panel.js'
+import { songItemRuns } from './song-items.js'
 import SongPanel from './song-panel.js'
 import SoundPanel from './sound-panel.js'
 import { ink, TRACK_COLOR } from './theme.js'
@@ -54,11 +60,19 @@ export type AppProps = {
   Where the piano roll starts: below or beside the keys, or off.
   */
   readonly initialRoll?: RollSetting
+  /**
+  The roll was moved: keep the choice (the `roll` setting).
+  */
+  readonly onRoll?: (setting: RollSetting) => void
   readonly onQuit?: () => void
   /**
   The link to the other apps, with `--sync`.
   */
   readonly sync?: Pick<BandSync, 'status'>
+  /**
+  The send to tFx, unless --no-fx: the header says so while it's linked.
+  */
+  readonly fx?: Parameters<typeof useFxState>[0]
   /**
   How many times a second the screen redraws while the band plays (the
   `frameRate` setting).
@@ -77,8 +91,7 @@ export const RENDER_OPTIONS = {
   incrementalRendering: true,
 } as const satisfies RenderOptions
 
-export const MIN_COLUMNS = 56
-export const MIN_ROWS = 18
+export { MIN_COLUMNS, MIN_ROWS } from './controls.js'
 
 /**
 What Enter does next on the play screen, as the looper stands now. After
@@ -112,19 +125,23 @@ export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
 /**
 Each screen's footer, with tBand's own keys as the keyboard layout has them.
 */
-const footers = (): Record<View, string> => {
+const footers = (): Record<Exclude<View, 'song'>, string> => {
   const kit = `${layoutKey(',')} ${layoutKey('.')} kit`
   return {
     play: `Space play  ⌫ take back  Tab screen  ${kit}  ${layoutKey('o')} sound  ${layoutKey('k')} song  ${layoutKey(';')} layers  ? help`,
     sound: `↑↓ choose  ←→ change (⇧ more)  { } section  ${layoutKey('l')} reset  ${kit}  Tab screen  Esc back`,
-    song: '↑↓ choose  ←→ change  Enter run  ⌫ take back key  Esc back',
     convert: '↑↓ choose  ←→ change  Enter go  Tab screen  Esc back',
     layers:
       '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab screen  Esc back',
-    scenes:
-      '↑↓ choose  Enter go / add  Delete remove  ⌫ take back  / next  Esc back',
+    scenes: `↑↓ choose  Enter go / add  Delete remove  ⌫ take back  ${layoutShiftKey("'")} next  Esc back`,
   }
 }
+
+/**
+The footer while the sample sets are open.
+*/
+export const setsFooter = (any: boolean): string =>
+  any ? '↑↓ choose  Enter load  ` or Esc close' : '` or Esc close'
 
 /**
 The Scenes screen's footer for a line `room` wide. ↑↓ go before ⌫, as the
@@ -132,21 +149,27 @@ list shows which scene is chosen.
 */
 export const scenesFooter = (room: number): string => {
   const { scenes } = footers()
+  const next = `  ${layoutShiftKey("'")} next`
   const choices = [
     scenes,
-    scenes.replace('  / next', ''),
-    scenes.replace('↑↓ choose  ', '').replace('  / next', ''),
+    scenes.replace(next, ''),
+    scenes.replace('↑↓ choose  ', '').replace(next, ''),
     '↑↓ choose  Enter go / add  Delete remove  Esc back',
   ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
 }
 
 /**
-The Song screen's footer for a line `room` wide. ⌫ takes back key changes
-here; in the narrowest windows the footer says only that it takes back.
+The Song screen's footer for a line `room` wide, on row `item`. Enter runs
+only the rows that do something (save, open, export); on a setting it does
+nothing, so the footer leaves it out there. ⌫ takes back key changes here;
+in the narrowest windows the footer says only that it takes back.
 */
-export const songFooter = (room: number): string => {
-  const { song } = footers()
+export const songFooter = (room: number, item = 0): string => {
+  const runs = songItemRuns(item)
+  const song = runs
+    ? '↑↓ choose  Enter run  ⌫ take back key  Esc back'
+    : '↑↓ choose  ←→ change  ⌫ take back key  Esc back'
   const choices = [
     song,
     song.replace('⌫ take back key', '⌫ take back'),
@@ -166,11 +189,11 @@ export const typingFooter = (
   const choices =
     what === 'browse'
       ? [
-          'Type to filter  ↑↓ choose  Enter open  ⌫ delete  Esc back',
+          'Type to filter  ↑↓ choose  Enter open  ⌫ erase  Esc back',
           'Type to filter  ↑↓ choose  Enter open  Esc back',
         ]
       : [
-          'Type a name  Enter rename  ⌫ delete  Ctrl+U clear  Esc keep',
+          'Type a name  Enter rename  ⌫ erase  Ctrl+U clear  Esc keep',
           'Type a name  Enter rename  Esc keep',
         ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
@@ -295,10 +318,13 @@ export default function App({
   converter,
   initialView = 'play',
   initialRoll,
+  onRoll,
   onQuit,
   sync,
+  fx,
   frameRate = DEFAULT_FRAME_RATE,
 }: AppProps) {
+  const fxState = useFxState(fx)
   const { exit, suspendTerminal } = useApp()
   const controls = useMemo(
     () =>
@@ -306,6 +332,7 @@ export default function App({
         band,
         initialView,
         initialRoll,
+        onRoll,
         convert: converter,
         placeRoll: (setting, room) =>
           rollPlacement(band, setting, room.width, room.height).kind,
@@ -349,28 +376,7 @@ export default function App({
   useEffect(() => {
     controls.setRoom({ width, height })
   }, [controls, width, height])
-  if (width < MIN_COLUMNS || height < MIN_ROWS) {
-    return (
-      <Box flexDirection="column">
-        <Text bold>tBand needs a bigger window</Text>
-        <Text>
-          It's {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>The music keeps playing. Ctrl+C quits.</Text>
-      </Box>
-    )
-  }
-
   const { song, looper } = band
-  const narrow = width < 76
-  const frame = band.heard()
-  const position = looper.position(frame)
-  // Header, loop bar, gap, 4 lanes, gap, (panel), gap, message, footer.
-  const panelHeight = playPanelHeight(height)
-  // Name, gap, kit, lane, meter, mute and solo, layers ("3/4 layers").
-  const laneSpace =
-    width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 11) - 2
-  const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
   // The help's room: all but the header, message and footer lines.
   const help = {
     width: width - 2,
@@ -378,11 +384,51 @@ export default function App({
     mode: state.mode,
     synced: sync !== undefined,
     quantize: song.quantize,
+    problems: band.recallProblems(),
   }
+  const pages = helpPages(help)
+  useEffect(() => {
+    controls.setHelpPages(pages)
+  }, [controls, pages])
+  if (isTooSmall({ columns: width, rows: height }, MINIMUM)) {
+    return (
+      <TooSmallScreen
+        app="tBand"
+        columns={width}
+        rows={height}
+        minimum={MINIMUM}
+        keepsGoing={looper.running ? 'The loop keeps playing.' : undefined}
+      />
+    )
+  }
+
+  const narrow = width < 76
+  const frame = band.heard()
+  const position = looper.position(frame)
+  // Header, loop bar, gap, 4 lanes, gap, (panel), message, footer: every
+  // row, so the footer sits on the last line with the help open or shut.
+  const panelHeight = playPanelHeight(height)
+  // Name, gap, kit, lane, meter, mute and solo, layers ("3/4 layers").
+  const laneSpace =
+    width - 2 - 10 - 1 - (narrow ? 0 : 13) - 2 - 3 - (narrow ? 0 : 11) - 2
+  const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
   let panel: React.ReactNode
   if (state.showHelp) {
-    panel = <Help {...help} />
+    panel = <Help {...help} page={state.helpPage} />
+  } else if (state.sets === undefined) {
+    panel = undefined
   } else {
+    panel = (
+      <SetsPanel
+        band={band}
+        state={state.sets}
+        width={width - 2}
+        height={panelHeight}
+      />
+    )
+  }
+
+  if (panel === undefined) {
     switch (state.view) {
       case 'sound': {
         panel = (
@@ -477,7 +523,8 @@ export default function App({
         scale={song.scale}
         quantize={song.quantize}
         metronome={song.metronome}
-        sound={band.output?.name ?? 'off'}
+        sound={soundState(band)}
+        fx={fxState}
         wait={band.playWait(HEADER_WAIT_ROOM, frame)}
         sync={sync === undefined ? undefined : (room) => sync.status(room)}
       />
@@ -507,33 +554,146 @@ export default function App({
           </Box>
         </>
       )}
-      <Text
-        wrap="truncate-end"
-        color={state.confirm === undefined ? undefined : ink('yellow')}
-      >
-        {band.messageAt(width - 2, frame) ?? ' '}
-      </Text>
+      <MessageText band={band} state={state} width={width - 2} frame={frame} />
       <Text dimColor wrap="truncate-end">
-        {state.showHelp
-          ? helpFooter(help)
-          : state.view === 'sound'
-            ? soundFooter(band.trackState.sound.kind === 'drums', width - 2)
-            : state.view === 'play'
-              ? playFooter(looper, width - 2)
-              : state.view === 'layers'
-                ? layersFooter(width - 2, band.trackState.layers.length === 0)
-                : state.view === 'scenes'
-                  ? scenesFooter(width - 2)
-                  : state.view === 'song' && state.browser !== undefined
-                    ? typingFooter('browse', width - 2)
-                    : state.view === 'song' && state.naming !== undefined
-                      ? typingFooter('rename', width - 2)
-                      : state.view === 'song'
-                        ? songFooter(width - 2)
-                        : footers()[state.view]}
+        {state.showHelp ? helpFooter(help) : footerFor(band, state, width - 2)}
       </Text>
     </Box>
   )
+}
+
+/**
+The message line: the newest message, a question waiting for its second
+press in the wait colour; or, with none up, a problem still standing, with
+"!", until Esc hides it.
+*/
+function MessageText({
+  band,
+  state,
+  width,
+  frame,
+}: {
+  readonly band: Band
+  readonly state: ReturnType<Controls['getState']>
+  readonly width: number
+  readonly frame: number
+}) {
+  const message = band.messageAt(width, frame)
+  const problem = message === undefined ? band.shownProblem() : undefined
+  if (problem !== undefined) {
+    return (
+      <MessageLine message={{ kind: 'problem', text: problem }} width={width} />
+    )
+  }
+
+  return (
+    <Text
+      wrap="truncate-end"
+      color={state.confirm === undefined ? undefined : ink('yellow')}
+    >
+      {message ?? ' '}
+    </Text>
+  )
+}
+
+/**
+The footer under a screen, for a line `room` wide.
+*/
+const footerFor = (
+  band: Band,
+  state: ReturnType<Controls['getState']>,
+  room: number
+): string => {
+  if (state.sets !== undefined) {
+    return setsFooter(state.sets.sets.length > 0)
+  }
+
+  switch (state.view) {
+    case 'sound': {
+      return soundFooter(band.trackState.sound.kind === 'drums', room)
+    }
+
+    case 'play': {
+      return playFooter(band.looper, room)
+    }
+
+    case 'layers': {
+      return layersFooter(room, band.trackState.layers.length === 0)
+    }
+
+    case 'scenes': {
+      return scenesFooter(room)
+    }
+
+    case 'song': {
+      if (state.browser !== undefined) {
+        return typingFooter('browse', room)
+      }
+
+      return state.naming === undefined
+        ? songFooter(room, state.songItem)
+        : typingFooter('rename', room)
+    }
+
+    case 'convert': {
+      return footers().convert
+    }
+  }
+}
+
+type SetsPanelProps = {
+  readonly band: Band
+  readonly state: SetPickerState<SampleMode>
+  readonly width: number
+  readonly height: number
+}
+
+/**
+The sample sets the selected track can play, opened with `.
+*/
+function SetsPanel({ band, state, width, height }: SetsPanelProps) {
+  const { sound } = band.trackState
+  const drums = sound.kind === 'drums'
+  const how =
+    state.mode === 'keys'
+      ? 'a slice a key, from C3'
+      : 'pitched from the nearest slice'
+  const modeLine = drums ? undefined : (
+    <Text dimColor>Plays {how} (Tab changes)</Text>
+  )
+  return (
+    <SetPicker
+      state={state}
+      title={`Pick a sample set for ${band.trackLabel(band.track).toLowerCase()}`}
+      inUse={sound.sampleSet}
+      modeLine={modeLine}
+      note={drums ? 'Its slices play on the pads.' : undefined}
+      width={width}
+      height={height}
+      color={TRACK_COLOR[sound.kind]}
+    />
+  )
+}
+
+/**
+How the sound plays, for the header: nothing while a player works, "off"
+when asked for no sound, "no player" when none was found or the last one
+gave up.
+*/
+export const soundState = (
+  band: Pick<Band, 'output' | 'soundOff'>
+): SoundState | undefined => {
+  const { output } = band
+  if (band.soundOff) {
+    return { off: true }
+  }
+
+  // Before the sound starts (and in tests) there is nothing to say.
+  if (output === undefined) {
+    return undefined
+  }
+
+  return output.name === 'off' ? { noPlayer: true } : { player: output.name }
 }
 
 /**
@@ -545,7 +705,7 @@ const HEADER_WAIT_ROOM = 'starts in 3 beats'.length
 The play screen's panel height in a window `height` rows tall: all but the
 header, loop bar, lanes, gaps, message and footer.
 */
-const playPanelHeight = (height: number): number => height - 11
+const playPanelHeight = (height: number): number => height - 10
 
 /**
 The selected track's notes, as the roll draws them.
@@ -617,7 +777,9 @@ function PlayPanel({ band, placement, width, position }: PlayPanelProps) {
       hint={
         hasLoop
           ? `Nothing on ${band.trackLabel(band.track).toLowerCase()} yet`
-          : 'Record a loop to see its notes here'
+          : looper.state === 'first'
+            ? 'The notes show here once the loop closes'
+            : 'Record a loop to see its notes here'
       }
     />
   )

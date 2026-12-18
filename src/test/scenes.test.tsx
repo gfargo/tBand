@@ -308,7 +308,7 @@ test('a scene with no loop waits for a first note, and the first take can’t be
   band.addScene(false)
   band.goToScene(1)
   band.clearAll()
-  t.is(band.message, 'Cleared scene 2')
+  t.is(band.message, 'Cleared scene 2; Backspace takes it back')
   t.is(band.song.loopTicks, 0)
   // Scene 1 keeps its loop.
   t.is(sceneAt(band.song, 0)!.loopTicks, BAR_TICKS)
@@ -570,9 +570,9 @@ test("' opens the Scenes screen: Enter adds, copies and picks; Delete asks first
   t.is(band.song.scene, 2)
 
   press('', { upArrow: true })
-  press('', { delete: true })
+  press('', { delete: true, eventType: 'press' })
   t.is(band.message, 'Press Delete again to delete scene 2')
-  press('', { delete: true })
+  press('', { delete: true, eventType: 'press' })
   t.is(band.message, 'Deleted scene 2; Backspace brings it back')
   t.is(band.song.scenes.length, 2)
   press('\u{7F}', { backspace: true })
@@ -584,10 +584,10 @@ test("' opens the Scenes screen: Enter adds, copies and picks; Delete asks first
   press('', { rightArrow: true })
   t.is(band.trackState.tone, tone)
 
-  // / steps to the next scene from any screen.
+  // " steps to the next scene from any screen.
   press("'")
   t.is(controls.getState().view, 'play')
-  press('/')
+  press('"', { shift: true })
   t.is(band.song.scene, 0)
   controls.dispose()
 })
@@ -595,13 +595,13 @@ test("' opens the Scenes screen: Enter adds, copies and picks; Delete asks first
 test('| clears only the scene that plays, and says so', (t) => {
   const band = twoScenes()
   const controls = new Controls({ band })
-  controls.handleInput('|', inkKey())
+  controls.handleInput('|', inkKey({ eventType: 'press' }))
   t.is(
     band.message,
     'Press | again to clear every track and the loop length of scene 1'
   )
-  controls.handleInput('|', inkKey())
-  t.is(band.message, 'Cleared scene 1')
+  controls.handleInput('|', inkKey({ eventType: 'press' }))
+  t.is(band.message, 'Cleared scene 1; Backspace takes it back')
   t.is(sceneAt(band.song, 1)!.layers[0]!.length, 1)
   controls.dispose()
 })
@@ -611,7 +611,7 @@ test('the scene keys are in the help, and take no key another action has', (t) =
     HELP_SECTIONS.flatMap(([, rows]) => rows.map(([key]) => key))
   )
   t.true(keys.has("'"))
-  t.true(keys.has('/'))
+  t.true(keys.has('"'))
   t.truthy(APP_KEYS['scenes'])
   t.truthy(APP_KEYS['nextScene'])
   for (const room of [54, 78, 98]) {

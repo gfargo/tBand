@@ -1,6 +1,7 @@
 import path from 'node:path'
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { cellWidth } from '@gfargo/tsoundkit/text'
 import type { Band } from '../band/band.js'
 import {
   characters,
@@ -9,6 +10,7 @@ import {
   type SongMatch,
 } from '../song/browser.js'
 import type { SongBrowser } from './controls.js'
+import { listWindow, moreText } from './list-window.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type SongPanelProps = {
@@ -60,25 +62,25 @@ export default function SongPanel({
     return <NameLine band={band} naming={naming} />
   }
 
-  const visible = Math.max(3, height - 1)
-  const start = Math.max(
-    0,
-    Math.min(SONG_ITEMS.length - visible, selected - Math.floor(visible / 2))
+  const { start, end, above, below } = listWindow(
+    SONG_ITEMS.length,
+    selected,
+    Math.max(3, height - 1)
   )
   return (
     <Box flexDirection="column">
-      <Text bold>
+      <Text bold wrap="truncate-end">
         Song <Text dimColor>{band.song.name}</Text>
       </Text>
-      {SONG_ITEMS.slice(start, start + visible).map((item, offset) => {
+      {above > 0 ? <Text dimColor>{moreText('up', above)}</Text> : null}
+      {SONG_ITEMS.slice(start, end).map((item, offset) => {
         const index = start + offset
         const isSelected = index === selected
         const value = item.value(band)
         return (
           <Text key={item.label} wrap="truncate-end">
             <Text inverse={isSelected} bold={isSelected}>
-              {isSelected ? '▶ ' : '  '}
-              {item.label.padEnd(12)}
+              {` ${item.label.padEnd(12)}`}
             </Text>
             <Text> {value}</Text>
             {isSelected &&
@@ -88,6 +90,7 @@ export default function SongPanel({
           </Text>
         )
       })}
+      {below > 0 ? <Text dimColor>{moreText('down', below)}</Text> : null}
     </Box>
   )
 }
@@ -124,18 +127,10 @@ function NameLine({
 }
 
 /**
-Characters two cells wide, by their first code point: Chinese, Japanese and
-Korean letters, and full-width forms.
+How many cells a character takes on screen: tSoundKit's count, the one
+every app lines text up with.
 */
-const WIDE =
-  /^[\u{1100}-\u{115F}\u{2E80}-\u{303E}\u{3041}-\u{33FF}\u{3400}-\u{4DBF}\u{4E00}-\u{9FFF}\u{A000}-\u{A4CF}\u{AC00}-\u{D7A3}\u{F900}-\u{FAFF}\u{FE30}-\u{FE4F}\u{FF00}-\u{FF60}\u{FFE0}-\u{FFE6}\u{20000}-\u{3FFFD}]/v
-
-/**
-How many cells a character takes on screen: 2 for an emoji or a wide
-character, such as one in Chinese, Japanese or Korean, otherwise 1.
-*/
-export const cellWidth = (char: string): number =>
-  /[\p{Emoji_Presentation}\u{FE0F}]/v.test(char) || WIDE.test(char) ? 2 : 1
+export { cellWidth } from '@gfargo/tsoundkit/text'
 
 /**
 A song's name cut to `room` cells, as runs of matched and unmatched
@@ -232,11 +227,11 @@ function SongList({
 }) {
   const matches = filterSongs(browser.songs, browser.filter)
   const open = path.resolve(band.songPath())
-  const visible = Math.max(1, height - 1)
   const selected = Math.min(browser.selected, matches.length - 1)
-  const start = Math.max(
-    0,
-    Math.min(matches.length - visible, selected - Math.floor(visible / 2))
+  const { start, end, above, below } = listWindow(
+    matches.length,
+    selected,
+    Math.max(1, height - 1)
   )
   const details = ({ entry }: SongMatch) => {
     const bars =
@@ -252,8 +247,8 @@ function SongList({
     return `${bars.padStart(7)}  ${when}`
   }
 
-  // Room for the name: the line less the marker and the details.
-  const room = Math.max(8, Math.min(32, width - 2 - 1 - 21))
+  // Room for the name: the line less its padding and the details.
+  const room = Math.max(8, Math.min(32, width - 1 - 1 - 21))
   return (
     <Box flexDirection="column">
       <Text wrap="truncate-end">
@@ -271,18 +266,22 @@ function SongList({
           No saved song matches. Backspace widens the search.
         </Text>
       ) : (
-        matches.slice(start, start + visible).map((match, offset) => {
-          const isSelected = start + offset === selected
-          return (
-            <Text key={match.entry.file} wrap="truncate-end">
-              <Text inverse={isSelected} bold={isSelected}>
-                {isSelected ? '▶ ' : '  '}
-                <MatchedName match={match} room={room} />
+        <>
+          {above > 0 ? <Text dimColor>{moreText('up', above)}</Text> : null}
+          {matches.slice(start, end).map((match, offset) => {
+            const isSelected = start + offset === selected
+            return (
+              <Text key={match.entry.file} wrap="truncate-end">
+                <Text inverse={isSelected} bold={isSelected}>
+                  {' '}
+                  <MatchedName match={match} room={room} />
+                </Text>
+                <Text dimColor={!isSelected}> {details(match)}</Text>
               </Text>
-              <Text dimColor={!isSelected}> {details(match)}</Text>
-            </Text>
-          )
-        })
+            )
+          })}
+          {below > 0 ? <Text dimColor>{moreText('down', below)}</Text> : null}
+        </>
       )}
     </Box>
   )

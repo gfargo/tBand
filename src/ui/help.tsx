@@ -1,12 +1,10 @@
-import React, { useState } from 'react'
-import { type Key, useInput } from 'ink'
+import React from 'react'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import {
   HelpScreen,
-  helpPageStep,
+  helpFooterText,
   layoutHelp,
   KEY_RELEASE_TEXT,
-  type HelpPageKeys,
 } from '@gfargo/tsoundkit/ink'
 import {
   currentLayout,
@@ -14,18 +12,18 @@ import {
   LAYOUT_ROWS,
   type Layout,
 } from '../band/layout.js'
-import { keysFor, layoutKey } from './keys.js'
+import { keysFor, layoutKey, layoutShiftKey } from './keys.js'
 import { ink } from './theme.js'
 
 /**
-The help line for 8, the grid new notes snap to, and *, which snaps the
-notes already on the track to it. The help screen adds the grid it's on now.
-It stays short enough to keep the help on one page at 80 by 24.
+The help line for 5, 8 and *: the click, the grid new notes snap to, and
+snapping the notes already on the track to it. The help screen adds the
+grid it's on now.
 */
-const GRID_ENTRY = 'grid (new notes), snap'
+const GRID_ENTRY = 'click, grid, snap'
 
 const gridEntry = (quantize: string | undefined): string =>
-  quantize === undefined ? GRID_ENTRY : `grid ${quantize} (new notes), snap`
+  quantize === undefined ? GRID_ENTRY : `click, grid ${quantize}, snap`
 
 type HelpSections = ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -36,7 +34,8 @@ Every key, in four groups, for a keyboard layout. The keys tBand shares with
 the other apps (tPiano, tDrums, tBass, tSampler and tSynth) are written from
 the shared key map, so the help always names the keys that work; the play
 keys, the pads and tBand's own keys are the layout's. Letter keys are
-written as capitals, as the shared key map writes them.
+written as capitals, as the shared key map writes them. Labels stay short
+enough for two columns, so the help is one page at 80 by 24.
 */
 export const helpSectionsFor = (layout: Layout): HelpSections => {
   const key = (qwerty: string) => layoutKey(qwerty, layout)
@@ -53,48 +52,47 @@ export const helpSectionsFor = (layout: Layout): HelpSections => {
     [
       'Play',
       [
-        [rows, 'play (Shift: accent)'],
+        [rows, 'play (⇧ accent)'],
         ['1–4', 'pick a track'],
-        [`${key(',')} ${key('.')}  [ ]`, 'kit or set (heard), octave'],
-        ['← →', 'tone (⇧ bigger steps)'],
-        ['↑ ↓', 'echo, reverb (⇧ bigger)'],
+        [`${key(',')} ${key('.')}`, 'kit or set, heard'],
+        ['[ ]', 'octave'],
+        ['← → ↑ ↓', 'tone, space (⇧ more)'],
         ['6  7', 'mute / solo'],
-        ['/', 'next scene, at a bar line'],
-        ['`', 'piano roll: below, beside, off'],
+        [key('p'), 'hear the last pad'],
+        [`${keysFor('sampleSets')}  ~`, 'sample sets, roll'],
       ],
     ],
     [
       'Loop',
       [
-        [keysFor('record'), 'record / close / overdub'],
+        [keysFor('record'), 'rec / close / overdub'],
         [keysFor('playStop'), 'play / stop'],
-        [
-          `${keysFor('takeBackNote')}  ${keysFor('bringBack')}`,
-          'take back a note / bring back (Delete: layer)',
-        ],
+        [keysFor('takeBackNote'), 'take back a note'],
+        ['Delete', 'take back a layer'],
+        [keysFor('bringBack'), 'bring back'],
         [`${keysFor('clear')}  |`, 'clear track / all (×2)'],
         [
           `${keysFor('tempoDown', 'tempoUp')}  ${keysFor('tapTempo')}`,
-          'tempo (Shift: ±5), tap it',
+          'tempo (⇧ ±5), tap',
         ],
-        [`${keysFor('click')}  9`, 'click, scale'],
-        [`${keysFor('quantize')}  ${keysFor('snapLoop')}`, GRID_ENTRY],
+        [keysFor('click', 'quantize', 'snapLoop'), GRID_ENTRY],
+        [`${keysFor('exportMidi')}  (`, 'export scene, scale'],
       ],
     ],
     [
       'Screens',
       [
-        ['Tab', 'next screen (⇧Tab back)'],
+        ['Tab', 'next screen (⇧ back)'],
         [key('o'), 'Sound: shape the sound'],
-        [key('k'), 'Song: name, open, export'],
+        [key('k'), 'Song: name, open, save'],
         [key('i'), 'Convert: audio, MIDI'],
         [key(';'), 'Layers: mute, delete'],
-        [key("'"), 'Scenes: add, copy, switch'],
-        [`${key('p')}  { }  ${key('l')}`, 'Sound: pad, section, reset'],
-        [keysFor('silence'), 'back, or silence'],
-        [keysFor('help'), 'this help'],
-        [keysFor('suspend'), 'suspend (fg comes back)'],
-        [keysFor('quit'), 'quit (it saves as you go)'],
+        [key("'"), 'Scenes: add, switch'],
+        [layoutShiftKey("'", layout), 'next scene, at a bar'],
+        ['{ } PgUp PgDn', 'Sound: next part'],
+        [key('l'), 'Sound: reset a setting'],
+        [`? /  ${keysFor('silence')}`, 'help; back, silence'],
+        [`${keysFor('suspend')} ${keysFor('quit')}`, 'suspend, quit'],
       ],
     ],
     [
@@ -151,9 +149,19 @@ export type HelpProps = {
   The grid recorded notes snap to now.
   */
   readonly quantize?: string
+  /**
+  Problems still standing, such as from start-up, so they can be found
+  again after Esc hid them.
+  */
+  readonly problems?: readonly string[]
 }
 
-const notesFor = (synced: boolean | undefined, mode: InputMode): string[] => [
+const notesFor = (
+  synced: boolean | undefined,
+  mode: InputMode,
+  problems: readonly string[] = []
+): string[] => [
+  ...problems,
   ...(synced ? [SYNC_NOTE] : []),
   KEY_RELEASE_TEXT[mode],
 ]
@@ -167,65 +175,50 @@ export const helpPages = ({
   mode,
   synced,
   quantize,
+  problems,
 }: HelpProps): number =>
   layoutHelp(helpSections(quantize), {
     width,
     height,
-    notes: notesFor(synced, mode),
+    notes: notesFor(synced, mode, problems),
   }).pages.length
 
-/**
-Which way a key turns the help's pages: Page Up back, Page Down on. ↑ ↓
-are left to echo and reverb, which still work while the help is open.
-*/
-export const helpPageKey = (key: Key): -1 | 0 | 1 =>
-  (key.pageUp || key.pageDown) && !key.ctrl && !key.meta ? helpPageStep(key) : 0
+const NONE: readonly string[] = []
 
 /**
-The keys the help's page line names, back then on: the ones that turn its
-pages, not the ↑ ↓ it would name by default, which shape the sound here.
-*/
-export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
-
-/**
-The footer while the help is open.
+The footer while the help is open: the keys that turn its pages, when it
+has more than one, and the keys that close it.
 */
 export const helpFooter = (props: HelpProps): string =>
-  helpPages(props) > 1
-    ? '? or Esc closes help  PgUp PgDn turn pages'
-    : '? or Esc closes help'
+  helpFooterText(helpPages(props))
 
 /**
 Every key, in as many columns as fit, on as many pages as the height needs.
-↑ ↓ still shape the sound while the help is open, so it turns its pages on
-Page Up and Page Down only, and opens on the first page each time.
+The controls turn its pages (↑ ↓ Page Up Page Down, when it has more than
+one) and keep every other key but the ones that close it from acting
+behind it. It opens on the first page each time.
 */
-export default function Help(props: HelpProps) {
-  const { width, height, mode, synced, quantize } = props
+export default function Help(props: HelpProps & { readonly page?: number }) {
+  const {
+    width,
+    height,
+    mode,
+    synced,
+    quantize,
+    problems = NONE,
+    page = 0,
+  } = props
   const pages = helpPages(props)
-  const [page, setPage] = useState(0)
-  useInput(
-    (_input, key) => {
-      const step = helpPageKey(key)
-      if (step !== 0) {
-        // The window may have grown since, leaving fewer pages.
-        setPage((previous) =>
-          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
-        )
-      }
-    },
-    { isActive: pages > 1 }
-  )
   return (
     <HelpScreen
       sections={helpSections(quantize)}
       width={width}
       height={height}
-      notes={synced ? [SYNC_NOTE] : []}
+      notes={[...problems, ...(synced ? [SYNC_NOTE] : [])]}
       keyRelease={mode}
       keyColor={ink('cyan')}
-      page={Math.min(page, pages - 1)}
-      pageKeys={HELP_PAGE_KEYS}
+      page={Math.max(0, Math.min(page, pages - 1))}
+      isActive={false}
     />
   )
 }

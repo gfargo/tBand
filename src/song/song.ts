@@ -656,20 +656,36 @@ export const loadSong = (file: string, defaults?: SongDefaults): Song =>
   parseSong(fs.readFileSync(file, 'utf8'), defaults)
 
 /**
-A file name for the song in the songs folder.
+A file name for the song in the songs folder. A song saved before names
+kept their letters in other scripts is still found under its old name.
 */
-export const songFile = (name: string): string =>
-  path.join(songsDirectory(), `${fileSlug(name, 'untitled')}.json`)
+export const songFile = (name: string): string => {
+  const file = path.join(songsDirectory(), `${fileSlug(name, 'untitled')}.json`)
+  const old = path.join(songsDirectory(), `${asciiSlug(name, 'untitled')}.json`)
+  return old !== file && !fs.existsSync(file) && fs.existsSync(old) ? old : file
+}
 
 /**
-A name for a file: lower case letters and digits joined by dashes. A name
-with none of those, such as one in another script, gets a short hash of
-itself, so two such names never share a file.
+A name for a file: letters and digits, in any script and lower case, joined
+by dashes, so "Mañana" is mañana and 夜曲 stays 夜曲. A name with none, such as
+one of emoji, gets a short hash of itself, so two such names never share a
+file.
 */
-export const fileSlug = (name: string, fallback: string): string => {
+export const fileSlug = (name: string, fallback: string): string =>
+  slugOf(name, /[^\p{Letter}\p{Mark}\p{Number}]+/gv, fallback)
+
+/**
+The file name songs had before names kept their letters in other scripts:
+a-z and 0-9 only.
+*/
+const asciiSlug = (name: string, fallback: string): string =>
+  slugOf(name, /[^\da-z]+/gv, fallback)
+
+const slugOf = (name: string, drop: RegExp, fallback: string): string => {
   const slug = name
+    .normalize('NFC')
     .toLowerCase()
-    .replaceAll(/[^\da-z]+/gv, '-')
+    .replaceAll(drop, '-')
     .replaceAll(/^-|-$/gv, '')
   if (slug !== '') {
     return slug

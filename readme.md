@@ -53,40 +53,43 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | ![Playing the lead track in C minor](media/tband-play-lead.svg) | ![The chords track, one chord per scale degree](media/tband-play-chords.svg) |
 
-| Keys                        | What they do                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `1`–`4`                     | Pick a track                                                                    |
-| `Tab`                       | Next screen: Play, Sound, Song, Convert, Layers, Scenes (`Shift+Tab` goes back) |
-| `,` `.`                     | Previous / next sound, slice sets included                                      |
-| `[` `]`                     | Octave down / up                                                                |
-| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)                                 |
-| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)                                  |
-| `6` / `7`                   | Mute / solo the track                                                           |
-| `Enter`                     | Record, close the loop, stop or start overdubbing                               |
-| `Space`                     | Play / stop                                                                     |
-| `Backspace`                 | Take back the last note recorded on this track                                  |
-| `Delete`, `Shift+Backspace` | Take back the last layer                                                        |
-| `Ctrl+Y`                    | Bring back what was taken back, newest first                                    |
-| `\` / `\|`                  | Clear the track / clear the scene (press twice)                                 |
-| `-` `=`                     | Tempo down / up (`Shift`: ±5)                                                   |
-| `0`                         | Tap the tempo                                                                   |
-| `5` `8` `9`                 | Metronome click, grid for new notes, scale                                      |
-| `*`                         | Snap the track's notes to the grid (`Shift`+`8`)                                |
-| `O` `K` `I`                 | The Sound, Song and Convert screens                                             |
-| `;`                         | The Layers screen: mute or delete any take                                      |
-| `'`                         | The Scenes screen: add, copy and switch loops                                   |
-| `/`                         | Next scene, on the next bar                                                     |
-| `` ` ``                     | Piano roll below or beside the keys, or hidden                                  |
-| `?`                         | Show every key                                                                  |
-| `Esc`                       | Back, or silence everything                                                     |
-| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                                      |
-| `Ctrl+C`                    | Quit (your song is already saved)                                               |
+| Keys                        | What they do                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `1`–`4`                     | Pick a track                                                                          |
+| `Tab`                       | Next screen: Play, Sound, Song, Convert, Layers, Scenes (`Shift+Tab` goes back)       |
+| `,` `.`                     | Previous / next sound, slice sets included (an edited sound: `Ctrl+Y` brings it back) |
+| `[` `]`                     | Octave down / up                                                                      |
+| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)                                       |
+| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)                                        |
+| `6` / `7`                   | Mute / solo the track                                                                 |
+| `Enter`                     | Record, close the loop, stop or start overdubbing                                     |
+| `Space`                     | Play / stop                                                                           |
+| `Backspace`                 | Take back the last note recorded on this track                                        |
+| `Delete`, `Shift+Backspace` | Take back the last layer                                                              |
+| `Ctrl+Y`                    | Bring back what was taken back, newest first                                          |
+| `\` / `\|`                  | Clear the track / clear the scene (press twice; `Backspace` takes it back)            |
+| `-` `=`                     | Tempo down / up (`Shift`: ±5)                                                         |
+| `0`                         | Tap the tempo                                                                         |
+| `5` `8`                     | Metronome click, grid for new notes                                                   |
+| `*`                         | Snap the track's notes to the grid (`Shift`+`8`)                                      |
+| `9`                         | Export the scene as a MIDI file and a WAV, side by side                               |
+| `(`                         | Change the scale (`Shift`+`9`)                                                        |
+| `O` `K` `I`                 | The Sound, Song and Convert screens                                                   |
+| `;`                         | The Layers screen: mute or delete any take                                            |
+| `'`                         | The Scenes screen: add, copy and switch loops                                         |
+| `"`                         | Next scene, on the next bar (`Shift`+`'`)                                             |
+| `` ` ``                     | Pick a sample set for the selected track                                              |
+| `~`                         | Piano roll below or beside the keys, or hidden (`Shift`+`` ` ``)                      |
+| `?` `/`                     | Show every key                                                                        |
+| `Esc`                       | Back, or silence everything                                                           |
+| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                                            |
+| `Ctrl+C`                    | Quit (your song is already saved)                                                     |
 
-The help lays every key out in as many columns as fit. In a small window it goes on over more pages: `PgUp` `PgDn` turn them, since `↑` `↓` still change the echo and reverb, and every other key still works while it's open.
+The help lays every key out in as many columns as fit. In a small window it goes on over more pages: `↑` `↓` or `PgUp` `PgDn` turn them. While it's open, the keys behind it do nothing: `?` or `Esc` closes it, and `Ctrl+C` and `Ctrl+Z` work as ever. The keys `9`, `` ` `` and `/` do what they do in tPiano, tDrums, tBass, tSampler and tSynth; tBand's own keys that used to be there are on the same key with `Shift`.
 
 ![The tBand help screen, with the keys grouped into Play, Loop, Screens and Drum pads](media/tband-help.svg)
 
-Track rows show `M` or `S` only while a track is muted or soloed. On a white or pale terminal, set `"theme": "light"` in your [settings file](#settings) for darker colors that read on it. Set `NO_COLOR` to draw without colors, whichever theme you use; the playhead, lit keys and the chosen item then show in reverse video instead.
+Track rows show `M` or `S` only while a track is muted or soloed. tBand asks the terminal for its background as it starts and picks darker colors for a white or pale one; set `"theme"` to `"light"` or `"dark"` in your [settings file](#settings) to choose. Set `NO_COLOR` to draw without colors, whichever theme you use; the playhead, lit keys and the chosen item then show in reverse video instead.
 
 ### Sounds
 
@@ -101,7 +104,7 @@ Track rows show `M` or `S` only while a track is muted or soloed. On a white or 
 
 ### Slice sets
 
-Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tSampler) show up at the end of each track's sound list as `Set:` and the set's name, so `,` and `.` reach them like any other sound, and `tband kits` lists them. When `,` or `.` lands on a set, tBand plays up to two seconds of its first slice on the track, through its effects and at its volume, so you hear the set as it will play. A muted track plays no preview, nor does one left out while another track is soloed, and tBand says why. `tband kits` describes each set the way every tSoundKit app's set picker does, such as `instrument, 3 slices, C3–C5`. tBand has no set picker of its own: `` ` `` stays on the piano roll.
+Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tSampler) show up at the end of each track's sound list as `Set:` and the set's name, so `,` and `.` reach them like any other sound, and `tband kits` lists them. When `,` or `.` lands on a set, tBand plays up to two seconds of its first slice on the track, through its effects and at its volume, so you hear the set as it will play. A muted track plays no preview, nor does one left out while another track is soloed, and tBand says why. `tband kits` describes each set the way every tSoundKit app's set picker does, such as `instrument, 3 slices, C3–C5`. `` ` `` opens the same set picker as the other apps, for the selected track: `↑` `↓` play each set as you pass it, `Tab` picks pitched or a slice a key on bass, chords and lead, and `Enter` loads it.
 
 - **On drums,** a set of hits is a kit: slice 1 on the kick, then the snare, clap, rim, hat, open hat, low, mid and high toms, crash, ride and cowbell. Pads with no slice keep the Circuit sound, and slices past the twelfth are left out. Tune, decay, level and pan each pad as on any kit.
 - **On bass, chords and lead,** a set plays as an instrument: each note plays the slice nearest to it, pitched up or down to the note, up to three octaves away. Instrument sets, whose slices know their notes, come first in the list; a set of hits plays too, from its first slice at middle C. On the Sound screen, `Play as` switches to `keys`, with slice 1 on C3, slice 2 on the key above and so on (the chromatic scale reaches every slice), and `Release`, `Velocity` and `Mono` shape how the slices play. The effects work as on any sound, and chords play a slice for each note.
@@ -118,15 +121,15 @@ Sets live in the folder every tSoundKit app shares: `~/.config/tsoundkit/slices`
 4. Pick another track with `1`–`4` and play: recording follows the track you pick. Press `Enter` to stop recording while the loop plays on, and `Enter` again to record more. The footer always says what `Enter` does next.
 5. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer. `Ctrl+Y` brings back what you took back, newest first, until you record something new. `Space` stops the loop, and starts it again without recording.
 
-Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press, and `Ctrl+Y` brings it back. The track row shows `3/4 layers` while one of four is muted.
+Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press within three seconds (any other key drops the question), and `Ctrl+Y` brings it back. The track row shows `3/4 layers` while one of four is muted, and the count once a track has two layers or more.
 
-New notes snap to the quantize grid as you record them: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid (`q 1/16`), and the one you pick is where your next new song starts too. Changing the grid leaves notes already recorded where they are. To snap those too, press `*` (`Shift`+`8`): every note on the selected track, in the scene playing, moves to the nearest step of the grid, keeping its length, as if you'd played it on the grid. A note that would land past the loop's end wraps to its start. `Backspace` puts them back where you played them, in one go, and `Ctrl+Y` snaps them again. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
+New notes snap to the quantize grid as you record them: 1/16 to start with, and `8` steps through 1/32, Off for your own timing, 1/4, 1/8 and back to 1/16. The header shows the grid when it isn't 1/16 (`q 1/8`), and the one you pick is where your next new song starts too. Changing the grid leaves notes already recorded where they are. To snap those too, press `*` (`Shift`+`8`): every note on the selected track, in the scene playing, moves to the nearest step of the grid, keeping its length, as if you'd played it on the grid. A note that would land past the loop's end wraps to its start. `Backspace` puts them back where you played them, in one go, and `Ctrl+Y` snaps them again. The loop bar at the top shows where you are, and each track's lane shows its notes as they go by.
 
 ![Playing the drums track over the loop](media/tband-play-drums.svg)
 
 ### Piano roll
 
-Press `` ` `` to see the selected track's loop as a piano roll under the keys, again to move it beside them, and again to hide it. Each note gets a row, named for the song's key, with the notes outside the key dimmed; on the drums track each pad the loop uses gets a row. Bar numbers run along the top with `│` at each bar, `┊` at each beat and `·` on the grid. Notes in the newest layer, the one `Delete` takes back, start with `●` and hold with `━`; older ones with `•` and `─`. Accents start with `◆` (`♦` in an older layer). While the loop plays, `▼` over the bar numbers marks where it is (red while recording) and the notes sounding show in reverse video; the names of notes you hold light up. The roll shrinks to fit: when it has more notes than rows, neighbouring notes share a row (`F2+`), the keys go down to one line each to make room, and beside the keys becomes below them in a narrow window. When even a small roll has no room, it hides and says so. Muted layers don't show, as they don't play.
+The selected track's loop shows as a piano roll under the keys whenever it fits. Press `~` to move it beside them, again to hide it, and again to bring it back below; tBand remembers where you left it. Each note gets a row, named for the song's key, with the notes outside the key dimmed; on the drums track each pad the loop uses gets a row. Bar numbers run along the top with `│` at each bar, `┊` at each beat and `·` on the grid. Notes in the newest layer, the one `Delete` takes back, start with `●` and hold with `━`; older ones with `•` and `─`. Accents start with `◆` (`♦` in an older layer). While the loop plays, `▼` over the bar numbers marks where it is (red while recording) and the notes sounding show in reverse video; the names of notes you hold light up. The roll shrinks to fit: when it has more notes than rows, neighbouring notes share a row (`F2+`), the keys go down to one line each to make room, and beside the keys becomes below them in a narrow window. When even a small roll has no room, it hides and says so. Muted layers don't show, as they don't play.
 
 ![The chords track's two-bar loop on a piano roll under the keys, one row per note, with the chords sounding in reverse video](media/tband-roll.svg)
 
@@ -139,7 +142,7 @@ A song can hold up to eight scenes, each a loop of its own with its own layers o
 - `Delete` (or `Shift+Backspace`) deletes the chosen scene on a second press. The scene playing can only go while the loop is stopped.
 - `Backspace` takes back the last scene added, copied or deleted. A scene you've recorded into since it was added stays.
 
-`/` picks the next scene from any screen, and pressing it again while one waits moves on to the one after. The loop bar shows `scene 1/3 → 2` until it starts. Recording stops when the scene changes, and what you recorded stays in the scene you played it in. A key change moves the notes in every scene; `|` clears only the scene playing.
+`"` picks the next scene from any screen, and pressing it again while one waits moves on to the one after. The loop bar shows `scene 1/3 → 2` until it starts. Recording stops when the scene changes, and what you recorded stays in the scene you played it in. A key change moves the notes in every scene; `|` clears only the scene playing.
 
 Songs with more than one scene save every scene and open on the one that was playing. Songs from earlier versions open as one scene. Export and bounce write the scene playing, and `tband export --scene 2` picks another.
 
@@ -295,7 +298,8 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 | `convertBars`  | The longest loop a conversion sets, 1 to 32 bars, as `--bars` (8 unless set)                                                        |
 | `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)                                                                 |
 | `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing))                                                   |
-| `theme`        | `light` for a white or pale terminal; `dark` keeps tBand's usual colors                                                             |
+| `theme`        | `auto` (the default) reads the terminal's background; `light` for a white or pale terminal; `dark` keeps tBand's usual colors       |
+| `roll`         | Where the piano roll goes: `below` or `beside` the keys, or `off`. `~` changes it and tBand keeps your choice here                  |
 
 ```json
 {
@@ -322,7 +326,7 @@ Terminals that report key releases:
 
 Everywhere else every key still plays, and tBand estimates releases from your keyboard's auto-repeat. Keys that reach tBand together, such as a note and Space pressed at once, each still count. The help screen shows which mode you're in.
 
-tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18. Rather than cut a word in half, the header leaves out the sound player, then the click, the grid and the scale, and drum pads and sus chords take shorter names:
+tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18. Rather than cut a word in half, the header shows only what's unusual (the grid away from 1/16, the click while it's on, `→ tFx` while tBand sends to tFx) and leaves out the tFx link, then the click, the grid and the scale; a sound problem such as `sound: off` always stays, and drum pads and sus chords take shorter names:
 
 ![tBand in a 64-column window](media/tband-narrow.svg)
 

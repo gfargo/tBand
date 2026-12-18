@@ -32,10 +32,23 @@ export const songCounter = (
   now: () => number = Date.now
 ): (() => number) => {
   let counted:
-    | { directory: string; modified: number; at: number; count: number }
+    | {
+        directory: string
+        modified: number
+        at: number
+        count: number
+        checked: number
+      }
     | undefined
   return () => {
     const directory = songsDirectory()
+    const at = now()
+    // The Song screen asks on every frame: look at the folder at most
+    // every quarter second, not on every draw.
+    if (counted?.directory === directory && at - counted.checked < 250) {
+      return counted.count
+    }
+
     let modified = -1
     try {
       modified = fs.statSync(directory).mtimeMs
@@ -43,15 +56,15 @@ export const songCounter = (
       // No songs folder yet.
     }
 
-    const at = now()
     if (
       counted?.directory !== directory ||
       counted.modified !== modified ||
       at - counted.at >= 1000
     ) {
-      counted = { directory, modified, at, count: read().length }
+      counted = { directory, modified, at, count: read().length, checked: at }
     }
 
+    counted.checked = at
     return counted.count
   }
 }
@@ -199,3 +212,13 @@ export const SONG_ITEMS: readonly SongItem[] = [
     },
   },
 ]
+
+/**
+Whether Enter does something on the Song screen's row `item`: runs an
+action or opens the name line or the song list. On a setting it does
+nothing.
+*/
+export const songItemRuns = (item: number): boolean => {
+  const row = SONG_ITEMS[item]
+  return row?.action !== undefined || row?.opens !== undefined
+}

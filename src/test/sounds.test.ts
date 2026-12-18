@@ -12,6 +12,7 @@ import { drumSounds, loadDrumFolder } from '../sounds/drums.js'
 import { LIBRARY } from '../sounds/library.js'
 import { sanitizeSound } from '../sounds/sanitize.js'
 import { addSampleKit, loadUserKits, soundsFor } from '../sounds/user-kits.js'
+import { kitName } from '../ui/tracks.js'
 import { RATE } from './helpers.js'
 
 test('every library sound passes the check unchanged', (t) => {
@@ -247,4 +248,45 @@ test('a --samples file too long or not a WAV is skipped with a reason', (t) => {
   } finally {
     fs.rmSync(directory, { recursive: true })
   }
+})
+
+test(', and . leave an edited sound at once, say so, and Ctrl+Y brings it back', (t) => {
+  const band = new Band(RATE)
+  band.selectTrack(1)
+  const { name } = band.trackState.sound
+  t.false(band.isEdited())
+  band.trackState.sound.volume /= 2
+  band.soundEdited()
+  t.true(band.isEdited())
+  t.is(band.soundName(), `${name}*`)
+  const { volume } = band.trackState.sound
+  band.stepSound(1)
+  t.not(band.trackState.sound.name, name)
+  t.false(band.isEdited())
+  t.regex(
+    band.message ?? '',
+    new RegExp(
+      String.raw`in place of your edited ${name} \(Ctrl\+Y brings it back\)`,
+      'v'
+    )
+  )
+  band.bringBack()
+  t.is(band.trackState.sound.name, name)
+  t.is(band.trackState.sound.volume, volume)
+  t.true(band.isEdited())
+  t.is(band.message, `Bass: your edited ${name} is back`)
+  // An unedited sound steps on as before, with nothing to bring back.
+  band.selectTrack(2)
+  band.stepSound(1)
+  t.notRegex(band.message ?? '', /edited/v)
+})
+
+test('a kit name is cut by the cells it takes, keeping the edited mark', (t) => {
+  const named = (name: string, edited: boolean) => ({
+    soundName: () => (edited ? `${name}*` : name),
+    isEdited: () => edited,
+  })
+  t.is(kitName(named('東京ドラムキット', false), 0), '東京ドラム…')
+  t.is(kitName(named('Round Sub', true), 0), 'Round Sub*')
+  t.is(kitName(named('A very long kit name', true), 0), 'A very lon…*')
 })

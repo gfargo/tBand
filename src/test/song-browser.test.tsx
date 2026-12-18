@@ -5,6 +5,7 @@ import process from 'node:process'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { setReportsKeyText } from '@gfargo/tsoundkit/keys'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
 import {
@@ -404,6 +405,20 @@ test('typed text follows Shift and Caps Lock as the terminal sends them', (t) =>
   t.is(typedText('ab', inkKey()), 'ab')
 })
 
+test.serial(
+  'with the text each key types, a name keeps what the layout typed',
+  (t) => {
+    setReportsKeyText(true)
+    try {
+      // "/" is Shift+7 on a German keyboard: it stays "/", not "?".
+      t.is(typedText('/', inkKey({ shift: true, eventType: 'press' })), '/')
+      t.is(typedText('Ä', inkKey({ shift: true, eventType: 'press' })), 'Ä')
+    } finally {
+      setReportsKeyText(undefined)
+    }
+  }
+)
+
 test('typing a name and Enter in one read renames', (t) => {
   const band = new Band(RATE, { ...newSong(), name: 'Old' })
   const controls = onItem(band, 'Name')
@@ -429,8 +444,8 @@ test('the song list draws the filter, the count and each song', (t) => {
     const frame = lastFrame()!.split('\n')
     unmount()
     t.regex(frame[0]!, /^Open › nig {3}2\/3$/v)
-    t.regex(frame[1]!, /^ {2}Night drive\s+1 bar {2}just now$/v)
-    t.regex(frame[2]!, /^▶ Night bus\s+1 bar {2}2 h ago$/v)
+    t.regex(frame[1]!, /^ Night drive\s+1 bar {2}just now$/v)
+    t.regex(frame[2]!, /^ Night bus\s+1 bar {2}2 h ago$/v)
     t.is(frame.length, 3)
   })
 })
@@ -500,7 +515,7 @@ test('a long name is cut to fit beside its details', (t) => {
     const row = lastFrame()!.split('\n', 2)[1]!
     unmount()
     t.true(row.length <= MIN_COLUMNS - 2)
-    t.regex(row, /^▶ A very long song name that go… +1 bar {2}just now$/v)
+    t.regex(row, /^ A very long song name that goe… +1 bar {2}just now$/v)
   })
 })
 
@@ -536,7 +551,7 @@ test.serial('the app shows the song list and its footer', async (t) => {
       await wait()
     }
 
-    t.regex(lastFrame()!, /▶ Open song {4}2 saved \(Enter lists them\) Enter/v)
+    t.regex(lastFrame()!, / Open song {4}2 saved \(Enter lists them\) Enter/v)
     stdin.write('\r')
     await wait()
     stdin.write('bus')
@@ -544,10 +559,10 @@ test.serial('the app shows the song list and its footer', async (t) => {
     const frame = lastFrame()!
     unmount()
     t.regex(frame, /Open › bus {3}1\/2/v)
-    t.regex(frame, /▶ Night bus/v)
+    t.regex(frame, / Night bus/v)
     t.regex(
       frame,
-      /Type to filter {2}↑↓ choose {2}Enter open {2}⌫ delete {2}Esc back/v
+      /Type to filter {2}↑↓ choose {2}Enter open {2}⌫ erase {2}Esc back/v
     )
   } finally {
     if (before === undefined) {
@@ -565,7 +580,7 @@ test('the typing footers fit the narrowest window', (t) => {
 
   t.is(
     typingFooter('rename', 98),
-    'Type a name  Enter rename  ⌫ delete  Ctrl+U clear  Esc keep'
+    'Type a name  Enter rename  ⌫ erase  Ctrl+U clear  Esc keep'
   )
 })
 
@@ -573,7 +588,7 @@ test('the help says the Song screen names and opens songs', (t) => {
   const screens = new Map(
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1]
   )
-  t.is(screens.get('K'), 'Song: name, open, export')
+  t.is(screens.get('K'), 'Song: name, open, save')
 })
 
 test('exports are named after the song, in any script', (t) => {
@@ -583,10 +598,12 @@ test('exports are named after the song, in any script', (t) => {
   }
 
   t.regex(base('Morning Jam!'), /^tband-morning-jam-\d{8}-\d{6}$/v)
-  const night = base('夜曲')
-  t.regex(night, /^tband-untitled-[\da-f]{8}-\d{8}-\d{6}$/v)
-  // Two names in another script don't share a file.
-  t.not(night.slice(0, 23), base('朝').slice(0, 23))
+  t.regex(base('夜曲'), /^tband-夜曲-\d{8}-\d{6}$/v)
+  t.regex(base('Mañana'), /^tband-mañana-\d{8}-\d{6}$/v)
+  const emoji = base('🎸')
+  t.regex(emoji, /^tband-untitled-[\da-f]{8}-\d{8}-\d{6}$/v)
+  // Two names with no letters don't share a file.
+  t.not(emoji.slice(0, 23), base('🥁').slice(0, 23))
   const band = new Band(RATE)
   t.is(path.dirname(exportBase(band)), process.cwd())
   // The export folder setting moves them.
@@ -607,6 +624,9 @@ test('Open song counts the saved songs without reading the folder every draw', (
     )
     t.is(count(), 0)
     saveSongs('One', 'Two')
+    // Draws within a quarter second don't even look at the folder.
+    t.is(count(), 0)
+    clock = 250
     t.is(count(), 2)
     for (let draw = 0; draw < 10; draw++) {
       count()
@@ -617,12 +637,44 @@ test('Open song counts the saved songs without reading the folder every draw', (
     fs.rmSync(listSongs()[0]!)
     const old = Date.now() / 1000 - 60
     fs.utimesSync(songsDirectory(), old, old)
+    clock = 500
     t.is(count(), 1)
     t.is(reads, 3)
     fs.rmSync(listSongs()[0]!)
     fs.utimesSync(songsDirectory(), old, old)
+    clock = 750
     t.is(count(), 1)
-    clock = 1000
+    clock = 1500
     t.is(count(), 0)
   })
 })
+
+test('a note held as the name line opens still ends when its key comes up', (t) => {
+  const band = new Band(RATE)
+  band.selectTrack(1)
+  const controls = new Controls({ band, initialView: 'song' })
+  const name = SONG_ITEMS.findIndex((item) => item.label === 'Name')
+  controls.set({ songItem: name })
+  controls.handleInput('z', inkKey({ eventType: 'press' }))
+  t.is([...band.heldKeys()].length, 1)
+  controls.handleInput('\r', inkKey({ return: true, eventType: 'press' }))
+  t.not(controls.getState().naming, undefined)
+  controls.handleInput('z', inkKey({ eventType: 'release' }))
+  t.is([...band.heldKeys()].length, 0)
+  controls.dispose()
+})
+
+test.serial(
+  'a name in another script keeps its letters, and an old file is still found',
+  (t) => {
+    withConfig(() => {
+      t.is(path.basename(songFile('Mañana')), 'mañana.json')
+      t.is(path.basename(songFile('夜曲')), '夜曲.json')
+      // Saved before names kept their letters: found under the old name.
+      const old = path.join(songsDirectory(), 'ma-ana.json')
+      fs.mkdirSync(songsDirectory(), { recursive: true })
+      saveSong(newSong(), old)
+      t.is(songFile('Mañana'), old)
+    })
+  }
+)

@@ -372,7 +372,7 @@ test('a tempo past what tBand plays leaves its bars alone and says so', (t) => {
   t.false(sync.inTime)
   t.deepEqual(link.sentTempos, [])
   t.is(sync.nearestBar(band.engine.frame), undefined)
-  t.regex(band.message ?? '', /can't keep in time/v)
+  t.regex(band.shownProblem() ?? '', /can't keep in time/v)
   t.is(sync.status(40), 'sync: out of time')
 
   link.emit({

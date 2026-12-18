@@ -4,7 +4,8 @@ import { render as renderTest } from 'ink-testing-library'
 import React from 'react'
 import { Band } from '../band/band.js'
 import App, { MIN_COLUMNS, MIN_ROWS, type AppProps } from '../ui/app.js'
-import Help, { helpPageKey, helpPages, helpSections } from '../ui/help.js'
+import { Controls } from '../ui/controls.js'
+import Help, { helpPages, helpSections } from '../ui/help.js'
 import { RATE } from './helpers.js'
 import { inkKey, Keys, Screen } from './terminal.js'
 
@@ -16,6 +17,7 @@ const wait = async (ms: number) =>
 const PAGE_DOWN = '\u{1B}[6~'
 const PAGE_UP = '\u{1B}[5~'
 const UP = '\u{1B}[A'
+const DOWN = '\u{1B}[B'
 
 /**
 The app at a size, with the frame after each key.
@@ -89,60 +91,36 @@ for (const [columns, rows] of SIZES) {
 test.serial('a small window says how to turn the pages', async (t) => {
   const { shown } = await frames(MIN_COLUMNS, MIN_ROWS, ['?', PAGE_DOWN])
   const [first, second] = shown
-  t.regex(first!, /more below \(page 1 of \d\)/v)
-  t.regex(first!, /PgUp PgDn turn pages/v)
+  t.regex(first!, /^ *1\/\d$/mv)
+  t.regex(first!, /PgUp PgDn turn pages {2}\? or Esc closes help/v)
   t.not(first, second)
-  t.regex(second!, /page 2 of/v)
+  t.regex(second!, /^ *2\/\d$/mv)
 })
 
 test.serial(
-  'the help names Page Up and Down, the keys that turn it',
+  '↓ and ↑ turn the pages of a help that has more than one',
   async (t) => {
-    const { shown } = await frames(MIN_COLUMNS, MIN_ROWS, [
+    const { shown, band } = await frames(MIN_COLUMNS, MIN_ROWS, [
       '?',
-      PAGE_DOWN,
-      PAGE_DOWN,
-      PAGE_DOWN,
-      PAGE_DOWN,
+      DOWN,
+      DOWN,
+      UP,
     ])
-    const pages = Number(
-      /PgDn more below \(page 1 of (?<pages>\d+)\)/v.exec(shown[0]!)?.groups?.[
-        'pages'
-      ]
-    )
-    t.true(pages > 1 && pages <= 5)
-    t.regex(
-      shown[1]!,
-      /PgUp (?:PgDn more above and below|more above) \(page 2 of/v
-    )
-    t.true(shown.at(-1)!.includes(`PgUp more above (page ${pages} of`))
-    // ↑ ↓ shape the sound here, so the help never offers them for its pages.
-    t.notRegex(shown.join('\n'), /[↑↓] more/v)
+    t.regex(shown[1]!, /^ *2\/\d$/mv)
+    t.regex(shown[2]!, /^ *3\/\d$/mv)
+    t.regex(shown[3]!, /^ *2\/\d$/mv)
+    // Behind the help, ↑ no longer shapes the sound.
+    t.is(band.trackState.space, new Band(RATE).trackState.space)
+    const back = await frames(MIN_COLUMNS, MIN_ROWS, ['?', PAGE_DOWN, PAGE_UP])
+    t.is(back.shown[0], back.shown[2])
   }
 )
 
 test.serial('a big window shows the help on one page', async (t) => {
   const { shown } = await frames(160, 40, ['?'])
-  t.notRegex(shown[0]!, /more below|PgDn/v)
+  t.notRegex(shown[0]!, /turn pages|^ *1\/\d$/mv)
   t.regex(shown[0]!, /\? or Esc closes help/v)
 })
-
-test.serial(
-  'with the help open, ↑ still shapes the sound and Page Up turns back',
-  async (t) => {
-    const { shown, band } = await frames(MIN_COLUMNS, MIN_ROWS, [
-      '?',
-      PAGE_DOWN,
-      UP,
-    ])
-    // ↑ leaves the help on the page it was on.
-    t.regex(shown[1]!, /page 2 of/v)
-    t.regex(shown[2]!, /page 2 of/v)
-    t.true(band.trackState.space > new Band(RATE).trackState.space)
-    const back = await frames(MIN_COLUMNS, MIN_ROWS, ['?', PAGE_DOWN, PAGE_UP])
-    t.is(back.shown[0], back.shown[2])
-  }
-)
 
 test.serial('the help opens on its first page again', async (t) => {
   const { shown } = await frames(MIN_COLUMNS, MIN_ROWS, [
@@ -151,7 +129,31 @@ test.serial('the help opens on its first page again', async (t) => {
     '?',
     '?',
   ])
-  t.regex(shown[3]!, /page 1 of/v)
+  t.regex(shown[3]!, /^ *1\/\d$/mv)
+})
+
+test('keys behind the help do nothing while it is open', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  controls.setHelpPages(1)
+  controls.handleInput('?', inkKey())
+  t.true(controls.getState().showHelp)
+  const before = band.trackState.tone
+  controls.handleInput('', inkKey({ rightArrow: true }))
+  controls.handleInput('o', inkKey())
+  controls.handleInput('2', inkKey())
+  controls.handleInput('z', inkKey())
+  t.is(band.trackState.tone, before)
+  t.is(controls.getState().view, 'play')
+  t.is(band.track, 0)
+  t.is([...band.heldKeys()].length, 0)
+  // On one page ↓ turns nothing and does nothing.
+  controls.handleInput('', inkKey({ downArrow: true }))
+  t.is(controls.getState().helpPage, 0)
+  // Esc closes the help, and leaves the screen it was over.
+  controls.handleInput('', inkKey({ escape: true }))
+  t.false(controls.getState().showHelp)
+  controls.dispose()
 })
 
 test.serial(
@@ -163,15 +165,6 @@ test.serial(
     t.notRegex(shown[1]!, /page \d of/v)
   }
 )
-
-test('only Page Up and Page Down turn the help', (t) => {
-  t.is(helpPageKey(inkKey({ pageDown: true })), 1)
-  t.is(helpPageKey(inkKey({ pageUp: true })), -1)
-  t.is(helpPageKey(inkKey({ downArrow: true })), 0)
-  t.is(helpPageKey(inkKey({ upArrow: true })), 0)
-  t.is(helpPageKey(inkKey({ pageDown: true, eventType: 'release' })), 0)
-  t.is(helpPageKey(inkKey({ pageDown: true, ctrl: true })), 0)
-})
 
 test('the help notes how key releases are read, and sync', (t) => {
   const { lastFrame } = renderTest(
@@ -185,4 +178,16 @@ test('the help notes how key releases are read, and sync', (t) => {
     1,
     'one page at 100x30'
   )
+})
+
+test('the help lists the problems still standing', (t) => {
+  const { lastFrame } = renderTest(
+    <Help
+      width={98}
+      height={27}
+      mode="native"
+      problems={['! No sound: install SoX']}
+    />
+  )
+  t.regex(lastFrame() ?? '', /! No sound: install SoX/v)
 })

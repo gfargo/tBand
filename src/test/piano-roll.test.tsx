@@ -233,13 +233,13 @@ test('the roll draws in its width', (t) => {
   t.regex(lines.join('\n'), /C4 {4}●━━━/v)
 })
 
-test('` moves the roll below the keys, beside them, then hides it', (t) => {
+test('~ moves the roll below the keys, beside them, then hides it', (t) => {
   t.is(nextRollSetting('off'), 'below')
   t.is(nextRollSetting('below'), 'beside')
   t.is(nextRollSetting('beside'), 'off')
-  t.true(APP_KEYS['roll']!.keys.some((key) => key.char === '`'))
+  t.true(APP_KEYS['roll']!.keys.some((key) => key.char === '`' && key.shift))
   const play = HELP_SECTIONS.find(([title]) => title === 'Play')![1]
-  t.true(play.some(([keys]) => keys === '`'))
+  t.true(play.some(([keys]) => keys.endsWith('~')))
 })
 
 const fill = (most: number) => Math.min(most, 7)
@@ -363,9 +363,9 @@ for (const [columns, rows] of [
     `the roll fits ${columns} by ${rows}, below and beside the keys`,
     async (t) => {
       const [below, beside, off] = await showPlay(columns, rows, [
-        '`',
-        '`',
-        '`',
+        '~',
+        '~',
+        '~',
       ])
       for (const { text: frame } of [below!, beside!, off!]) {
         const lines = frame.split('\n')
@@ -400,10 +400,10 @@ for (const [columns, rows] of [
 test.serial(
   'the roll follows the selected track, and says when it has nothing',
   async (t) => {
-    const [, drums] = await showPlay(100, 30, ['`', '1'])
+    const [, drums] = await showPlay(100, 30, ['~', '1'])
     t.regex(drums!.text, /Nothing on drums yet/v)
     const fresh = new Band(RATE)
-    const [empty] = await showPlay(100, 30, ['`'], fresh)
+    const [empty] = await showPlay(100, 30, ['~'], fresh)
     t.regex(empty!.text, /Record a loop to see its notes here/v)
   }
 )
@@ -419,16 +419,17 @@ test('the roll is placed for the window, with the selected track’s notes', (t)
   t.is(placed.kind === 'beside' && placed.height, 1 + 10)
 })
 
-test('Shift+` does nothing, and ` types while a name is typed', (t) => {
+test('plain ` leaves the roll alone, and ~ types while a name is typed', (t) => {
   const band = withBass()
-  const controls = new Controls({ band })
-  controls.handleInput('~', inkKey({ shift: true }))
-  t.is(controls.getState().roll, 'off')
+  const controls = new Controls({ band, initialRoll: 'off' })
   controls.handleInput('`', inkKey())
+  controls.handleInput('`', inkKey())
+  t.is(controls.getState().roll, 'off')
+  controls.handleInput('~', inkKey({ shift: true }))
   t.is(controls.getState().roll, 'below')
   controls.set({ naming: '' })
-  controls.handleInput('`', inkKey())
-  t.is(controls.getState().naming, '`')
+  controls.handleInput('~', inkKey({ shift: true }))
+  t.is(controls.getState().naming, '~')
   t.is(controls.getState().roll, 'below')
   controls.dispose()
 })
@@ -444,8 +445,8 @@ test('Controls says where the roll went for the window it was given', (t) => {
     },
   })
   controls.setRoom({ width: 70, height: 22 })
-  controls.handleInput('`', inkKey())
-  controls.handleInput('`', inkKey())
+  controls.handleInput('~', inkKey({ shift: true }))
+  controls.handleInput('~', inkKey({ shift: true }))
   t.deepEqual(asked, [
     ['below', 70],
     ['beside', 70],
@@ -461,4 +462,19 @@ test('held notes on the selected track are the ones the roll lights', (t) => {
   band.selectTrack(3)
   t.deepEqual([...band.heldNotes()], [])
   band.releaseAll()
+})
+
+test('~ hands each new roll place on, to be kept for next time', (t) => {
+  const kept: RollSetting[] = []
+  const controls = new Controls({
+    band: withBass(),
+    initialRoll: 'below',
+    onRoll(setting) {
+      kept.push(setting)
+    },
+  })
+  controls.handleInput('~', inkKey({ shift: true }))
+  controls.handleInput('~', inkKey({ shift: true }))
+  t.deepEqual(kept, ['beside', 'off'])
+  controls.dispose()
 })

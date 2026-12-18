@@ -1,7 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers'
+import { isDeepStrictEqual } from 'node:util'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { homeShort } from '@gfargo/tsoundkit/text'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
@@ -53,6 +56,7 @@ import {
   songFile,
   songsDirectory,
   storeScene,
+  type Layer,
   type Quantize,
   type RecordedEvent,
   type Scene,
@@ -121,6 +125,28 @@ keeps.
 */
 const WARM_MOST = 64
 
+/**
+A clear Backspace can take back: the layers it cleared, from which scene,
+and for | the loop length.
+*/
+type Cleared =
+  | { kind: 'track'; scene: number; track: number; layers: Layer[] }
+  | { kind: 'all'; scene: number; layers: Layer[][]; loopTicks: number }
+
+/**
+Whether `sound` differs from the kit or set it was picked as. A sound with
+nothing to compare with, such as a kit from --samples, isn't edited.
+*/
+export const soundEdited = (sound: Sound, saved: Sound | undefined): boolean =>
+  saved !== undefined && !isDeepStrictEqual(asSaved(sound), asSaved(saved))
+
+/**
+A sound as a song file keeps it, so a setting left out and one set to
+undefined compare the same.
+*/
+// eslint-disable-next-line unicorn/prefer-structured-clone -- The JSON round trip drops undefined, which a clone keeps.
+const asSaved = (sound: Sound): unknown => JSON.parse(JSON.stringify(sound))
+
 export class Band {
   song: Song
   engine: Engine
@@ -150,6 +176,11 @@ export class Band {
   */
   messageTime: number
   output: AudioOutput | undefined
+  /**
+  No sound was asked for (`--output none`), so the header says "off"
+  rather than that no player was found.
+  */
+  soundOff = false
   onChange?: () => void
   /**
   Called when the tempo changes here (a key, a tap, a song opened), not when
@@ -229,6 +260,7 @@ export class Band {
     }
 
     for (let index = 0; index < song.tracks.length; index++) {
+      this.origins[index] = this.savedSound(index)
       this.syncTrack(index)
     }
 
@@ -338,6 +370,57 @@ export class Band {
     this.changed()
   }
 
+  /**
+  Something wrong that stays until Esc hides it or it comes right (`id`):
+  no sound, a song that can't be saved, a settings file that can't be
+  read. It shows with "!" whenever no newer message is up, and the help
+  lists the ones still standing.
+  */
+  problem(text: string, { id = text }: { id?: string } = {}): void {
+    this.problems.problem(text, { id })
+    this.changed()
+  }
+
+  /**
+  The problem `id` has come right.
+  */
+  resolve(id: string): void {
+    this.problems.resolve(id)
+    this.changed()
+  }
+
+  /**
+  Esc: hide the problems showing. Returns whether there were any.
+  */
+  dismissProblems(): boolean {
+    const hidden = this.problems.dismiss()
+    if (hidden) {
+      this.changed()
+    }
+
+    return hidden
+  }
+
+  /**
+  The problems still standing, for the help: "! No sound: …".
+  */
+  recallProblems(): string[] {
+    return this.problems.recall()
+  }
+
+  /**
+  The problem the message line shows when no message is up.
+  */
+  shownProblem(): string | undefined {
+    const shown = this.problems.current()
+    return shown?.kind === 'problem' ? shown.text : undefined
+  }
+
+  /**
+  Problems, kept apart from the passing messages `say` shows.
+  */
+  private readonly problems = new MessageBoard()
+
   get trackState() {
     return this.song.tracks[this.track]!
   }
@@ -353,6 +436,7 @@ export class Band {
     }
 
     channel.setSound(state.sound)
+    this.edits[index] = soundEdited(state.sound, this.origins[index])
     // A set no track plays any more, such as one passed over with , and .,
     // is let go.
     freeUnusedSets(this.song.tracks.map((track) => track.sound))
@@ -561,13 +645,77 @@ export class Band {
   same name, for putting a setting back. Undefined when there's none, as
   for a kit made from --samples.
   */
-  savedSound(): Sound | undefined {
-    const { name } = this.trackState.sound
+  savedSound(index = this.track): Sound | undefined {
+    const { name, kind } = this.song.tracks[index]?.sound ?? {}
     // A saved kit of the same name is the newer one.
-    return this.sounds().findLast((sound) => sound.name === name)
+    return kind === undefined
+      ? undefined
+      : soundsFor(kind).findLast((sound) => sound.name === name)
   }
 
+  /**
+  Whether a track's sound has been changed on the Sound screen since it
+  was picked: it no longer matches the kit or set of its name.
+  */
+  isEdited(index = this.track): boolean {
+    return this.edits[index] ?? false
+  }
+
+  /**
+  A track's sound's name as the screens write it: with * once it's edited.
+  */
+  soundName(index = this.track): string {
+    const name = this.song.tracks[index]?.sound.name ?? ''
+    return this.isEdited(index) ? `${name}*` : name
+  }
+
+  /**
+  , and . step to the next kit or set at once. When the sound they leave
+  was edited, it is kept, the message says what went, and Ctrl+Y brings it
+  back.
+  */
   stepSound(direction: 1 | -1): void {
+    const { track } = this
+    const edited = this.isEdited() ? this.trackState.sound : undefined
+    const origin = this.origins[track]
+    this.step(direction)
+    const now = this.trackState.sound
+    if (edited === undefined || now === edited) {
+      return
+    }
+
+    this.replaced[track] = { edited, by: now, origin: origin! }
+    this.say(
+      `${this.trackLabel(track)}: ${now.name}, in place of your edited ${edited.name} (Ctrl+Y brings it back)`
+    )
+  }
+
+  /**
+  Ctrl+Y after , or . left an edited sound: put it back, as it was. Returns
+  false when there is none to bring back, or the track's sound has changed
+  since.
+  */
+  bringBackEdited(): boolean {
+    const { track } = this
+    const replaced = this.replaced[track]
+    this.replaced[track] = undefined
+    if (this.trackState.sound !== replaced?.by) {
+      return false
+    }
+
+    this.releaseAll()
+    this.stopPreview()
+    this.trackState.sound = replaced.edited
+    this.origins[track] = replaced.origin
+    this.syncTrack(track)
+    this.warmSets()
+    this.say(
+      `${this.trackLabel(track)}: your edited ${replaced.edited.name} is back`
+    )
+    return true
+  }
+
+  private step(direction: 1 | -1): void {
     const list = this.sounds()
     const current = list.findIndex(
       (sound) => sound.name === this.trackState.sound.name
@@ -667,6 +815,7 @@ export class Band {
     }
 
     this.trackState.sound = next
+    this.origins[this.track] = cloneSound(sound)
     this.syncTrack(this.track)
     this.warmSets()
     this.say(
@@ -745,6 +894,7 @@ export class Band {
     const sound = { ...cloneSound(this.trackState.sound), name }
     this.trackState.sound = sound
     const file = saveUserKit(sound)
+    this.origins[this.track] = cloneSound(sound)
     this.syncTrack(this.track)
     this.say(`Saved kit "${name}"`)
     return file
@@ -971,6 +1121,13 @@ export class Band {
   Backspace: take back the last note recorded on this track.
   */
   undo(): void {
+    this.uncleared = undefined
+    // Ctrl+Y now brings back what Backspace takes back, not a sound.
+    this.replaced[this.track] = undefined
+    if (this.unclear()) {
+      return
+    }
+
     const taken = this.looper.undoNote(this.track)
     switch (taken.result) {
       case 'note': {
@@ -1007,6 +1164,11 @@ export class Band {
   Returns where a layer brought back is in the track's layers.
   */
   bringBack(): number | undefined {
+    this.cleared = undefined
+    if (this.reclear() || this.bringBackEdited()) {
+      return undefined
+    }
+
     const back = this.looper.bringBack(this.track)
     switch (back.result) {
       case 'note': {
@@ -1070,6 +1232,11 @@ export class Band {
   Delete or Shift+Backspace: take back the newest layer on this track.
   */
   undoLayer(): void {
+    this.uncleared = undefined
+    if (this.unclear()) {
+      return
+    }
+
     this.say(
       this.looper.undoLayer(this.track)
         ? 'Took back the last layer'
@@ -1112,10 +1279,7 @@ export class Band {
       return
     }
 
-    const left = length - 1
-    this.say(
-      `Deleted layer ${index + 1} of ${length}; ${left > 0 ? left : 'none'} left`
-    )
+    this.say(`Deleted layer ${index + 1} of ${length}; Ctrl+Y brings it back`)
   }
 
   // Scenes
@@ -1338,19 +1502,140 @@ export class Band {
     this.say(`Took back scene ${edit.index + 1}`)
   }
 
+  /**
+  \ (twice): clear the selected track in the scene playing. Backspace takes
+  the clear back while nothing new is recorded on the track.
+  */
   clearTrack(): void {
-    this.looper.clearTrack(this.track)
-    this.say(`Cleared ${this.trackLabel(this.track).toLowerCase()}`)
-  }
-
-  clearAll(): void {
-    this.looper.clearAll()
+    const { track } = this
+    const { layers } = this.trackState
+    this.looper.clearTrack(track)
+    this.cleared =
+      layers.length === 0
+        ? undefined
+        : { kind: 'track', scene: this.song.scene, track, layers }
     this.say(
-      this.song.scenes.length > 1
-        ? `Cleared scene ${this.song.scene + 1}`
-        : 'Cleared the loop'
+      `Cleared ${this.trackLabel(track).toLowerCase()}${layers.length === 0 ? '' : '; Backspace takes it back'}`
     )
   }
+
+  /**
+  | (twice): clear every track in the scene playing, and the loop length.
+  Backspace takes the clear back while nothing new is recorded.
+  */
+  clearAll(): void {
+    const layers = this.song.tracks.map((track) => track.layers)
+    const { loopTicks } = this.song
+    this.looper.clearAll()
+    const what =
+      this.song.scenes.length > 1 ? `scene ${this.song.scene + 1}` : 'the loop'
+    this.cleared =
+      loopTicks === 0
+        ? undefined
+        : { kind: 'all', scene: this.song.scene, layers, loopTicks }
+    this.say(
+      `Cleared ${what}${loopTicks === 0 ? '' : '; Backspace takes it back'}`
+    )
+  }
+
+  /**
+  The clear Backspace can take back, or Ctrl+Y bring back again, while it
+  still stands: nothing recorded since, in the same scene.
+  */
+  private clearToTakeBack(): Cleared | undefined {
+    const { cleared } = this
+    if (cleared?.scene !== this.song.scene) {
+      return undefined
+    }
+
+    const untouched =
+      cleared.kind === 'track'
+        ? this.song.tracks[cleared.track]?.layers.length === 0
+        : this.song.loopTicks === 0 &&
+          this.song.tracks.every((track) => track.layers.length === 0)
+    return untouched ? cleared : undefined
+  }
+
+  /**
+  Backspace or Delete right after a clear: put back what it cleared.
+  Returns false when there is no clear to take back.
+  */
+  private unclear(): boolean {
+    const cleared = this.clearToTakeBack()
+    this.cleared = undefined
+    if (cleared === undefined) {
+      return false
+    }
+
+    if (cleared.kind === 'track') {
+      this.looper.setLayers(cleared.track, cleared.layers)
+      this.say(
+        `${this.trackLabel(cleared.track)} is back; Ctrl+Y clears it again`
+      )
+    } else {
+      this.song.loopTicks = cleared.loopTicks
+      for (const [index, layers] of cleared.layers.entries()) {
+        this.looper.setLayers(index, layers)
+      }
+
+      this.say(
+        `${this.song.scenes.length > 1 ? `Scene ${this.song.scene + 1}` : 'The loop'} is back; Ctrl+Y clears it again`
+      )
+    }
+
+    this.uncleared = cleared
+    return true
+  }
+
+  /**
+  Ctrl+Y right after a clear was taken back: clear again.
+  */
+  private reclear(): boolean {
+    const { uncleared } = this
+    this.uncleared = undefined
+    if (uncleared?.scene !== this.song.scene) {
+      return false
+    }
+
+    if (uncleared.kind === 'track') {
+      if (this.song.tracks[uncleared.track]?.layers !== uncleared.layers) {
+        return false
+      }
+
+      const { track } = this
+      this.track = uncleared.track
+      this.clearTrack()
+      this.track = track
+    } else {
+      if (this.song.loopTicks !== uncleared.loopTicks) {
+        return false
+      }
+
+      this.clearAll()
+    }
+
+    return true
+  }
+
+  /**
+  Whether each track's sound is edited, as of its last change.
+  */
+  private readonly edits: boolean[] = []
+  /**
+  The edited sound , or . left on each track, and the sound that took its
+  place, for Ctrl+Y.
+  */
+  private readonly replaced: Array<
+    { edited: Sound; by: Sound; origin: Sound } | undefined
+  > = []
+
+  /**
+  The kit or set each track's sound was picked as, to tell an edited sound.
+  */
+  private readonly origins: Array<Sound | undefined> = []
+
+  private cleared: Cleared | undefined
+  private uncleared: Cleared | undefined
 
   // Files
 
@@ -1467,6 +1752,8 @@ export class Band {
   sound output carries on.
   */
   load(file: string): void {
+    this.cleared = undefined
+    this.uncleared = undefined
     const song = loadSong(file, { quantize: this.defaultQuantize })
     this.file = file
     this.looper.stop()
@@ -1483,6 +1770,8 @@ export class Band {
     this.looper.recordTrack = 0
     this.previousChord = undefined
     for (let index = 0; index < this.song.tracks.length; index++) {
+      this.origins[index] = this.savedSound(index)
+      this.replaced[index] = undefined
       this.syncTrack(index)
     }
 
@@ -1517,6 +1806,42 @@ export class Band {
     )
     this.say(`Wrote ${path.basename(written)}`)
     return written
+  }
+
+  /**
+  The 9 key: write the scene playing as a MIDI file and a WAV, side by
+  side, named `base` with .mid and .wav. A name already taken gets a
+  number on the end, for both.
+  */
+  async exportScene(base: string): Promise<void> {
+    if (this.song.loopTicks === 0) {
+      this.say('Record a loop first, then 9 exports it')
+      return
+    }
+
+    if (this.bouncing) {
+      this.say('Already exporting')
+      return
+    }
+
+    let midi: string
+    try {
+      midi = this.exportMidi(`${base}.mid`)
+    } catch (error) {
+      this.say(`Couldn't export: ${(error as Error).message}`)
+      return
+    }
+
+    const wav = await this.bounceWav(`${midi.slice(0, -'.mid'.length)}.wav`)
+    if (wav === undefined) {
+      return
+    }
+
+    const scene =
+      this.song.scenes.length > 1 ? `scene ${this.song.scene + 1} as ` : ''
+    this.say(
+      `Exported ${scene}${path.basename(midi)} and .wav to ${homeShort(path.dirname(midi))}`
+    )
   }
 
   /**
@@ -1568,6 +1893,7 @@ export class Band {
   */
   resetTrack(index: number, sound: Sound): void {
     this.song.tracks[index] = newTrack(sound)
+    this.origins[index] = cloneSound(sound)
     this.syncTrack(index)
   }
 }

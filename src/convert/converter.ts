@@ -153,7 +153,13 @@ export class Converter implements ConvertControls {
   private part: number | undefined
   private partFor = ''
   private midi:
-    { file: string; modified: number; read: MidiFile | Error } | undefined
+    | {
+        file: string
+        modified: number
+        read: MidiFile | Error
+        checked: number
+      }
+    | undefined
 
   private readonly listeners = new Set<() => void>()
 
@@ -623,6 +629,13 @@ export class Converter implements ConvertControls {
   read.
   */
   private readMidiFile(file: string): MidiFile | Error {
+    // The screen asks on every frame: look at the file at most once a
+    // second, not on every draw.
+    const now = Date.now()
+    if (this.midi?.file === file && now - this.midi.checked < 1000) {
+      return this.midi.read
+    }
+
     let modified: number
     try {
       modified = fs.statSync(file).mtimeMs
@@ -638,9 +651,10 @@ export class Converter implements ConvertControls {
         read = error as Error
       }
 
-      this.midi = { file, modified, read }
+      this.midi = { file, modified, read, checked: now }
     }
 
+    this.midi.checked = now
     return this.midi.read
   }
 
