@@ -3,6 +3,7 @@ import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { isDeepStrictEqual } from 'node:util'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
@@ -368,6 +369,57 @@ export class Band {
 
     this.changed()
   }
+
+  /**
+  Something wrong that stays until Esc hides it or it comes right (`id`):
+  no sound, a song that can't be saved, a settings file that can't be
+  read. It shows with "!" whenever no newer message is up, and the help
+  lists the ones still standing.
+  */
+  problem(text: string, { id = text }: { id?: string } = {}): void {
+    this.problems.problem(text, { id })
+    this.changed()
+  }
+
+  /**
+  The problem `id` has come right.
+  */
+  resolve(id: string): void {
+    this.problems.resolve(id)
+    this.changed()
+  }
+
+  /**
+  Esc: hide the problems showing. Returns whether there were any.
+  */
+  dismissProblems(): boolean {
+    const hidden = this.problems.dismiss()
+    if (hidden) {
+      this.changed()
+    }
+
+    return hidden
+  }
+
+  /**
+  The problems still standing, for the help: "! No sound: …".
+  */
+  recallProblems(): string[] {
+    return this.problems.recall()
+  }
+
+  /**
+  The problem the message line shows when no message is up.
+  */
+  shownProblem(): string | undefined {
+    const shown = this.problems.current()
+    return shown?.kind === 'problem' ? shown.text : undefined
+  }
+
+  /**
+  Problems, kept apart from the passing messages `say` shows.
+  */
+  private readonly problems = new MessageBoard()
 
   get trackState() {
     return this.song.tracks[this.track]!

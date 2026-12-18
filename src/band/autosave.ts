@@ -58,8 +58,8 @@ export class Autosaver {
         }
       },
       onError: (error) => {
-        // Saving stops here, so the word stays.
-        band.say(`Couldn't save: ${error.message}`, { stay: true })
+        // Saving stops here, so the word stays until Esc.
+        band.problem(`Couldn't save: ${error.message}`, { id: 'save' })
         this.stop()
       },
     })

@@ -144,12 +144,9 @@ export class BandSync {
     this.inTime = Math.abs(this.band.song.tempo - tempo) < 0.01
     if (wasInTime && !this.inTime) {
       this.outOfTime = `The others play at ${round(tempo)} BPM; tBand goes from 40 to 240, so it can't keep in time`
-      this.band.say(this.outOfTime, { stay: true })
+      this.band.problem(this.outOfTime, { id: 'sync' })
     } else if (!wasInTime && this.inTime) {
-      if (this.band.message === this.outOfTime) {
-        this.band.say(undefined)
-      }
-
+      this.band.resolve('sync')
       this.outOfTime = undefined
     }
 

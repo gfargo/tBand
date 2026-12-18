@@ -195,3 +195,17 @@ test('changing chords keeps the notes both chords share ringing', (t) => {
   t.true(held.includes(51))
   t.true(held.includes(55))
 })
+
+test('a problem stays until Esc, behind newer messages, and the help keeps it', (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 0 })
+  band.problem('No sound: nothing to play it', { id: 'sound' })
+  t.is(band.shownProblem(), 'No sound: nothing to play it')
+  band.say('Bass: Round Sub')
+  // The message shows over it; the problem is still there for after.
+  t.is(band.shownProblem(), 'No sound: nothing to play it')
+  t.true(band.dismissProblems())
+  t.is(band.shownProblem(), undefined)
+  t.deepEqual(band.recallProblems(), ['! No sound: nothing to play it'])
+  band.resolve('sound')
+  t.deepEqual(band.recallProblems(), [])
+})

@@ -7,7 +7,7 @@ import React, {
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
-import { Box, Text, useFxState } from '@gfargo/tsoundkit/ink'
+import { Box, MessageLine, Text, useFxState } from '@gfargo/tsoundkit/ink'
 import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { SetPicker } from '@gfargo/tsoundkit/set-picker'
 import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
@@ -384,6 +384,7 @@ export default function App({
     mode: state.mode,
     synced: sync !== undefined,
     quantize: song.quantize,
+    problems: band.recallProblems(),
   }
   const pages = helpPages(help)
   useEffect(() => {
@@ -553,16 +554,45 @@ export default function App({
           </Box>
         </>
       )}
-      <Text
-        wrap="truncate-end"
-        color={state.confirm === undefined ? undefined : ink('yellow')}
-      >
-        {band.messageAt(width - 2, frame) ?? ' '}
-      </Text>
+      <MessageText band={band} state={state} width={width - 2} frame={frame} />
       <Text dimColor wrap="truncate-end">
         {state.showHelp ? helpFooter(help) : footerFor(band, state, width - 2)}
       </Text>
     </Box>
+  )
+}
+
+/**
+The message line: the newest message, a question waiting for its second
+press in the wait colour; or, with none up, a problem still standing, with
+"!", until Esc hides it.
+*/
+function MessageText({
+  band,
+  state,
+  width,
+  frame,
+}: {
+  readonly band: Band
+  readonly state: ReturnType<Controls['getState']>
+  readonly width: number
+  readonly frame: number
+}) {
+  const message = band.messageAt(width, frame)
+  const problem = message === undefined ? band.shownProblem() : undefined
+  if (problem !== undefined) {
+    return (
+      <MessageLine message={{ kind: 'problem', text: problem }} width={width} />
+    )
+  }
+
+  return (
+    <Text
+      wrap="truncate-end"
+      color={state.confirm === undefined ? undefined : ink('yellow')}
+    >
+      {message ?? ' '}
+    </Text>
   )
 }
 

@@ -965,7 +965,12 @@ export class Controls {
         } else if (this.state.view === 'play') {
           band.releaseAll()
           band.engine.now({ type: 'allOff', hard: true })
-          band.say('Silenced')
+          // Esc also hides the problems showing; the help still lists them.
+          band.say(
+            band.dismissProblems()
+              ? 'Silenced; ? lists the problems still standing'
+              : 'Silenced'
+          )
         } else {
           band.stopPreview()
           this.set({ view: 'play' })

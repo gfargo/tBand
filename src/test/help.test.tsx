@@ -179,3 +179,15 @@ test('the help notes how key releases are read, and sync', (t) => {
     'one page at 100x30'
   )
 })
+
+test('the help lists the problems still standing', (t) => {
+  const { lastFrame } = renderTest(
+    <Help
+      width={98}
+      height={27}
+      mode="native"
+      problems={['! No sound: install SoX']}
+    />
+  )
+  t.regex(lastFrame() ?? '', /! No sound: install SoX/v)
+})

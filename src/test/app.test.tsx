@@ -493,3 +493,29 @@ test.serial(
     t.regex(shown[title + 1]!, /^ {2}Key /v)
   }
 )
+
+test.serial(
+  'a problem shows with ! until Esc, and is kept for the help',
+  async (t) => {
+    const screen = new Screen(80, 24)
+    const input = new Keys()
+    const band = new Band(RATE)
+    band.problem('No sound: install SoX', { id: 'sound' })
+    const app = render(<App band={band} />, {
+      stdout: screen as unknown as NodeJS.WriteStream,
+      stdin: input as unknown as NodeJS.ReadStream,
+      stderr: screen as unknown as NodeJS.WriteStream,
+      debug: true,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    })
+    await wait(50)
+    t.regex(screen.last, /^ ! No sound: install SoX/mv)
+    input.press('\u{1B}')
+    await wait(80)
+    t.notRegex(screen.last, /! No sound/v)
+    app.unmount()
+    // The help's notes list it still.
+    t.deepEqual(band.recallProblems(), ['! No sound: install SoX'])
+  }
+)

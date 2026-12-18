@@ -682,7 +682,9 @@ band.onQuantize = (quantize) => {
   try {
     const backup = keepSettings({ quantize })
     if (backup !== undefined) {
-      band.say(`${keptBroken(backup)}; quantize ${quantize}`, { stay: true })
+      band.problem(`${keptBroken(backup)}; quantize ${quantize}`, {
+        id: 'settings',
+      })
     }
   } catch (error) {
     band.say(`Couldn't keep the grid: ${(error as Error).message}`)
@@ -716,7 +718,7 @@ if (problems.length > 0 && output.kind !== 'stream') {
 
 // Sound that stopped for good stays said; news about the player clears.
 output.onProblem = (message) => {
-  band.say(message, { stay: true })
+  band.problem(message, { id: 'sound' })
 }
 
 output.onNotice = (message) => {
@@ -732,8 +734,9 @@ if (cli.flags.sync) {
   }
 }
 
-if (notices.length > 0) {
-  band.say(notices.join(' · '), { stay: true })
+// Each start-up problem stays until Esc, and the help lists them.
+for (const notice of notices) {
+  band.problem(notice)
 }
 
 const converter = new Converter(band, {

@@ -149,9 +149,19 @@ export type HelpProps = {
   The grid recorded notes snap to now.
   */
   readonly quantize?: string
+  /**
+  Problems still standing, such as from start-up, so they can be found
+  again after Esc hid them.
+  */
+  readonly problems?: readonly string[]
 }
 
-const notesFor = (synced: boolean | undefined, mode: InputMode): string[] => [
+const notesFor = (
+  synced: boolean | undefined,
+  mode: InputMode,
+  problems: readonly string[] = []
+): string[] => [
+  ...problems,
   ...(synced ? [SYNC_NOTE] : []),
   KEY_RELEASE_TEXT[mode],
 ]
@@ -165,12 +175,15 @@ export const helpPages = ({
   mode,
   synced,
   quantize,
+  problems,
 }: HelpProps): number =>
   layoutHelp(helpSections(quantize), {
     width,
     height,
-    notes: notesFor(synced, mode),
+    notes: notesFor(synced, mode, problems),
   }).pages.length
+
+const NONE: readonly string[] = []
 
 /**
 The footer while the help is open: the keys that turn its pages, when it
@@ -186,14 +199,22 @@ one) and keep every other key but the ones that close it from acting
 behind it. It opens on the first page each time.
 */
 export default function Help(props: HelpProps & { readonly page?: number }) {
-  const { width, height, mode, synced, quantize, page = 0 } = props
+  const {
+    width,
+    height,
+    mode,
+    synced,
+    quantize,
+    problems = NONE,
+    page = 0,
+  } = props
   const pages = helpPages(props)
   return (
     <HelpScreen
       sections={helpSections(quantize)}
       width={width}
       height={height}
-      notes={synced ? [SYNC_NOTE] : []}
+      notes={[...problems, ...(synced ? [SYNC_NOTE] : [])]}
       keyRelease={mode}
       keyColor={ink('cyan')}
       page={Math.max(0, Math.min(page, pages - 1))}
