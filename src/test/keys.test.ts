@@ -164,8 +164,7 @@ test('the help names the shared keys', (t) => {
       ([keys, what]) => [what, keys]
     )
   )
-  t.is(screens.get('back, or silence'), 'Esc')
-  t.is(screens.get('this help'), '? /')
+  t.is(screens.get('help; back, silence'), '? /  Esc')
   t.is(screens.get('next scene, at a bar'), '"')
   t.is(screens.get('suspend, quit'), 'Ctrl+Z Ctrl+C')
 })

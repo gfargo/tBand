@@ -63,7 +63,7 @@ export default function SoundPanel({
               {(firstOfGroup ? parameter.group : '').padEnd(11)}
             </Text>
             <Text inverse={isSelected} bold={isSelected}>
-              {isSelected ? '▶ ' : '  '}
+              {' '}
               {parameter.label.padEnd(14)}
             </Text>
             <Text> </Text>

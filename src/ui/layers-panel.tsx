@@ -1,6 +1,7 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
+import { listWindow, moreText } from './list-window.js'
 import { ink, TRACK_COLOR } from './theme.js'
 import { laneCells, laneCellsFor } from './tracks.js'
 
@@ -49,16 +50,16 @@ export default function LayersPanel({
     0,
     ...layers.map((layer) => layerSize(layer.events.length, drums).length)
   )
-  const prefix = 2 + 3 + 2 + 5 + 2 + sizeWidth + 1
+  const prefix = 1 + 3 + 2 + 5 + 2 + sizeWidth + 1
   // Whole cells to a bar, as on the tracks' lanes.
   const cells = laneCellsFor(
     song.loopTicks / 384,
     Math.max(0, Math.min(32, width - prefix))
   )
-  const visible = Math.max(1, height - 1 - (recording ? 1 : 0))
-  const start = Math.max(
-    0,
-    Math.min(layers.length - visible, selected - Math.floor(visible / 2))
+  const { start, end, above, below } = listWindow(
+    layers.length,
+    selected,
+    Math.max(1, height - 1 - (recording ? 1 : 0))
   )
   return (
     <Box flexDirection="column">
@@ -73,7 +74,8 @@ export default function LayersPanel({
           Nothing recorded on this track yet. Each pass you record is a layer.
         </Text>
       ) : null}
-      {layers.slice(start, start + visible).map((layer, offset) => {
+      {above > 0 ? <Text dimColor>{moreText('up', above)}</Text> : null}
+      {layers.slice(start, end).map((layer, offset) => {
         const index = start + offset
         const isSelected = index === selected
         const lane = laneCells(
@@ -84,8 +86,7 @@ export default function LayersPanel({
         return (
           <Text key={index} wrap="truncate-end">
             <Text inverse={isSelected} bold={isSelected}>
-              {isSelected ? '▶ ' : '  '}
-              {String(index + 1).padStart(3)}
+              {` ${String(index + 1).padStart(3)}`}
             </Text>
             <Text>{'  '}</Text>
             <Text
@@ -107,6 +108,7 @@ export default function LayersPanel({
           </Text>
         )
       })}
+      {below > 0 ? <Text dimColor>{moreText('down', below)}</Text> : null}
       {recording ? (
         <Text color={ink('red')} wrap="truncate-end">
           {'  ● '}recording: this pass becomes layer {layers.length + 1}

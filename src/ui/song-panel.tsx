@@ -9,6 +9,7 @@ import {
   type SongMatch,
 } from '../song/browser.js'
 import type { SongBrowser } from './controls.js'
+import { listWindow, moreText } from './list-window.js'
 import { SONG_ITEMS } from './song-items.js'
 
 export type SongPanelProps = {
@@ -60,25 +61,25 @@ export default function SongPanel({
     return <NameLine band={band} naming={naming} />
   }
 
-  const visible = Math.max(3, height - 1)
-  const start = Math.max(
-    0,
-    Math.min(SONG_ITEMS.length - visible, selected - Math.floor(visible / 2))
+  const { start, end, above, below } = listWindow(
+    SONG_ITEMS.length,
+    selected,
+    Math.max(3, height - 1)
   )
   return (
     <Box flexDirection="column">
-      <Text bold>
+      <Text bold wrap="truncate-end">
         Song <Text dimColor>{band.song.name}</Text>
       </Text>
-      {SONG_ITEMS.slice(start, start + visible).map((item, offset) => {
+      {above > 0 ? <Text dimColor>{moreText('up', above)}</Text> : null}
+      {SONG_ITEMS.slice(start, end).map((item, offset) => {
         const index = start + offset
         const isSelected = index === selected
         const value = item.value(band)
         return (
           <Text key={item.label} wrap="truncate-end">
             <Text inverse={isSelected} bold={isSelected}>
-              {isSelected ? '▶ ' : '  '}
-              {item.label.padEnd(12)}
+              {` ${item.label.padEnd(12)}`}
             </Text>
             <Text> {value}</Text>
             {isSelected &&
@@ -88,6 +89,7 @@ export default function SongPanel({
           </Text>
         )
       })}
+      {below > 0 ? <Text dimColor>{moreText('down', below)}</Text> : null}
     </Box>
   )
 }
@@ -232,11 +234,11 @@ function SongList({
 }) {
   const matches = filterSongs(browser.songs, browser.filter)
   const open = path.resolve(band.songPath())
-  const visible = Math.max(1, height - 1)
   const selected = Math.min(browser.selected, matches.length - 1)
-  const start = Math.max(
-    0,
-    Math.min(matches.length - visible, selected - Math.floor(visible / 2))
+  const { start, end, above, below } = listWindow(
+    matches.length,
+    selected,
+    Math.max(1, height - 1)
   )
   const details = ({ entry }: SongMatch) => {
     const bars =
@@ -252,8 +254,8 @@ function SongList({
     return `${bars.padStart(7)}  ${when}`
   }
 
-  // Room for the name: the line less the marker and the details.
-  const room = Math.max(8, Math.min(32, width - 2 - 1 - 21))
+  // Room for the name: the line less its padding and the details.
+  const room = Math.max(8, Math.min(32, width - 1 - 1 - 21))
   return (
     <Box flexDirection="column">
       <Text wrap="truncate-end">
@@ -271,18 +273,22 @@ function SongList({
           No saved song matches. Backspace widens the search.
         </Text>
       ) : (
-        matches.slice(start, start + visible).map((match, offset) => {
-          const isSelected = start + offset === selected
-          return (
-            <Text key={match.entry.file} wrap="truncate-end">
-              <Text inverse={isSelected} bold={isSelected}>
-                {isSelected ? '▶ ' : '  '}
-                <MatchedName match={match} room={room} />
+        <>
+          {above > 0 ? <Text dimColor>{moreText('up', above)}</Text> : null}
+          {matches.slice(start, end).map((match, offset) => {
+            const isSelected = start + offset === selected
+            return (
+              <Text key={match.entry.file} wrap="truncate-end">
+                <Text inverse={isSelected} bold={isSelected}>
+                  {' '}
+                  <MatchedName match={match} room={room} />
+                </Text>
+                <Text dimColor={!isSelected}> {details(match)}</Text>
               </Text>
-              <Text dimColor={!isSelected}> {details(match)}</Text>
-            </Text>
-          )
-        })
+            )
+          })}
+          {below > 0 ? <Text dimColor>{moreText('down', below)}</Text> : null}
+        </>
       )}
     </Box>
   )

@@ -118,7 +118,7 @@ test.serial(
 
 test.serial('a big window shows the help on one page', async (t) => {
   const { shown } = await frames(160, 40, ['?'])
-  t.notRegex(shown[0]!, /PgDn|^ *1\/\d$/mv)
+  t.notRegex(shown[0]!, /turn pages|^ *1\/\d$/mv)
   t.regex(shown[0]!, /\? or Esc closes help/v)
 })
 

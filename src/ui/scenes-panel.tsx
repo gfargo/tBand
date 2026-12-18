@@ -4,6 +4,7 @@ import type { Band } from '../band/band.js'
 import { TRACK_KINDS } from '../engine/patch.js'
 import { BAR_TICKS, sceneAt, type Scene } from '../song/song.js'
 import type { SceneRow } from './controls.js'
+import { listWindow, moreText } from './list-window.js'
 import { ink, TRACK_COLOR } from './theme.js'
 
 export type ScenesPanelProps = {
@@ -44,20 +45,21 @@ export default function ScenesPanel({
   const count = song.scenes.length
   const next = looper.nextScene
   const summary = `${count} scene${count === 1 ? '' : 's'}, ${looper.running ? `scene ${song.scene + 1} playing` : `on scene ${song.scene + 1}`}${next === undefined ? '' : `, scene ${next + 1} next`}`
-  const visible = Math.max(1, height - 1)
-  const start = Math.max(
-    0,
-    Math.min(rows.length - visible, selected - Math.floor(visible / 2))
+  const { start, end, above, below } = listWindow(
+    rows.length,
+    selected,
+    Math.max(1, height - 1)
   )
   return (
     <Box flexDirection="column">
       <Text bold wrap="truncate-end">
         Scenes <Text dimColor>{summary}</Text>
       </Text>
-      {rows.slice(start, start + visible).map((row, offset) => {
+      {above > 0 ? <Text dimColor>{moreText('up', above)}</Text> : null}
+      {rows.slice(start, end).map((row, offset) => {
         const index = start + offset
         const isSelected = index === selected
-        const marker = isSelected ? '▶ ' : '  '
+        const marker = ' '
         if (row.kind !== 'scene') {
           return (
             <Text key={row.kind} wrap="truncate-end">
@@ -121,6 +123,7 @@ export default function ScenesPanel({
           </Text>
         )
       })}
+      {below > 0 ? <Text dimColor>{moreText('down', below)}</Text> : null}
     </Box>
   )
 }

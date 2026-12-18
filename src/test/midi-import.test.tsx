@@ -633,10 +633,10 @@ test('the Convert screen draws a MIDI file’s lines', async (t) => {
     frame,
     [
       'Convert audio or MIDI into notes for this track',
-      '▶ From         loop.mid',
-      '  Part         tPiano, 7 notes',
-      '  Snap notes   to C minor pentatonic',
-      '  Go           press Enter to bring it in (onto Lead)',
+      ' From         loop.mid',
+      ' Part         tPiano, 7 notes',
+      ' Snap notes   to C minor pentatonic',
+      ' Go           press Enter to bring it in (onto Lead)',
       '',
       'Pick a WAV or MIDI file, or the microphone, then press Enter.',
     ].join('\n')

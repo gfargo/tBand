@@ -64,7 +64,8 @@ test('the help writes every letter key as a capital', (t) => {
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1]
   )
   t.is(screens.get('O'), 'Sound: shape the sound')
-  t.is(screens.get('P { } L'), 'Sound: pad, part, reset')
+  t.is(screens.get('L'), 'Sound: reset a setting')
+  t.is(screens.get('{ } PgUp PgDn'), 'Sound: next part')
 })
 
 test('footers write letter keys as capitals', (t) => {

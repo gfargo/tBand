@@ -202,7 +202,8 @@ test('the help shows the keys of the layout in use', (t) => {
   t.is(dvorak.get('Layers: mute, delete'), 'S')
   t.is(dvorak.get('Scenes: add, switch'), 'N')
   t.is(dvorak.get('next scene, at a bar'), 'Shift+N')
-  t.is(dvorak.get('Sound: pad, part, reset'), 'Z { } L')
+  t.is(dvorak.get('hear the last pad'), 'Z')
+  t.is(dvorak.get('Sound: reset a setting'), 'L')
   t.is(dvorak.get('kit or set, heard'), 'W V')
   t.is(dvorak.get('kick, snare, clap, rim'), "; Q A '")
   // The help follows the layout tBand plays with.

@@ -53,7 +53,7 @@ export default function ConvertPanel({
           return (
             <Text key={item.label} wrap="truncate-end">
               <Text inverse={isSelected} bold={isSelected}>
-                {isSelected ? '▶ ' : '  '}
+                {' '}
                 {item.label.padEnd(12)}
               </Text>
               <Text> {convertValue(item.value, room)}</Text>

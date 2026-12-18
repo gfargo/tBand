@@ -404,7 +404,7 @@ test.serial('chord keys show the chord name where it fits', async (t) => {
   t.regex(wide.text, / A Cm7 +S Dm7b5 /v)
   t.regex(wide.text, / i7 +ii°7 /v)
   t.regex(wide.text, / Q Csus4 /v)
-  const short = await show(100, 20, ['3'])
+  const short = await show(100, 19, ['3'])
   t.regex(short.text, /Z i Cm +X ii° Ddim/v)
   t.notRegex(short.text, /Cm7/v)
   const narrow = await show(56, 18, ['3'])
@@ -439,3 +439,57 @@ test('the Sound footer always shows sections and reset, and fits', (t) => {
 
   t.true(soundFooter(true, 98).includes('P hear pad'))
 })
+
+test.serial(
+  'the footer stays on the last line, help open or shut',
+  async (t) => {
+    for (const [columns, rows] of [
+      [80, 24],
+      [60, 20],
+      [MIN_COLUMNS, MIN_ROWS],
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      const shut = await show(columns, rows)
+      // eslint-disable-next-line no-await-in-loop
+      const open = await show(columns, rows, ['?'])
+      t.is(lines(shut.text).length, rows, `${columns}x${rows}`)
+      t.is(lines(open.text).length, rows, `${columns}x${rows} help`)
+      t.regex(lines(shut.text).at(-1)!, /help/v)
+      t.regex(lines(open.text).at(-1)!, /closes help/v)
+    }
+  }
+)
+
+test.serial(
+  'the Song screen says how many rows are out of sight',
+  async (t) => {
+    const { text } = await show(80, 18, ['k'])
+    t.regex(text, /↓ \d+ more/v)
+    t.false(text.includes('▶'))
+  }
+)
+
+test.serial(
+  'a long song name stays on its line on the Song screen',
+  async (t) => {
+    const screen = new Screen(60, 20)
+    const input = new Keys()
+    const band = new Band(RATE)
+    band.song.name =
+      'A very long song name that goes on and on past the edge of the window'
+    const app = render(<App band={band} initialView="song" />, {
+      stdout: screen as unknown as NodeJS.WriteStream,
+      stdin: input as unknown as NodeJS.ReadStream,
+      stderr: screen as unknown as NodeJS.WriteStream,
+      debug: true,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    })
+    await wait(50)
+    const shown = lines(screen.last)
+    app.unmount()
+    const title = shown.findIndex((line) => line.includes('Song A very long'))
+    t.true(title > 0)
+    t.regex(shown[title + 1]!, /^ {2}Key /v)
+  }
+)

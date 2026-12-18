@@ -429,8 +429,8 @@ test('the song list draws the filter, the count and each song', (t) => {
     const frame = lastFrame()!.split('\n')
     unmount()
     t.regex(frame[0]!, /^Open › nig {3}2\/3$/v)
-    t.regex(frame[1]!, /^ {2}Night drive\s+1 bar {2}just now$/v)
-    t.regex(frame[2]!, /^▶ Night bus\s+1 bar {2}2 h ago$/v)
+    t.regex(frame[1]!, /^ Night drive\s+1 bar {2}just now$/v)
+    t.regex(frame[2]!, /^ Night bus\s+1 bar {2}2 h ago$/v)
     t.is(frame.length, 3)
   })
 })
@@ -500,7 +500,7 @@ test('a long name is cut to fit beside its details', (t) => {
     const row = lastFrame()!.split('\n', 2)[1]!
     unmount()
     t.true(row.length <= MIN_COLUMNS - 2)
-    t.regex(row, /^▶ A very long song name that go… +1 bar {2}just now$/v)
+    t.regex(row, /^ A very long song name that goe… +1 bar {2}just now$/v)
   })
 })
 
@@ -536,7 +536,7 @@ test.serial('the app shows the song list and its footer', async (t) => {
       await wait()
     }
 
-    t.regex(lastFrame()!, /▶ Open song {4}2 saved \(Enter lists them\) Enter/v)
+    t.regex(lastFrame()!, / Open song {4}2 saved \(Enter lists them\) Enter/v)
     stdin.write('\r')
     await wait()
     stdin.write('bus')
@@ -544,10 +544,10 @@ test.serial('the app shows the song list and its footer', async (t) => {
     const frame = lastFrame()!
     unmount()
     t.regex(frame, /Open › bus {3}1\/2/v)
-    t.regex(frame, /▶ Night bus/v)
+    t.regex(frame, / Night bus/v)
     t.regex(
       frame,
-      /Type to filter {2}↑↓ choose {2}Enter open {2}⌫ delete {2}Esc back/v
+      /Type to filter {2}↑↓ choose {2}Enter open {2}⌫ erase {2}Esc back/v
     )
   } finally {
     if (before === undefined) {
@@ -565,7 +565,7 @@ test('the typing footers fit the narrowest window', (t) => {
 
   t.is(
     typingFooter('rename', 98),
-    'Type a name  Enter rename  ⌫ delete  Ctrl+U clear  Esc keep'
+    'Type a name  Enter rename  ⌫ erase  Ctrl+U clear  Esc keep'
   )
 })
 
@@ -607,6 +607,9 @@ test('Open song counts the saved songs without reading the folder every draw', (
     )
     t.is(count(), 0)
     saveSongs('One', 'Two')
+    // Draws within a quarter second don't even look at the folder.
+    t.is(count(), 0)
+    clock = 250
     t.is(count(), 2)
     for (let draw = 0; draw < 10; draw++) {
       count()
@@ -617,12 +620,14 @@ test('Open song counts the saved songs without reading the folder every draw', (
     fs.rmSync(listSongs()[0]!)
     const old = Date.now() / 1000 - 60
     fs.utimesSync(songsDirectory(), old, old)
+    clock = 500
     t.is(count(), 1)
     t.is(reads, 3)
     fs.rmSync(listSongs()[0]!)
     fs.utimesSync(songsDirectory(), old, old)
+    clock = 750
     t.is(count(), 1)
-    clock = 1000
+    clock = 1500
     t.is(count(), 0)
   })
 })

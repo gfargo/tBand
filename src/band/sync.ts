@@ -199,7 +199,7 @@ export const syncStatus = (
   inTime = true
 ): string[] => {
   if (!inTime) {
-    return ['sync: out of time', 'sync: off']
+    return ['sync: out of time', 'sync: drift']
   }
 
   if (link.role === 'leader') {

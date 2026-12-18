@@ -189,11 +189,11 @@ export const typingFooter = (
   const choices =
     what === 'browse'
       ? [
-          'Type to filter  ↑↓ choose  Enter open  ⌫ delete  Esc back',
+          'Type to filter  ↑↓ choose  Enter open  ⌫ erase  Esc back',
           'Type to filter  ↑↓ choose  Enter open  Esc back',
         ]
       : [
-          'Type a name  Enter rename  ⌫ delete  Ctrl+U clear  Esc keep',
+          'Type a name  Enter rename  ⌫ erase  Ctrl+U clear  Esc keep',
           'Type a name  Enter rename  Esc keep',
         ]
   return choices.find((text) => text.length <= room) ?? choices.at(-1)!
@@ -404,7 +404,8 @@ export default function App({
   const narrow = width < 76
   const frame = band.heard()
   const position = looper.position(frame)
-  // Header, loop bar, gap, 4 lanes, gap, (panel), gap, message, footer.
+  // Header, loop bar, gap, 4 lanes, gap, (panel), message, footer: every
+  // row, so the footer sits on the last line with the help open or shut.
   const panelHeight = playPanelHeight(height)
   // Name, gap, kit, lane, meter, mute and solo, layers ("3/4 layers").
   const laneSpace =
@@ -674,7 +675,7 @@ const HEADER_WAIT_ROOM = 'starts in 3 beats'.length
 The play screen's panel height in a window `height` rows tall: all but the
 header, loop bar, lanes, gaps, message and footer.
 */
-const playPanelHeight = (height: number): number => height - 11
+const playPanelHeight = (height: number): number => height - 10
 
 /**
 The selected track's notes, as the roll draws them.
@@ -746,7 +747,9 @@ function PlayPanel({ band, placement, width, position }: PlayPanelProps) {
       hint={
         hasLoop
           ? `Nothing on ${band.trackLabel(band.track).toLowerCase()} yet`
-          : 'Record a loop to see its notes here'
+          : looper.state === 'first'
+            ? 'The notes show here once the loop closes'
+            : 'Record a loop to see its notes here'
       }
     />
   )
