@@ -199,3 +199,13 @@ export const SONG_ITEMS: readonly SongItem[] = [
     },
   },
 ]
+
+/**
+Whether Enter does something on the Song screen's row `item`: runs an
+action or opens the name line or the song list. On a setting it does
+nothing.
+*/
+export const songItemRuns = (item: number): boolean => {
+  const row = SONG_ITEMS[item]
+  return row?.action !== undefined || row?.opens !== undefined
+}

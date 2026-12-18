@@ -13,42 +13,72 @@ import { RATE } from './helpers.js'
 import { inkKey } from './terminal.js'
 
 test("tBand's keys differ from the shared ones only as tSoundKit lists", (t) => {
+  // TBand now has every shared key on its shared place: 9 exports, ` picks a
+  // sample set and / shows the help, as in the other apps. tSoundKit 0.23.0
+  // still lists the old differences, which show here as gone; once its
+  // KNOWN_KEY_DIFFERENCES drops them, this list is empty. Nothing else may
+  // differ.
   const unexpected = unexpectedKeyDifferences('tband', BAND_KEYS, APP_KEYS)
   t.deepEqual(
-    unexpected,
-    [],
-    unexpected
-      .map(({ status, difference }) =>
-        [status, describeKeyDifference(difference)].join(': ')
-      )
-      .join('\n')
+    unexpected.map(
+      ({ status, difference }) =>
+        `${status}: ${describeKeyDifference(difference)}`
+    ),
+    [
+      "gone: sampleSets isn't here (shared: `)",
+      'gone: roll is on `, the shared key for sampleSets',
+      "gone: exportMidi isn't here (shared: 9)",
+      'gone: scale is on 9, the shared key for exportMidi',
+      'gone: help is on ? (shared: ?, /)',
+      'gone: nextScene is on /, the shared key for help',
+    ]
   )
 })
 
-test('help stays on ? alone, so plain / is free for the next scene', (t) => {
-  t.deepEqual(BAND_KEYS.help?.keys, [{ char: '/', shift: true }])
+test('help is on ? and /, as in the other apps', (t) => {
+  t.deepEqual(BAND_KEYS.help?.keys, [
+    { char: '/', shift: true },
+    { char: '/', shift: false },
+  ])
 })
 
-test('/ picks the next scene and ? opens the help', (t) => {
+test('" picks the next scene, ( the scale, and ? and / open the help', (t) => {
   const band = new Band(RATE)
   band.song.loopTicks = BAR_TICKS
   band.addScene(false)
   band.goToScene(0)
   const controls = new Controls({ band })
-  controls.handleInput('/', inkKey())
+  controls.handleInput('"', inkKey({ shift: true }))
   t.is(band.song.scene, 1)
   t.false(controls.getState().showHelp)
-  controls.handleInput('?', inkKey())
+  const { scale } = band.song
+  controls.handleInput('(', inkKey({ shift: true }))
+  t.not(band.song.scale, scale)
+  controls.handleInput('/', inkKey())
   t.true(controls.getState().showHelp)
   t.is(band.song.scene, 1)
   controls.handleInput('?', inkKey())
   t.false(controls.getState().showHelp)
+  // ' still opens the Scenes screen.
+  controls.handleInput("'", inkKey())
+  t.is(controls.getState().view, 'scenes')
   controls.dispose()
 })
 
-test('tBand has every shared action but saving MIDI and the set picker', (t) => {
-  // 9 changes the scale, and sets are in each track's sound list, so ` keeps
-  // the piano roll.
+test('~ places the piano roll and ` opens the sample sets', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band, initialRoll: 'off' })
+  controls.handleInput('~', inkKey({ shift: true }))
+  t.is(controls.getState().roll, 'below')
+  controls.handleInput('`', inkKey())
+  t.not(controls.getState().sets, undefined)
+  t.is(controls.getState().roll, 'below')
+  controls.handleInput('`', inkKey())
+  t.is(controls.getState().sets, undefined)
+  controls.dispose()
+})
+
+test('tBand has every shared action', (t) => {
   t.deepEqual(Object.keys(BAND_KEYS), [
     'record',
     'playStop',
@@ -62,6 +92,8 @@ test('tBand has every shared action but saving MIDI and the set picker', (t) => 
     'click',
     'quantize',
     'snapLoop',
+    'exportMidi',
+    'sampleSets',
     'help',
     'silence',
     'suspend',
@@ -90,18 +122,21 @@ test('keys stand for the same actions as in tPiano and tDrums', (t) => {
   t.is(action('*'), 'snapLoop')
   t.is(action('8', { shift: true }), 'snapLoop')
   t.is(action('?'), 'help')
+  t.is(action('/'), 'help')
+  t.is(action('9'), 'exportMidi')
+  t.is(action('`'), 'sampleSets')
   t.is(action('', { escape: true }), 'silence')
   t.is(action('z', { ctrl: true }), 'suspend')
   t.is(action('c', { ctrl: true }), 'quit')
 })
 
 test("tBand's own keys are not shared actions", (t) => {
-  // 9 changes the scale and | clears every track, as before.
-  t.is(action('9'), undefined)
+  // ( changes the scale, | clears every track, " picks the next scene and ~
+  // places the piano roll.
+  t.is(action('(', { shift: true }), undefined)
   t.is(action('|'), undefined)
-  t.is(action('/'), undefined)
-  // ` shows the piano roll rather than opening a set picker.
-  t.is(action('`'), undefined)
+  t.is(action('"', { shift: true }), undefined)
+  t.is(action('~', { shift: true }), undefined)
   t.is(action('c'), undefined)
   t.is(action('1'), undefined)
   t.is(action('', { tab: true }), undefined)
@@ -110,29 +145,27 @@ test("tBand's own keys are not shared actions", (t) => {
   t.is(action('Y', { shift: true }), undefined)
 })
 
-test('the help names the shared keys as before', (t) => {
+test('the help names the shared keys', (t) => {
   const loop = new Map(
     HELP_SECTIONS.find(([title]) => title === 'Loop')![1].map(
       ([keys, what]) => [what, keys]
     )
   )
-  t.is(loop.get('record / close / overdub'), 'Enter')
+  t.is(loop.get('rec / close / overdub'), 'Enter')
   t.is(loop.get('play / stop'), 'Space')
-  t.is(
-    loop.get('take back a note / bring back (Delete: layer)'),
-    'Backspace  Ctrl+Y'
-  )
+  t.is(loop.get('take back a note'), 'Backspace')
+  t.is(loop.get('bring back'), 'Ctrl+Y')
   t.is(loop.get('clear track / all (×2)'), '\\  |')
-  t.is(loop.get('tempo (Shift: ±5), tap it'), '- =  0')
-  t.is(loop.get('click, scale'), '5  9')
-  t.is(loop.get('grid (new notes), snap'), '8  *')
+  t.is(loop.get('tempo (⇧ ±5), tap'), '- =  0')
+  t.is(loop.get('click, grid, snap'), '5 8 *')
+  t.is(loop.get('export scene, scale'), '9  (')
   const screens = new Map(
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1].map(
       ([keys, what]) => [what, keys]
     )
   )
   t.is(screens.get('back, or silence'), 'Esc')
-  t.is(screens.get('this help'), '?')
-  t.is(screens.get('suspend (fg comes back)'), 'Ctrl+Z')
-  t.is(screens.get('quit (it saves as you go)'), 'Ctrl+C')
+  t.is(screens.get('this help'), '? /')
+  t.is(screens.get('next scene, at a bar'), '"')
+  t.is(screens.get('suspend, quit'), 'Ctrl+Z Ctrl+C')
 })

@@ -19,24 +19,22 @@ The keys tBand shares with the other apps (tPiano, tDrums, tBass, tSampler
 and tSynth): Enter records, Space plays, Backspace and Delete take back,
 Ctrl+Y brings back, \ clears, - = change the tempo, 0 taps it, 5 turns the
 click on and off, 8 picks a grid for new notes, * snaps the track's notes
-to it, ? shows the help, Esc silences, Ctrl+Z suspends and Ctrl+C quits.
-tBand's 9 changes the scale, so saving MIDI stays on the Song screen
-instead of the shared 9. Sample sets are in each track's sound list, on , and
-., so ` keeps the piano roll instead of opening a set picker. Plain / picks
-the next scene, so the help is on ? alone instead of the shared ? and /.
+to it, 9 exports, ` picks a sample set, ? and / show the help, Esc
+silences, Ctrl+Z suspends and Ctrl+C quits. tBand's own keys that were on
+some of these moved to the same key with Shift: ( changes the scale, ~
+places the piano roll, and " (Shift and the Scenes screen's ') picks the
+next scene.
 */
 export const BAND_KEYS = keyMap({
-  exportMidi: undefined,
-  sampleSets: undefined,
+  exportMidi: { label: 'Export the scene as MIDI and WAV' },
+  sampleSets: { label: 'Pick a sample set for the selected track' },
   snapLoop: { label: "Snap the track's notes to the grid" },
-  help: { keys: [{ char: '/', shift: true }] },
 })
 
 /**
-The shared actions tBand has keys for: every one but saving MIDI and the
-set picker.
+The shared actions tBand has keys for: every one.
 */
-export type BandAction = Exclude<SharedAction, 'exportMidi' | 'sampleSets'>
+export type BandAction = SharedAction
 
 /**
 The shared action a key press stands for, if any.
@@ -75,7 +73,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   track: { keys: chars('1234'), label: 'Pick a track' },
   nextScreen: { keys: [{ name: 'tab' }], label: 'Next screen (Shift: back)' },
   muteSolo: { keys: chars('67', false), label: 'Mute / solo' },
-  scale: { keys: chars('9', false), label: 'Change the scale' },
+  scale: { keys: chars('9', true), label: 'Change the scale' },
   clearAll: {
     keys: [{ char: '\\', shift: true }],
     label: 'Clear every track in the scene (press twice)',
@@ -85,13 +83,13 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   kit: { keys: chars(',.'), label: 'Change the kit' },
   screens: { keys: chars('oki'), label: 'Sound, Song, Convert' },
   layers: { keys: chars(';'), label: 'The Layers screen' },
-  scenes: { keys: chars("'"), label: 'The Scenes screen' },
+  scenes: { keys: chars("'", false), label: 'The Scenes screen' },
   nextScene: {
-    keys: chars('/', false),
+    keys: chars("'", true),
     label: 'Next scene, on the next bar',
   },
   roll: {
-    keys: chars('`', false),
+    keys: chars('`', true),
     label: 'Piano roll below or beside the keys, or off',
   },
   pad: { keys: chars('p'), label: 'Hear the pad (Sound)' },
@@ -155,6 +153,52 @@ const withoutLabel = (moved: MovedKey | undefined): KeyBinding | undefined => {
 }
 
 /**
+Where a QWERTY binding is in a layout. A key that moved keeps the Shift of
+the binding unless the move says otherwise, so Shift+' moves with ' (onto
+Shift+N on Dvorak).
+*/
+const movedBinding = (
+  binding: KeyBinding,
+  moved: Readonly<Record<string, MovedKey>>
+): KeyBinding => {
+  const to = binding.char === undefined ? undefined : moved[binding.char]
+  if (to === undefined) {
+    return binding
+  }
+
+  const { shift, ...rest } = withoutLabel(to)!
+  const keepShift = shift ?? binding.shift
+  return keepShift === undefined ? rest : { ...rest, shift: keepShift }
+}
+
+/**
+The character Shift types on the keys tBand puts a second job on, on a US
+keyboard.
+*/
+const US_SHIFTED: Readonly<Record<string, string>> = {
+  "'": '"',
+  '`': '~',
+  '9': '(',
+}
+
+/**
+How the help and footers write a QWERTY key pressed with Shift in a
+layout: `"` for Shift+', or `Shift+N` on Dvorak.
+*/
+export const layoutShiftKey = (
+  qwerty: string,
+  layout: Layout = currentLayout()
+): string => {
+  const moved = MOVED_KEYS[layout][qwerty]
+  if (moved === undefined) {
+    return US_SHIFTED[qwerty] ?? formatBinding({ char: qwerty, shift: true })
+  }
+
+  const { label: _label, ...binding } = moved
+  return formatBinding({ ...binding, shift: true })
+}
+
+/**
 The QWERTY key whose job a press does in a layout: the press itself, the
 key that moved onto it, or nothing for a key whose job moved away.
 */
@@ -199,11 +243,7 @@ export const appKeysFor = (layout: Layout): Record<string, ActionKeys> => {
         keys:
           action === 'play'
             ? chars(LAYOUT_ROWS[layout].join(''))
-            : entry.keys.map((binding) =>
-                binding.char === undefined
-                  ? binding
-                  : (withoutLabel(moved[binding.char]) ?? binding)
-              ),
+            : entry.keys.map((binding) => movedBinding(binding, moved)),
       },
     ])
   )

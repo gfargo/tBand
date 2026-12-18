@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
+import { homeShort } from '@gfargo/tsoundkit/text'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
@@ -1517,6 +1518,42 @@ export class Band {
     )
     this.say(`Wrote ${path.basename(written)}`)
     return written
+  }
+
+  /**
+  The 9 key: write the scene playing as a MIDI file and a WAV, side by
+  side, named `base` with .mid and .wav. A name already taken gets a
+  number on the end, for both.
+  */
+  async exportScene(base: string): Promise<void> {
+    if (this.song.loopTicks === 0) {
+      this.say('Record a loop first, then 9 exports it')
+      return
+    }
+
+    if (this.bouncing) {
+      this.say('Already exporting')
+      return
+    }
+
+    let midi: string
+    try {
+      midi = this.exportMidi(`${base}.mid`)
+    } catch (error) {
+      this.say(`Couldn't export: ${(error as Error).message}`)
+      return
+    }
+
+    const wav = await this.bounceWav(`${midi.slice(0, -'.mid'.length)}.wav`)
+    if (wav === undefined) {
+      return
+    }
+
+    const scene =
+      this.song.scenes.length > 1 ? `scene ${this.song.scene + 1} as ` : ''
+    this.say(
+      `Exported ${scene}${path.basename(midi)} and .wav to ${homeShort(path.dirname(midi))}`
+    )
   }
 
   /**

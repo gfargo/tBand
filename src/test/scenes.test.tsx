@@ -584,10 +584,10 @@ test("' opens the Scenes screen: Enter adds, copies and picks; Delete asks first
   press('', { rightArrow: true })
   t.is(band.trackState.tone, tone)
 
-  // / steps to the next scene from any screen.
+  // " steps to the next scene from any screen.
   press("'")
   t.is(controls.getState().view, 'play')
-  press('/')
+  press('"', { shift: true })
   t.is(band.song.scene, 0)
   controls.dispose()
 })
@@ -611,7 +611,7 @@ test('the scene keys are in the help, and take no key another action has', (t) =
     HELP_SECTIONS.flatMap(([, rows]) => rows.map(([key]) => key))
   )
   t.true(keys.has("'"))
-  t.true(keys.has('/'))
+  t.true(keys.has('"'))
   t.truthy(APP_KEYS['scenes'])
   t.truthy(APP_KEYS['nextScene'])
   for (const room of [54, 78, 98]) {

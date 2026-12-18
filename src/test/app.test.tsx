@@ -207,7 +207,7 @@ test.serial('keys open the sound and help screens', async (t) => {
   t.regex(help.text, /Play/v)
   t.regex(help.text, /Loop/v)
   t.regex(help.text, /Drum pads/v)
-  t.regex(help.text, /⇧Tab back/v)
+  t.regex(help.text, /next screen \(⇧ back\)/v)
 })
 
 test('help names every drum pad key', (t) => {

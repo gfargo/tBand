@@ -86,7 +86,7 @@ import {
   songsDirectory,
   type Song,
 } from './song/song.js'
-import { VIEWS } from './ui/controls.js'
+import { VIEWS } from './ui/views.js'
 import { setTheme, THEMES, type Theme } from './ui/theme.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */

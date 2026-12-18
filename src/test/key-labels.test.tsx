@@ -12,9 +12,11 @@ import App, {
   soundFooter,
   typingFooter,
 } from '../ui/app.js'
+import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
+import { SONG_ITEMS } from '../ui/song-items.js'
 import { RATE } from './helpers.js'
-import { Keys, Screen } from './terminal.js'
+import { inkKey, Keys, Screen } from './terminal.js'
 
 const wait = async (ms: number) =>
   new Promise((resolve) => {
@@ -62,7 +64,7 @@ test('the help writes every letter key as a capital', (t) => {
     HELP_SECTIONS.find(([title]) => title === 'Screens')![1]
   )
   t.is(screens.get('O'), 'Sound: shape the sound')
-  t.is(screens.get('P  { }  L'), 'Sound: pad, section, reset')
+  t.is(screens.get('P { } L'), 'Sound: pad, part, reset')
 })
 
 test('footers write letter keys as capitals', (t) => {
@@ -105,22 +107,32 @@ test('the play footer names take back at every width', (t) => {
 })
 
 test('the Song footer fits at every width and keeps take back', (t) => {
-  t.is(
-    songFooter(98),
-    '↑↓ choose  ←→ change  Enter run  ⌫ take back key  Esc back'
-  )
+  // Row 0 is Key, a setting: Enter does nothing there.
+  t.is(songFooter(98), '↑↓ choose  ←→ change  ⌫ take back key  Esc back')
+  const save = SONG_ITEMS.findIndex((item) => item.label === 'Save song')
+  t.is(songFooter(98, save), '↑↓ choose  Enter run  ⌫ take back key  Esc back')
   for (const room of ROOMS) {
-    const text = songFooter(room)
-    t.true(text.length <= room, `${text} fits in ${room}`)
-    t.true(text.includes('⌫ take back'), `${text} at ${room}`)
-    t.true(text.endsWith('Esc back'))
+    for (const item of [0, save]) {
+      const text = songFooter(room, item)
+      t.true(text.length <= room, `${text} fits in ${room}`)
+      t.true(text.includes('⌫ take back'), `${text} at ${room}`)
+      t.true(text.endsWith('Esc back'))
+    }
   }
 
-  t.is(
-    songFooter(MIN_COLUMNS - 2),
-    '↑↓ choose  ←→ change  Enter run  ⌫ take back  Esc back'
-  )
-  t.is(songFooter(20), '↑↓ choose  ←→ change  Enter run  Esc back')
+  t.is(songFooter(20), '↑↓ choose  ←→ change  Esc back')
+})
+
+test('Enter on a Song setting does nothing, and on an action runs it', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band, initialView: 'song' })
+  controls.handleInput('\r', inkKey({ return: true }))
+  t.is(band.looper.state, 'stopped')
+  const name = SONG_ITEMS.findIndex((item) => item.label === 'Name')
+  controls.set({ songItem: name })
+  controls.handleInput('\r', inkKey({ return: true }))
+  t.is(controls.getState().naming, band.song.name)
+  controls.dispose()
 })
 
 test('the Scenes footer keeps take back where undo used to fit', (t) => {

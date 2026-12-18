@@ -2,9 +2,15 @@ import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { normalizeKey, splitKeys, type KeyPress } from '@gfargo/tsoundkit/keys'
+import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
+import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
+import { slicesDirectory } from '@gfargo/tsoundkit/slices'
+import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { padForKey, slotForKey } from '../band/layout.js'
 import type { PadId } from '../drums/pads.js'
+import { SAMPLE_MODES, type SampleMode } from '../engine/patch.js'
+import { setSound } from '../sounds/sets.js'
 import {
   filterSongs,
   savedSongs,
@@ -19,9 +25,18 @@ import {
   type RollSetting,
 } from './roll-layout.js'
 import { layoutChar, sharedAction, type BandAction } from './keys.js'
-import { SONG_ITEMS } from './song-items.js'
+import { exportBase, SONG_ITEMS } from './song-items.js'
+import { VIEWS, type View } from './views.js'
 
-export type View = 'play' | 'sound' | 'song' | 'convert' | 'layers' | 'scenes'
+/**
+The smallest window tBand draws in. Smaller, it says so, and only Ctrl+C,
+Ctrl+Z, Esc and key releases act.
+*/
+export const MIN_COLUMNS = 56
+export const MIN_ROWS = 18
+export const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS } as const
+
+export { VIEWS, type View } from './views.js'
 
 /**
 The Song screen's list of saved songs: what's typed into its filter and
@@ -32,15 +47,6 @@ export type SongBrowser = {
   readonly filter: string
   readonly selected: number
 }
-
-export const VIEWS: readonly View[] = [
-  'play',
-  'sound',
-  'song',
-  'convert',
-  'layers',
-  'scenes',
-]
 
 /**
 The rows of the Scenes screen: each scene, then adding an empty scene and
@@ -65,6 +71,10 @@ export const sceneRows = (band: Band): SceneRow[] => {
 export type ControlsState = {
   readonly view: View
   readonly showHelp: boolean
+  /**
+  The help's page, while it is open.
+  */
+  readonly helpPage: number
   readonly mode: InputMode
   readonly soundParameter: number
   readonly songItem: number
@@ -97,6 +107,10 @@ export type ControlsState = {
   Where the piano roll of the selected track goes on the play screen.
   */
   readonly roll: RollSetting
+  /**
+  The sample sets the selected track can play, while ` has them open.
+  */
+  readonly sets: SetPickerState<SampleMode> | undefined
 }
 
 /**
@@ -221,6 +235,8 @@ export class Controls {
   private readonly onSuspend: ControlsOptions['onSuspend']
   private readonly placeRoll: ControlsOptions['placeRoll']
   private room = { width: 80, height: 24 }
+  private helpPages = 1
+  private picker: SetPicker<SampleMode> | undefined
   private confirmText: string | undefined
 
   constructor({
@@ -240,6 +256,7 @@ export class Controls {
     this.state = {
       view: initialView,
       showHelp: false,
+      helpPage: 0,
       mode: 'unknown',
       soundParameter: 0,
       songItem: 0,
@@ -251,6 +268,7 @@ export class Controls {
       browser: undefined,
       naming: undefined,
       roll: initialRoll,
+      sets: undefined,
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -296,6 +314,24 @@ export class Controls {
       return
     }
 
+    // Behind the too-small screen, keys would act on what can't be seen.
+    if (
+      isTooSmall(
+        { columns: this.room.width, rows: this.room.height },
+        MINIMUM
+      ) &&
+      !tooSmallAllows(input, key)
+    ) {
+      return
+    }
+
+    // The sample sets take the keys while they're open, but Ctrl+C and
+    // Ctrl+Z, and a note's release still ends the note.
+    if (this.picker?.isOpen) {
+      this.setsKey(normalizeKey(input, key))
+      return
+    }
+
     // Typing a filter or a name takes every key but Ctrl+C and Ctrl+Z.
     if (
       (this.state.browser !== undefined || this.state.naming !== undefined) &&
@@ -304,15 +340,16 @@ export class Controls {
       return
     }
 
-    // Page Up and Page Down move between sections on the Sound screen, and
-    // are left to the help to turn its pages while it is open.
+    // While the help is open, ↑ ↓ Page Up and Page Down turn its pages,
+    // when it has more than one, and nothing behind it acts.
+    if (this.state.showHelp) {
+      this.helpKey(input, key)
+      return
+    }
+
+    // Page Up and Page Down move between sections on the Sound screen.
     if (key.pageUp || key.pageDown) {
-      if (
-        key.eventType !== 'release' &&
-        !key.ctrl &&
-        !key.meta &&
-        !this.state.showHelp
-      ) {
+      if (key.eventType !== 'release' && !key.ctrl && !key.meta) {
         this.clearConfirm()
         this.section(key.pageUp ? -1 : 1)
       }
@@ -322,6 +359,124 @@ export class Controls {
 
     // Delete (not Backspace) takes back a whole layer, like Shift+Backspace.
     this.handle(normalizeKey(input, key.delete ? { ...key, shift: true } : key))
+  }
+
+  /**
+  How many pages the help has in the window now, so ↑ ↓ turn them only when
+  there is more than one.
+  */
+  setHelpPages(pages: number): void {
+    this.helpPages = Math.max(1, pages)
+    if (this.state.helpPage >= this.helpPages) {
+      this.set({ helpPage: this.helpPages - 1 })
+    }
+  }
+
+  /**
+  ` : the sample sets the selected track can play, to hear as ↑ ↓ pass them
+  and load with Enter. On bass, chords and lead, Tab picks how the set
+  plays: pitched from the nearest slice, or a slice a key.
+  */
+  private openSets(): void {
+    const { band } = this
+    const { kind, sampleSet, sampleMode = 'pitched' } = band.trackState.sound
+    const { track } = band
+    band.stopPreview()
+    this.picker?.close()
+    this.picker = new SetPicker<SampleMode>({
+      sampleRate: band.sampleRate,
+      directory: slicesDirectory(),
+      list: kind === 'drums' ? { only: 'hits' } : { first: 'instrument' },
+      modes: kind === 'drums' ? [] : SAMPLE_MODES,
+      closeKeys: ['`'],
+      onChange: (sets) => {
+        this.set({ sets })
+      },
+      preview(sound) {
+        band.engine.now(
+          sound === undefined
+            ? { type: 'preview' }
+            : { type: 'preview', track, sound }
+        )
+      },
+    })
+    this.picker.open({
+      current: sampleSet,
+      mode: kind === 'drums' ? undefined : sampleMode,
+    })
+  }
+
+  private setsKey(press: KeyPress): void {
+    const picker = this.picker!
+    if (press.ctrl && (press.char === 'c' || press.char === 'z')) {
+      picker.close()
+      this.command(press)
+      return
+    }
+
+    if (press.type === 'release') {
+      this.handle(press)
+      return
+    }
+
+    const step = picker.key(press)
+    if (step.kind === 'close') {
+      picker.close()
+      return
+    }
+
+    if (step.kind !== 'choose') {
+      return
+    }
+
+    const { band } = this
+    const sound = setSound(step.set, band.trackState.sound.kind)
+    if (step.mode !== undefined) {
+      sound.sampleMode = step.mode
+    }
+
+    const before = band.trackState.sound
+    band.setSound(sound)
+    if (band.trackState.sound === before) {
+      picker.failed(step.set.name, band.message ?? "it can't be played")
+      return
+    }
+
+    picker.close()
+  }
+
+  /**
+  A key while the help is open: its page keys turn it, ? and Esc close it,
+  Ctrl+C and Ctrl+Z work as ever, and a note's release still ends the note.
+  Every other key does nothing, as the player can't see what it would do.
+  */
+  private helpKey(input: string, key: Key): void {
+    if (!key.ctrl && !key.meta && helpOwnsKey(key, this.helpPages)) {
+      const step = helpPageStep(key)
+      if (step !== 0) {
+        this.set({
+          helpPage: turnHelpPage(this.state.helpPage, step, this.helpPages),
+        })
+      }
+
+      return
+    }
+
+    const press = normalizeKey(input, key)
+    if (press.type === 'release') {
+      this.handle(press)
+      return
+    }
+
+    const action = sharedAction(press)
+    if (
+      action === 'help' ||
+      action === 'silence' ||
+      action === 'quit' ||
+      action === 'suspend'
+    ) {
+      this.command(press)
+    }
   }
 
   /**
@@ -534,6 +689,7 @@ export class Controls {
   }
 
   dispose(): void {
+    this.picker?.close()
     this.tracker.releaseAll()
     this.tracker.dispose()
     this.listeners.clear()
@@ -752,19 +908,32 @@ export class Controls {
         break
       }
 
+      case 'exportMidi': {
+        void band.exportScene(exportBase(band))
+        break
+      }
+
+      case 'sampleSets': {
+        this.openSets()
+        break
+      }
+
       case 'help': {
-        this.set({ showHelp: !this.state.showHelp })
+        this.set({ showHelp: !this.state.showHelp, helpPage: 0 })
         break
       }
 
       case 'silence': {
-        if (this.state.showHelp || this.state.view !== 'play') {
-          band.stopPreview()
-          this.set({ showHelp: false, view: 'play' })
-        } else {
+        if (this.state.showHelp) {
+          // Esc closes the help, back to the screen it was open over.
+          this.set({ showHelp: false })
+        } else if (this.state.view === 'play') {
           band.releaseAll()
           band.engine.now({ type: 'allOff', hard: true })
           band.say('Silenced')
+        } else {
+          band.stopPreview()
+          this.set({ view: 'play' })
         }
 
         break
@@ -933,7 +1102,11 @@ export class Controls {
       }
 
       case '9': {
-        band.cycleScale()
+        // Plain 9 exports (a shared key); ( changes the scale.
+        if (press.shift) {
+          band.cycleScale()
+        }
+
         break
       }
 
@@ -984,14 +1157,11 @@ export class Controls {
       }
 
       case "'": {
-        this.openView('scenes')
-        break
-      }
-
-      case '/': {
-        // Shift+/ is ? (the help): / picks the next scene.
-        if (!press.shift) {
+        // " (Shift+') picks the next scene, at the next bar.
+        if (press.shift) {
           band.stepScene()
+        } else {
+          this.openView('scenes')
         }
 
         break
@@ -1012,7 +1182,8 @@ export class Controls {
       }
 
       case '`': {
-        if (!press.shift) {
+        // Plain ` picks a sample set (a shared key); ~ places the roll.
+        if (press.shift) {
           this.cycleRoll()
         }
 
@@ -1245,14 +1416,13 @@ export class Controls {
       return
     }
 
+    // On a setting, Enter does nothing: ← → change it.
     if (item?.action) {
       try {
         item.action(this.band)
       } catch (error) {
         this.band.say(`${item.label} failed: ${(error as Error).message}`)
       }
-    } else {
-      this.band.record()
     }
   }
 }
