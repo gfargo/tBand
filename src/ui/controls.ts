@@ -1,7 +1,12 @@
 import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
-import { normalizeKey, splitKeys, type KeyPress } from '@gfargo/tsoundkit/keys'
+import {
+  normalizeKey,
+  reportsKeyText,
+  splitKeys,
+  type KeyPress,
+} from '@gfargo/tsoundkit/keys'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
 import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
@@ -203,6 +208,12 @@ export const typedText = (input: string, key: Key): string => {
   }
 
   const char = text[0]!
+  // A kitty terminal that sends the text each key types has already
+  // spent Shift on it: "/" typed with Shift+7 on a German keyboard is "/".
+  if (key.eventType !== undefined && reportsKeyText() === true) {
+    return char
+  }
+
   const shifted = key.shift ? SHIFTED[char] : undefined
   if (shifted !== undefined) {
     return shifted

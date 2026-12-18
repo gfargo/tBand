@@ -5,6 +5,7 @@ import process from 'node:process'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { setReportsKeyText } from '@gfargo/tsoundkit/keys'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
 import {
@@ -403,6 +404,20 @@ test('typed text follows Shift and Caps Lock as the terminal sends them', (t) =>
   t.is(typedText('\t', inkKey({ tab: true })), '')
   t.is(typedText('ab', inkKey()), 'ab')
 })
+
+test.serial(
+  'with the text each key types, a name keeps what the layout typed',
+  (t) => {
+    setReportsKeyText(true)
+    try {
+      // "/" is Shift+7 on a German keyboard: it stays "/", not "?".
+      t.is(typedText('/', inkKey({ shift: true, eventType: 'press' })), '/')
+      t.is(typedText('Ä', inkKey({ shift: true, eventType: 'press' })), 'Ä')
+    } finally {
+      setReportsKeyText(undefined)
+    }
+  }
+)
 
 test('typing a name and Enter in one read renames', (t) => {
   const band = new Band(RATE, { ...newSong(), name: 'Old' })
