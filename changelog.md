@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.24.0](https://github.com/gfargo/tBand/compare/v0.23.0...v0.24.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* shared keys: 9 exports the scene, ` opens the track's sample sets, / opens help; scale on (, piano roll on ~, next scene on "
+
+### 🌟 New Features
+
+* review pass: edited sounds can be brought back, undoable clears, remembered roll, light background detection, shared help and header ([c213feb](https://github.com/gfargo/tBand/commit/c213feb91c0cde526010d0a647acdf4d9142debb))
+* shared keys: 9 exports the scene, ` opens the track's sample sets, / opens help; scale on (, piano roll on ~, next scene on " ([c213feb](https://github.com/gfargo/tBand/commit/c213feb91c0cde526010d0a647acdf4d9142debb))
+
+
+### 🐞 Bug Fixes
+
+* stuck note when the name line opens, long song names, wide characters in kit names, list cues ([c213feb](https://github.com/gfargo/tBand/commit/c213feb91c0cde526010d0a647acdf4d9142debb))
+
 ## [0.23.0](https://github.com/gfargo/tBand/compare/v0.22.0...v0.23.0) (2026-12-18)
 
 
