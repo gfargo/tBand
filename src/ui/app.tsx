@@ -679,7 +679,8 @@ function SetsPanel({ band, state, width, height }: SetsPanelProps) {
 
 /**
 How the sound plays, for the header: nothing while a player works, "off"
-when asked for no sound.
+when asked for no sound, "no player" when none was found, "failed" when
+the player gave up.
 */
 export const soundState = (
   band: Pick<Band, 'output' | 'soundOff'>
@@ -694,7 +695,13 @@ export const soundState = (
     return undefined
   }
 
-  return output.name === 'off' ? { off: true } : { player: output.name }
+  if (output.name !== 'off') {
+    return { player: output.name }
+  }
+
+  // Not chosen (that's soundOff above): a silent output means no player
+  // was found; a stream named off means its player gave up.
+  return output.kind === 'silent' ? { noPlayer: true } : { failed: true }
 }
 
 /**
