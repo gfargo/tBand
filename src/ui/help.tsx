@@ -189,8 +189,8 @@ const NONE: readonly string[] = []
 The footer while the help is open: the keys that turn its pages, when it
 has more than one, and the keys that close it.
 */
-export const helpFooter = (props: HelpProps): string =>
-  helpFooterText(helpPages(props))
+export const helpFooter = (props: HelpProps, width: number): string =>
+  helpFooterText(helpPages(props), width)
 
 /**
 Every key, in as many columns as fit, on as many pages as the height needs.
