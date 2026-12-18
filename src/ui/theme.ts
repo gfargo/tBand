@@ -1,80 +1,22 @@
+import { ink, paper } from '@gfargo/tsoundkit/theme'
 import type { TrackKind } from '../engine/patch.js'
 
 /**
-The colour themes: `dark`, the terminal colours tBand has always used, for
-a dark background, and `light`, for a white or pale one.
+The screens draw with tSoundKit's shared theme, so a light terminal looks the
+same in every app: `dark`, the terminal colours tBand has always used, and
+`light`, for a white or pale background, picked by the `theme` setting or,
+on `auto`, from the terminal's background as tBand starts.
 */
-export const THEMES = ['dark', 'light'] as const
-
-export type Theme = (typeof THEMES)[number]
-
-/**
-The light theme's colour for each terminal colour the screens use. The
-plain colours are dark enough to read on white; the bright ones are
-mid-tones that read on white and under black text alike.
-*/
-const LIGHT: Readonly<Record<string, string>> = {
-  red: '#a40e26',
-  green: '#116329',
-  yellow: '#7d4e00',
-  blue: '#0349b4',
-  magenta: '#8250df',
-  cyan: '#0a6b7c',
-  gray: '#57606a',
-  redBright: '#e03127',
-  greenBright: '#28863a',
-  yellowBright: '#a16c00',
-  blueBright: '#3973dd',
-  magentaBright: '#a14dda',
-  cyanBright: '#168293',
-  // White text, used to stand out on a dark screen, is black on a pale one.
-  white: 'black',
-  whiteBright: 'black',
-}
-
-/**
-The light theme's backgrounds, where a colour behind text differs from the
-same colour as text. A lit key puts black text on its track's colour, so
-the plain colours turn to the mid-tones there, which black reads on; an
-unlit key's grey turns pale.
-*/
-const LIGHT_BACKGROUND: Readonly<Record<string, string>> = {
-  red: '#e03127',
-  green: '#28863a',
-  yellow: '#a16c00',
-  blue: '#3973dd',
-  magenta: '#a14dda',
-  cyan: '#168293',
-  whiteBright: '#d0d7de',
-  gray: '#d0d7de',
-}
-
-let current: Theme = 'dark'
-
-/**
-Draw with this theme from now on. The `theme` setting does this once, as
-tBand starts.
-*/
-export const setTheme = (theme: Theme): void => {
-  current = theme
-}
-
-export const currentTheme = (): Theme => current
-
-/**
-A colour for text in the current theme. NO_COLOR still drops every colour,
-as tSoundKit's Text does.
-*/
-export const ink = <C extends string | undefined>(color: C): C | string =>
-  current === 'light' && color !== undefined ? (LIGHT[color] ?? color) : color
-
-/**
-A colour for a background in the current theme.
-*/
-export const paper = <C extends string | undefined>(color: C): C | string =>
-  current === 'light' && color !== undefined
-    ? (LIGHT_BACKGROUND[color] ?? LIGHT[color] ?? color)
-    : color
+export {
+  currentTheme,
+  ink,
+  paper,
+  setTheme,
+  THEME_SETTINGS,
+  THEMES,
+  type Theme,
+  type ThemeSetting,
+} from '@gfargo/tsoundkit/theme'
 
 const DARK_TRACK: Record<TrackKind, string> = {
   drums: 'red',

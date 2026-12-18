@@ -429,7 +429,7 @@ test('--help names the new settings and flags', (t) => {
     'drumsKit',
     'convertBars',
     'layout (qwerty, qwertz, azerty, dvorak)',
-    'theme (dark or light)',
+    "theme (auto, dark, light; auto reads the terminal's background)",
   ]) {
     t.true(help.includes(word), `--help names ${word}`)
   }

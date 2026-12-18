@@ -287,7 +287,7 @@ test('the convert length is read and checked, 1 to 32 whole bars', (t) => {
 test('the keyboard layout and the theme are read and checked', (t) => {
   const file = path.join(temporary(), 'settings.json')
   for (const layout of ['qwerty', 'qwertz', 'azerty', 'dvorak']) {
-    for (const theme of ['dark', 'light']) {
+    for (const theme of ['auto', 'dark', 'light']) {
       t.deepEqual(skipped(file, { layout, theme }), {
         values: { layout, theme },
         problems: [],
@@ -299,7 +299,7 @@ test('the keyboard layout and the theme are read and checked', (t) => {
     values: {},
     problems: [
       '"layout" in FILE must be one of: qwerty, qwertz, azerty, dvorak, so it was skipped',
-      '"theme" in FILE must be one of: dark, light, so it was skipped',
+      '"theme" in FILE must be one of: auto, dark, light, so it was skipped',
     ],
   })
   // Names are as written: "QWERTZ" is not one.
@@ -406,4 +406,10 @@ test('the help names the settings file', (t) => {
       path.join(config, 'tband', 'settings.json')
     )
   )
+})
+
+test('the roll setting takes below, beside or off', (t) => {
+  t.is(settingProblem('roll', 'below'), undefined)
+  t.is(settingProblem('roll', 'off'), undefined)
+  t.regex(settingProblem('roll', 'left') ?? '', /must be one of/v)
 })

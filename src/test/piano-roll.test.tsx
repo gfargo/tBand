@@ -463,3 +463,18 @@ test('held notes on the selected track are the ones the roll lights', (t) => {
   t.deepEqual([...band.heldNotes()], [])
   band.releaseAll()
 })
+
+test('~ hands each new roll place on, to be kept for next time', (t) => {
+  const kept: RollSetting[] = []
+  const controls = new Controls({
+    band: withBass(),
+    initialRoll: 'below',
+    onRoll(setting) {
+      kept.push(setting)
+    },
+  })
+  controls.handleInput('~', inkKey({ shift: true }))
+  controls.handleInput('~', inkKey({ shift: true }))
+  t.deepEqual(kept, ['beside', 'off'])
+  controls.dispose()
+})

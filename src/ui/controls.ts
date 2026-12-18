@@ -141,6 +141,10 @@ export type ControlsOptions = {
   */
   readonly initialRoll?: RollSetting
   /**
+  The roll was moved with ~: keep the choice for next time.
+  */
+  readonly onRoll?: (setting: RollSetting) => void
+  /**
   Where a roll set to `setting` would go in the window now, to say so when
   it doesn't fit.
   */
@@ -235,6 +239,7 @@ export class Controls {
   private readonly onQuit: ControlsOptions['onQuit']
   private readonly onSuspend: ControlsOptions['onSuspend']
   private readonly placeRoll: ControlsOptions['placeRoll']
+  private readonly onRoll: ControlsOptions['onRoll']
   private room = { width: 80, height: 24 }
   private helpPages = 1
   private picker: SetPicker<SampleMode> | undefined
@@ -256,7 +261,9 @@ export class Controls {
     onSuspend,
     initialRoll = 'off',
     placeRoll,
+    onRoll,
   }: ControlsOptions) {
+    this.onRoll = onRoll
     this.band = band
     this.convert = convert
     this.onQuit = onQuit
@@ -1265,6 +1272,7 @@ export class Controls {
   private cycleRoll(): void {
     const roll = nextRollSetting(this.state.roll)
     this.set({ roll })
+    this.onRoll?.(roll)
     if (roll === 'off') {
       this.band.say('Piano roll hidden')
       return

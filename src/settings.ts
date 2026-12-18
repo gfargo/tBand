@@ -27,7 +27,8 @@ import {
   MIN_SWING,
   MIN_TEMPO,
 } from './song/song.js'
-import { THEMES, type Theme } from './ui/theme.js'
+import { ROLL_SETTINGS, type RollSetting } from './ui/roll-layout.js'
+import { THEME_SETTINGS, type ThemeSetting } from './ui/theme.js'
 
 /**
 The setting that names the sound a new song starts with on a track:
@@ -66,6 +67,7 @@ export const SETTINGS = {
   frameRate: 'number',
   layout: 'string',
   theme: 'string',
+  roll: 'string',
 } as const
 
 /**
@@ -177,7 +179,8 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
   }),
   frameRate: rangeCheck(MIN_FRAME_RATE, MAX_FRAME_RATE),
   layout: oneOf(LAYOUTS satisfies readonly Layout[]),
-  theme: oneOf(THEMES satisfies readonly Theme[]),
+  theme: oneOf(THEME_SETTINGS satisfies readonly ThemeSetting[]),
+  roll: oneOf(ROLL_SETTINGS satisfies readonly RollSetting[]),
 })
 
 /**

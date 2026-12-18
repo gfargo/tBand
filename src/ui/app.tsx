@@ -60,6 +60,10 @@ export type AppProps = {
   Where the piano roll starts: below or beside the keys, or off.
   */
   readonly initialRoll?: RollSetting
+  /**
+  The roll was moved: keep the choice (the `roll` setting).
+  */
+  readonly onRoll?: (setting: RollSetting) => void
   readonly onQuit?: () => void
   /**
   The link to the other apps, with `--sync`.
@@ -314,6 +318,7 @@ export default function App({
   converter,
   initialView = 'play',
   initialRoll,
+  onRoll,
   onQuit,
   sync,
   fx,
@@ -327,6 +332,7 @@ export default function App({
         band,
         initialView,
         initialRoll,
+        onRoll,
         convert: converter,
         placeRoll: (setting, room) =>
           rollPlacement(band, setting, room.width, room.height).kind,
