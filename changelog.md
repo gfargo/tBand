@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/gfargo/tBand/compare/v0.22.0...v0.23.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* Tab cycles the screens, as in the other apps ([#110](https://github.com/gfargo/tBand/issues/110)) ([3e8276c](https://github.com/gfargo/tBand/commit/3e8276cf291494be71b5545876dad43d621d6442))
+
 ## [0.22.0](https://github.com/gfargo/tBand/compare/v0.21.1...v0.22.0) (2026-12-18)
 
 
