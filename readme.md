@@ -35,7 +35,7 @@ tBand streams its audio to a player on your `PATH`. For the tightest timing, ins
 
 ## Playing
 
-Pick a track with `1`–`4` or `Tab`. The keys sit in three rows of seven, and each row covers a whole octave of the scale, so you can play by shape:
+Pick a track with `1`–`4`. The keys sit in three rows of seven, and each row covers a whole octave of the scale, so you can play by shape:
 
 ```text
   Q W E R T Y U      octave up   /  sus4 chords
@@ -53,33 +53,34 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | ![Playing the lead track in C minor](media/tband-play-lead.svg) | ![The chords track, one chord per scale degree](media/tband-play-chords.svg) |
 
-| Keys                        | What they do                                      |
-| --------------------------- | ------------------------------------------------- |
-| `1`–`4` / `Tab`             | Pick a track (`Shift+Tab` goes back)              |
-| `,` `.`                     | Previous / next sound, slice sets included        |
-| `[` `]`                     | Octave down / up                                  |
-| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)   |
-| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)    |
-| `6` / `7`                   | Mute / solo the track                             |
-| `Enter`                     | Record, close the loop, stop or start overdubbing |
-| `Space`                     | Play / stop                                       |
-| `Backspace`                 | Take back the last note recorded on this track    |
-| `Delete`, `Shift+Backspace` | Take back the last layer                          |
-| `Ctrl+Y`                    | Bring back what was taken back, newest first      |
-| `\` / `\|`                  | Clear the track / clear the scene (press twice)   |
-| `-` `=`                     | Tempo down / up (`Shift`: ±5)                     |
-| `0`                         | Tap the tempo                                     |
-| `5` `8` `9`                 | Metronome click, grid for new notes, scale        |
-| `*`                         | Snap the track's notes to the grid (`Shift`+`8`)  |
-| `O` `K` `I`                 | The Sound, Song and Convert screens               |
-| `;`                         | The Layers screen: mute or delete any take        |
-| `'`                         | The Scenes screen: add, copy and switch loops     |
-| `/`                         | Next scene, on the next bar                       |
-| `` ` ``                     | Piano roll below or beside the keys, or hidden    |
-| `?`                         | Show every key                                    |
-| `Esc`                       | Back, or silence everything                       |
-| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)        |
-| `Ctrl+C`                    | Quit (your song is already saved)                 |
+| Keys                        | What they do                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| `1`–`4`                     | Pick a track                                                                    |
+| `Tab`                       | Next screen: Play, Sound, Song, Convert, Layers, Scenes (`Shift+Tab` goes back) |
+| `,` `.`                     | Previous / next sound, slice sets included                                      |
+| `[` `]`                     | Octave down / up                                                                |
+| `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)                                 |
+| `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)                                  |
+| `6` / `7`                   | Mute / solo the track                                                           |
+| `Enter`                     | Record, close the loop, stop or start overdubbing                               |
+| `Space`                     | Play / stop                                                                     |
+| `Backspace`                 | Take back the last note recorded on this track                                  |
+| `Delete`, `Shift+Backspace` | Take back the last layer                                                        |
+| `Ctrl+Y`                    | Bring back what was taken back, newest first                                    |
+| `\` / `\|`                  | Clear the track / clear the scene (press twice)                                 |
+| `-` `=`                     | Tempo down / up (`Shift`: ±5)                                                   |
+| `0`                         | Tap the tempo                                                                   |
+| `5` `8` `9`                 | Metronome click, grid for new notes, scale                                      |
+| `*`                         | Snap the track's notes to the grid (`Shift`+`8`)                                |
+| `O` `K` `I`                 | The Sound, Song and Convert screens                                             |
+| `;`                         | The Layers screen: mute or delete any take                                      |
+| `'`                         | The Scenes screen: add, copy and switch loops                                   |
+| `/`                         | Next scene, on the next bar                                                     |
+| `` ` ``                     | Piano roll below or beside the keys, or hidden                                  |
+| `?`                         | Show every key                                                                  |
+| `Esc`                       | Back, or silence everything                                                     |
+| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                                      |
+| `Ctrl+C`                    | Quit (your song is already saved)                                               |
 
 The help lays every key out in as many columns as fit. In a small window it goes on over more pages: `PgUp` `PgDn` turn them, since `↑` `↓` still change the echo and reverb, and every other key still works while it's open.
 
@@ -114,7 +115,7 @@ Sets live in the folder every tSoundKit app shares: `~/.config/tsoundkit/slices`
 1. Press `Enter` to arm the looper. It waits for you, and `Enter` again cancels.
 2. Play. The loop starts on your first note, or on the beat if that note was within a sixteenth of it.
 3. Press `Enter` again to close the loop. Its length rounds to whole bars, it plays straight away, and tBand keeps recording on top. Each pass is a layer.
-4. Pick another track with `1`–`4` or `Tab` and play: recording follows the track you pick. Press `Enter` to stop recording while the loop plays on, and `Enter` again to record more. The footer always says what `Enter` does next.
+4. Pick another track with `1`–`4` and play: recording follows the track you pick. Press `Enter` to stop recording while the loop plays on, and `Enter` again to record more. The footer always says what `Enter` does next.
 5. `Backspace` takes back the last note you recorded on the track, one note at a time (up to 50, or what `--undo` says), and `Delete` (or `Shift+Backspace`) takes away the newest layer. `Ctrl+Y` brings back what you took back, newest first, until you record something new. `Space` stops the loop, and starts it again without recording.
 
 Press `;` for the Layers screen to see every layer on the track, oldest first, with how many notes it holds and where they fall in the loop. `↑` `↓` pick one, and `Enter` mutes it or turns it back on (`←` mutes, `→` turns on). A muted layer stays in the song and saves with it, but doesn't play, export or bounce. `Delete` (or `Shift+Backspace`) removes the chosen layer, whichever it is, on a second press, and `Ctrl+Y` brings it back. The track row shows `3/4 layers` while one of four is muted.
@@ -225,7 +226,7 @@ tband convert tbass-line.mid --track bass                # a tBass line on the b
 
 ```text
 tband                           Play
-tband export [file.wav|.mid]    Write a saved song (--song) to a file
+tband export [file.wav|.mid]    Write a saved song (--song) to a file, or to your exportFolder when no file is named
 tband convert <file.wav|.mid>   Show the notes or hits in a recording or MIDI file; --out writes MIDI
 tband kits                      List the sounds and slice sets for every track
 
@@ -254,7 +255,7 @@ tband kits                      List the sounds and slice sets for every track
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
-Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files. With no file named, `export` writes a WAV named after the song in the folder you're in, and never over an earlier one.
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files. With no file named, `export` writes a WAV named after the song in your `exportFolder` setting, as the export on the Song screen does, or in the folder you're in when there is none, and never over an earlier one. It makes the folder if it isn't there. A file you name goes where you name it, a relative one from the folder you're in.
 
 Songs, your own sounds, mic recordings and your settings are kept in your config folder:
 
@@ -271,30 +272,30 @@ tBand 0.6 and earlier used `~/.config/tband` on every platform. On macOS and Win
 
 Options you use every time can go in `settings.json` in that folder, so you don't have to type them. Flags still win over the file, and `tband --help` shows where the file is on your machine.
 
-| Key            | What it sets                                                                      |
-| -------------- | --------------------------------------------------------------------------------- |
-| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`           |
-| `stream`       | A custom player command, as `--stream`                                            |
-| `latency`      | How late the sound output plays, in seconds, as `--latency`                       |
-| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`                  |
-| `mic`          | The command that records the mic, as `--mic`                                      |
-| `tempo`        | The tempo a new song starts at (40-240)                                           |
-| `key`          | The key a new song starts in, such as `"A minor"`                                 |
-| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`         |
-| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`              |
-| `swing`        | The swing a new song starts with, 50 to 75, as `--swing` (50, straight)           |
-| `drumsKit`     | The drum kit a new song starts with, such as `"Dusty"`                            |
-| `bassKit`      | The bass sound a new song starts with, such as `"Acid Squelch"`                   |
-| `chordsKit`    | The chords sound a new song starts with, such as `"Organ"`                        |
-| `leadKit`      | The lead sound a new song starts with, such as `"Chip"`                           |
-| `undo`         | Recorded notes Backspace can take back, as `--undo`                               |
-| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                             |
-| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                     |
-| `exportFolder` | Where song exports go, as a full path (the folder you started in unless set)      |
-| `convertBars`  | The longest loop a conversion sets, 1 to 32 bars, as `--bars` (8 unless set)      |
-| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)               |
-| `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing)) |
-| `theme`        | `light` for a white or pale terminal; `dark` keeps tBand's usual colors           |
+| Key            | What it sets                                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`                                                             |
+| `stream`       | A custom player command, as `--stream`                                                                                              |
+| `latency`      | How late the sound output plays, in seconds, as `--latency`                                                                         |
+| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`                                                                    |
+| `mic`          | The command that records the mic, as `--mic`                                                                                        |
+| `tempo`        | The tempo a new song starts at (40-240)                                                                                             |
+| `key`          | The key a new song starts in, such as `"A minor"`                                                                                   |
+| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`                                                           |
+| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`                                                                |
+| `swing`        | The swing a new song starts with, 50 to 75, as `--swing` (50, straight)                                                             |
+| `drumsKit`     | The drum kit a new song starts with, such as `"Dusty"`                                                                              |
+| `bassKit`      | The bass sound a new song starts with, such as `"Acid Squelch"`                                                                     |
+| `chordsKit`    | The chords sound a new song starts with, such as `"Organ"`                                                                          |
+| `leadKit`      | The lead sound a new song starts with, such as `"Chip"`                                                                             |
+| `undo`         | Recorded notes Backspace can take back, as `--undo`                                                                                 |
+| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                                                                               |
+| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                                                                       |
+| `exportFolder` | Where song exports go, in the app and from `tband export` with no file named, as a full path (the folder you started in unless set) |
+| `convertBars`  | The longest loop a conversion sets, 1 to 32 bars, as `--bars` (8 unless set)                                                        |
+| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)                                                                 |
+| `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing))                                                   |
+| `theme`        | `light` for a white or pale terminal; `dark` keeps tBand's usual colors                                                             |
 
 ```json
 {

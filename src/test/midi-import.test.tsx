@@ -509,7 +509,7 @@ test('drums only go on the drums track, and notes only on the others', async (t)
   converter.run()
   t.is(
     converter.getState().status,
-    'beat.mid only has drums (channel 10). Tab to the drums track to bring them in.'
+    'beat.mid only has drums (channel 10). Pick the drums track (1) to bring them in.'
   )
   t.is(band.song.tracks[1]!.layers.length, 0)
 

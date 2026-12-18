@@ -553,8 +553,12 @@ export class Controls {
   }
 
   private openView(view: View): void {
+    this.showView(this.state.view === view ? 'play' : view)
+  }
+
+  private showView(view: View): void {
     this.set({
-      view: this.state.view === view ? 'play' : view,
+      view,
       showHelp: false,
       browser: undefined,
       naming: undefined,
@@ -617,10 +621,11 @@ export class Controls {
 
     switch (press.name) {
       case 'tab': {
-        const count = this.band.song.tracks.length
-        this.selectTrack(
-          (this.band.track + (press.shift ? count - 1 : 1)) % count
-        )
+        // Tab walks the screens, Play first; typing in the song name or the
+        // song list never gets here (see typing).
+        const count = VIEWS.length
+        const at = VIEWS.indexOf(this.state.view)
+        this.showView(VIEWS[(at + (press.shift ? count - 1 : 1)) % count]!)
         return
       }
 
