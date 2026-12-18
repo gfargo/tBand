@@ -138,9 +138,11 @@ test('export names its file after the song, and keeps a file already there', (t)
 
   t.is(exported('Night bus!'), 'night-bus.wav')
   t.is(exported('Night bus!'), 'night-bus-2.wav')
-  const other = exported('夜のバス')
+  // Letters in any script stay in the name.
+  t.is(exported('夜のバス'), '夜のバス.wav')
+  const other = exported('🎸🎸')
   t.regex(other, /^untitled-[\da-f]{8}\.wav$/v)
-  t.not(exported('夜の歌'), other)
+  t.not(exported('🥁'), other)
   t.true(fs.existsSync(path.join(directory, 'night-bus.wav')))
   t.true(fs.existsSync(path.join(directory, 'night-bus-2.wav')))
   fs.rmSync(directory, { recursive: true })

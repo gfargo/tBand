@@ -598,10 +598,12 @@ test('exports are named after the song, in any script', (t) => {
   }
 
   t.regex(base('Morning Jam!'), /^tband-morning-jam-\d{8}-\d{6}$/v)
-  const night = base('夜曲')
-  t.regex(night, /^tband-untitled-[\da-f]{8}-\d{8}-\d{6}$/v)
-  // Two names in another script don't share a file.
-  t.not(night.slice(0, 23), base('朝').slice(0, 23))
+  t.regex(base('夜曲'), /^tband-夜曲-\d{8}-\d{6}$/v)
+  t.regex(base('Mañana'), /^tband-mañana-\d{8}-\d{6}$/v)
+  const emoji = base('🎸')
+  t.regex(emoji, /^tband-untitled-[\da-f]{8}-\d{8}-\d{6}$/v)
+  // Two names with no letters don't share a file.
+  t.not(emoji.slice(0, 23), base('🥁').slice(0, 23))
   const band = new Band(RATE)
   t.is(path.dirname(exportBase(band)), process.cwd())
   // The export folder setting moves them.
@@ -661,3 +663,18 @@ test('a note held as the name line opens still ends when its key comes up', (t) 
   t.is([...band.heldKeys()].length, 0)
   controls.dispose()
 })
+
+test.serial(
+  'a name in another script keeps its letters, and an old file is still found',
+  (t) => {
+    withConfig(() => {
+      t.is(path.basename(songFile('Mañana')), 'mañana.json')
+      t.is(path.basename(songFile('夜曲')), '夜曲.json')
+      // Saved before names kept their letters: found under the old name.
+      const old = path.join(songsDirectory(), 'ma-ana.json')
+      fs.mkdirSync(songsDirectory(), { recursive: true })
+      saveSong(newSong(), old)
+      t.is(songFile('Mañana'), old)
+    })
+  }
+)
