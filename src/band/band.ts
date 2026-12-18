@@ -54,6 +54,7 @@ import {
   songFile,
   songsDirectory,
   storeScene,
+  type Layer,
   type Quantize,
   type RecordedEvent,
   type Scene,
@@ -121,6 +122,14 @@ The most notes made ready for each track: as many as a set's instrument
 keeps.
 */
 const WARM_MOST = 64
+
+/**
+A clear Backspace can take back: the layers it cleared, from which scene,
+and for | the loop length.
+*/
+type Cleared =
+  | { kind: 'track'; scene: number; track: number; layers: Layer[] }
+  | { kind: 'all'; scene: number; layers: Layer[][]; loopTicks: number }
 
 export class Band {
   song: Song
@@ -972,6 +981,11 @@ export class Band {
   Backspace: take back the last note recorded on this track.
   */
   undo(): void {
+    this.uncleared = undefined
+    if (this.unclear()) {
+      return
+    }
+
     const taken = this.looper.undoNote(this.track)
     switch (taken.result) {
       case 'note': {
@@ -1008,6 +1022,11 @@ export class Band {
   Returns where a layer brought back is in the track's layers.
   */
   bringBack(): number | undefined {
+    this.cleared = undefined
+    if (this.reclear()) {
+      return undefined
+    }
+
     const back = this.looper.bringBack(this.track)
     switch (back.result) {
       case 'note': {
@@ -1071,6 +1090,11 @@ export class Band {
   Delete or Shift+Backspace: take back the newest layer on this track.
   */
   undoLayer(): void {
+    this.uncleared = undefined
+    if (this.unclear()) {
+      return
+    }
+
     this.say(
       this.looper.undoLayer(this.track)
         ? 'Took back the last layer'
@@ -1113,10 +1137,7 @@ export class Band {
       return
     }
 
-    const left = length - 1
-    this.say(
-      `Deleted layer ${index + 1} of ${length}; ${left > 0 ? left : 'none'} left`
-    )
+    this.say(`Deleted layer ${index + 1} of ${length}; Ctrl+Y brings it back`)
   }
 
   // Scenes
@@ -1339,19 +1360,123 @@ export class Band {
     this.say(`Took back scene ${edit.index + 1}`)
   }
 
+  /**
+  \ (twice): clear the selected track in the scene playing. Backspace takes
+  the clear back while nothing new is recorded on the track.
+  */
   clearTrack(): void {
-    this.looper.clearTrack(this.track)
-    this.say(`Cleared ${this.trackLabel(this.track).toLowerCase()}`)
-  }
-
-  clearAll(): void {
-    this.looper.clearAll()
+    const { track } = this
+    const { layers } = this.trackState
+    this.looper.clearTrack(track)
+    this.cleared =
+      layers.length === 0
+        ? undefined
+        : { kind: 'track', scene: this.song.scene, track, layers }
     this.say(
-      this.song.scenes.length > 1
-        ? `Cleared scene ${this.song.scene + 1}`
-        : 'Cleared the loop'
+      `Cleared ${this.trackLabel(track).toLowerCase()}${layers.length === 0 ? '' : '; Backspace takes it back'}`
     )
   }
+
+  /**
+  | (twice): clear every track in the scene playing, and the loop length.
+  Backspace takes the clear back while nothing new is recorded.
+  */
+  clearAll(): void {
+    const layers = this.song.tracks.map((track) => track.layers)
+    const { loopTicks } = this.song
+    this.looper.clearAll()
+    const what =
+      this.song.scenes.length > 1 ? `scene ${this.song.scene + 1}` : 'the loop'
+    this.cleared =
+      loopTicks === 0
+        ? undefined
+        : { kind: 'all', scene: this.song.scene, layers, loopTicks }
+    this.say(
+      `Cleared ${what}${loopTicks === 0 ? '' : '; Backspace takes it back'}`
+    )
+  }
+
+  /**
+  The clear Backspace can take back, or Ctrl+Y bring back again, while it
+  still stands: nothing recorded since, in the same scene.
+  */
+  private clearToTakeBack(): Cleared | undefined {
+    const { cleared } = this
+    if (cleared?.scene !== this.song.scene) {
+      return undefined
+    }
+
+    const untouched =
+      cleared.kind === 'track'
+        ? this.song.tracks[cleared.track]?.layers.length === 0
+        : this.song.loopTicks === 0 &&
+          this.song.tracks.every((track) => track.layers.length === 0)
+    return untouched ? cleared : undefined
+  }
+
+  /**
+  Backspace or Delete right after a clear: put back what it cleared.
+  Returns false when there is no clear to take back.
+  */
+  private unclear(): boolean {
+    const cleared = this.clearToTakeBack()
+    this.cleared = undefined
+    if (cleared === undefined) {
+      return false
+    }
+
+    if (cleared.kind === 'track') {
+      this.looper.setLayers(cleared.track, cleared.layers)
+      this.say(
+        `${this.trackLabel(cleared.track)} is back; Ctrl+Y clears it again`
+      )
+    } else {
+      this.song.loopTicks = cleared.loopTicks
+      for (const [index, layers] of cleared.layers.entries()) {
+        this.looper.setLayers(index, layers)
+      }
+
+      this.say(
+        `${this.song.scenes.length > 1 ? `Scene ${this.song.scene + 1}` : 'The loop'} is back; Ctrl+Y clears it again`
+      )
+    }
+
+    this.uncleared = cleared
+    return true
+  }
+
+  /**
+  Ctrl+Y right after a clear was taken back: clear again.
+  */
+  private reclear(): boolean {
+    const { uncleared } = this
+    this.uncleared = undefined
+    if (uncleared?.scene !== this.song.scene) {
+      return false
+    }
+
+    if (uncleared.kind === 'track') {
+      if (this.song.tracks[uncleared.track]?.layers !== uncleared.layers) {
+        return false
+      }
+
+      const { track } = this
+      this.track = uncleared.track
+      this.clearTrack()
+      this.track = track
+    } else {
+      if (this.song.loopTicks !== uncleared.loopTicks) {
+        return false
+      }
+
+      this.clearAll()
+    }
+
+    return true
+  }
+
+  private cleared: Cleared | undefined
+  private uncleared: Cleared | undefined
 
   // Files
 
@@ -1468,6 +1593,8 @@ export class Band {
   sound output carries on.
   */
   load(file: string): void {
+    this.cleared = undefined
+    this.uncleared = undefined
     const song = loadSong(file, { quantize: this.defaultQuantize })
     this.file = file
     this.looper.stop()

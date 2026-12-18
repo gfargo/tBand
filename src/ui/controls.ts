@@ -2,6 +2,7 @@ import path from 'node:path'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { normalizeKey, splitKeys, type KeyPress } from '@gfargo/tsoundkit/keys'
+import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
 import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
@@ -238,6 +239,14 @@ export class Controls {
   private helpPages = 1
   private picker: SetPicker<SampleMode> | undefined
   private confirmText: string | undefined
+  private readonly confirm = new ConfirmTwice({
+    onCancel: ({ message }) => {
+      this.set({ confirm: undefined })
+      if (this.band.message === message) {
+        this.band.say(undefined)
+      }
+    },
+  })
 
   constructor({
     band,
@@ -314,6 +323,10 @@ export class Controls {
       return
     }
 
+    // Every key, note keys and arrows too, answers or drops a question
+    // waiting for a second press.
+    this.confirm.key(this.askKey(input, key), key.eventType)
+
     // Behind the too-small screen, keys would act on what can't be seen.
     if (
       isTooSmall(
@@ -350,7 +363,6 @@ export class Controls {
     // Page Up and Page Down move between sections on the Sound screen.
     if (key.pageUp || key.pageDown) {
       if (key.eventType !== 'release' && !key.ctrl && !key.meta) {
-        this.clearConfirm()
         this.section(key.pageUp ? -1 : 1)
       }
 
@@ -359,6 +371,40 @@ export class Controls {
 
     // Delete (not Backspace) takes back a whole layer, like Shift+Backspace.
     this.handle(normalizeKey(input, key.delete ? { ...key, shift: true } : key))
+  }
+
+  /**
+  Which question a key would answer: \ the track's clear, | the clear of
+  every track, Delete a layer or a scene on their screens.
+  */
+  private askKey(input: string, key: Key): string | undefined {
+    const press = normalizeKey(
+      input,
+      key.delete ? { ...key, shift: true } : key
+    )
+    if (press.ctrl || press.meta) {
+      return undefined
+    }
+
+    const action = sharedAction(press)
+    if (action === 'clear') {
+      return 'track'
+    }
+
+    if (press.char === '\\' && press.shift) {
+      return 'all'
+    }
+
+    if (action === 'takeBackLayer') {
+      const { view } = this.state
+      return view === 'layers'
+        ? 'layer'
+        : view === 'scenes'
+          ? 'scene'
+          : undefined
+    }
+
+    return undefined
   }
 
   /**
@@ -689,6 +735,7 @@ export class Controls {
   }
 
   dispose(): void {
+    this.confirm.dispose()
     this.picker?.close()
     this.tracker.releaseAll()
     this.tracker.dispose()
@@ -747,27 +794,10 @@ export class Controls {
     return Math.min(this.state.layer, this.newestLayer())
   }
 
-  /**
-  Any key but the second press drops a clear, and its question with it.
-  */
-  private clearConfirm(): void {
-    if (this.state.confirm === undefined) {
-      return
-    }
-
-    this.set({ confirm: undefined })
-    if (this.band.message === this.confirmText) {
-      this.band.say(undefined)
-    }
-  }
-
   private command(press: KeyPress): void {
-    const { confirm } = this.state
-    this.clearConfirm()
-
     const action = sharedAction(press)
     if (action !== undefined) {
-      this.shared(action, press, confirm)
+      this.shared(action, press)
       return
     }
 
@@ -809,18 +839,14 @@ export class Controls {
     // In another keyboard layout, some keys do the job of other QWERTY keys.
     const char = layoutChar(press)
     if (char !== undefined) {
-      this.character({ ...press, char }, confirm)
+      this.character({ ...press, char })
     }
   }
 
   /**
   The actions tBand shares with the other apps, on the same keys.
   */
-  private shared(
-    action: BandAction,
-    press: KeyPress,
-    confirm: ControlsState['confirm']
-  ): void {
+  private shared(action: BandAction, press: KeyPress): void {
     const { band } = this
     switch (action) {
       case 'record': {
@@ -861,9 +887,9 @@ export class Controls {
 
       case 'takeBackLayer': {
         if (this.state.view === 'layers') {
-          this.deleteLayer(confirm)
+          this.deleteLayer(press.type)
         } else if (this.state.view === 'scenes') {
-          this.deleteScene(confirm)
+          this.deleteScene(press.type)
         } else {
           band.undoLayer()
         }
@@ -877,7 +903,7 @@ export class Controls {
       }
 
       case 'clear': {
-        this.clear('track', confirm)
+        this.clear('track', press.type)
         break
       }
 
@@ -983,7 +1009,7 @@ export class Controls {
   /**
   The Layers screen's Delete: remove the chosen layer, on a second press.
   */
-  private deleteLayer(confirm: ControlsState['confirm']): void {
+  private deleteLayer(type: KeyPress['type']): void {
     const { band } = this
     const { length } = band.trackState.layers
     if (length === 0) {
@@ -992,15 +1018,44 @@ export class Controls {
     }
 
     const index = this.selectedLayer()
-    if (confirm === 'layer') {
-      band.deleteLayer(index)
-      this.set({ layer: Math.min(index, this.newestLayer()) })
+    this.ask(
+      'layer',
+      `Press Delete again to delete layer ${index + 1} of ${length}`,
+      () => {
+        band.deleteLayer(index)
+        this.set({ layer: Math.min(index, this.newestLayer()) })
+      },
+      type
+    )
+  }
+
+  /**
+  Ask before a clear or a delete: the question shows until the same key
+  comes again (and the action runs), another key is pressed, or three
+  seconds pass. Auto-repeat never answers it.
+  */
+  private ask(
+    which: NonNullable<ControlsState['confirm']>,
+    message: string,
+    action: () => void,
+    type: KeyPress['type']
+  ): void {
+    const result = this.confirm.ask(
+      which,
+      message,
+      () => {
+        this.set({ confirm: undefined })
+        action()
+      },
+      type
+    )
+    if (result !== 'asked') {
       return
     }
 
-    this.set({ confirm: 'layer' })
-    this.confirmText = `Press Delete again to delete layer ${index + 1} of ${length}`
-    band.say(this.confirmText, { stay: true })
+    this.set({ confirm: which })
+    // It stays while the question waits for its second press.
+    this.band.say(message, { stay: true })
   }
 
   /**
@@ -1027,7 +1082,7 @@ export class Controls {
   /**
   The Scenes screen's Delete: delete the chosen scene, on a second press.
   */
-  private deleteScene(confirm: ControlsState['confirm']): void {
+  private deleteScene(type: KeyPress['type']): void {
     const { band } = this
     const row = sceneRows(band)[this.selectedSceneRow()]
     if (row?.kind !== 'scene') {
@@ -1040,47 +1095,45 @@ export class Controls {
       return
     }
 
-    if (confirm === 'scene') {
-      band.deleteScene(row.index)
-      this.set({ sceneItem: Math.min(row.index, band.song.scenes.length - 1) })
-      return
-    }
-
-    this.set({ confirm: 'scene' })
-    this.confirmText = `Press Delete again to delete scene ${row.index + 1}`
-    band.say(this.confirmText, { stay: true })
+    this.ask(
+      'scene',
+      `Press Delete again to delete scene ${row.index + 1}`,
+      () => {
+        band.deleteScene(row.index)
+        this.set({
+          sceneItem: Math.min(row.index, band.song.scenes.length - 1),
+        })
+      },
+      type
+    )
   }
 
   /**
   \ clears the track and | every track, each on a second press.
   */
-  private clear(
-    which: 'track' | 'all',
-    confirm: ControlsState['confirm']
-  ): void {
+  private clear(which: 'track' | 'all', type: KeyPress['type']): void {
     const { band } = this
-    if (confirm === which) {
-      if (which === 'all') {
-        band.clearAll()
-      } else {
-        band.clearTrack()
-      }
-
-      return
-    }
-
-    this.set({ confirm: which })
-    this.confirmText =
+    const message =
       which === 'all'
         ? band.song.scenes.length > 1
           ? `Press | again to clear every track and the loop length of scene ${band.song.scene + 1}`
           : 'Press | again to clear every track and the loop length'
         : String.raw`Press \ again to clear the ${band.trackLabel(band.track).toLowerCase()} track`
-    // It stays while the clear waits for its second press.
-    band.say(this.confirmText, { stay: true })
+    this.ask(
+      which,
+      message,
+      () => {
+        if (which === 'all') {
+          band.clearAll()
+        } else {
+          band.clearTrack()
+        }
+      },
+      type
+    )
   }
 
-  private character(press: KeyPress, confirm: ControlsState['confirm']): void {
+  private character(press: KeyPress): void {
     const { band } = this
     switch (press.char) {
       case '1':
@@ -1170,7 +1223,7 @@ export class Controls {
       case '\\': {
         // Shift+\ is |: the shared \ clears one track, this clears them all.
         if (press.shift) {
-          this.clear('all', confirm)
+          this.clear('all', press.type)
         }
 
         break

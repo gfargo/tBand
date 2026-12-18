@@ -1251,6 +1251,22 @@ export class Looper {
   }
 
   /**
+  Put a track's layers back as they were before a clear, or clear them
+  again, as Backspace and Ctrl+Y do after \ or |.
+  */
+  setLayers(track: number, layers: Layer[]): void {
+    const state = this.song.tracks[track]
+    if (!state) {
+      return
+    }
+
+    state.layers = layers
+    this.reschedule()
+    this.engine.now({ type: 'allOff', track })
+    this.changed()
+  }
+
+  /**
   Forget the scene's loop entirely: every track and the loop length. Other
   scenes stay as they are.
   */
