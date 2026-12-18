@@ -1,6 +1,7 @@
 import path from 'node:path'
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { cellWidth } from '@gfargo/tsoundkit/text'
 import type { Band } from '../band/band.js'
 import {
   characters,
@@ -126,18 +127,10 @@ function NameLine({
 }
 
 /**
-Characters two cells wide, by their first code point: Chinese, Japanese and
-Korean letters, and full-width forms.
+How many cells a character takes on screen: tSoundKit's count, the one
+every app lines text up with.
 */
-const WIDE =
-  /^[\u{1100}-\u{115F}\u{2E80}-\u{303E}\u{3041}-\u{33FF}\u{3400}-\u{4DBF}\u{4E00}-\u{9FFF}\u{A000}-\u{A4CF}\u{AC00}-\u{D7A3}\u{F900}-\u{FAFF}\u{FE30}-\u{FE4F}\u{FF00}-\u{FF60}\u{FFE0}-\u{FFE6}\u{20000}-\u{3FFFD}]/v
-
-/**
-How many cells a character takes on screen: 2 for an emoji or a wide
-character, such as one in Chinese, Japanese or Korean, otherwise 1.
-*/
-export const cellWidth = (char: string): number =>
-  /[\p{Emoji_Presentation}\u{FE0F}]/v.test(char) || WIDE.test(char) ? 2 : 1
+export { cellWidth } from '@gfargo/tsoundkit/text'
 
 /**
 A song's name cut to `room` cells, as runs of matched and unmatched
