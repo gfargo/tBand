@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.1](https://github.com/gfargo/tBand/compare/v0.24.0...v0.24.1) (2026-12-18)
+
+
+### 🐞 Bug Fixes
+
+* move to tSoundKit 0.23.1 ([#117](https://github.com/gfargo/tBand/issues/117)) ([1903765](https://github.com/gfargo/tBand/commit/19037650141249bd158e7da6629ba605117e610b))
+
+
+### 📝 Documentation
+
+* retake the screenshots for the new screens ([#115](https://github.com/gfargo/tBand/issues/115)) ([5911737](https://github.com/gfargo/tBand/commit/5911737308066b354f904fb91ff4bc71ac80c1fe))
+
 ## [0.24.0](https://github.com/gfargo/tBand/compare/v0.23.0...v0.24.0) (2026-12-18)
 
 
