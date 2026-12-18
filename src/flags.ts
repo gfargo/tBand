@@ -24,5 +24,6 @@ export const FLAGS = {
   scene: { type: 'number' },
   undo: { type: 'number' },
   sync: { type: 'boolean', default: false },
+  fx: { type: 'boolean', default: true },
   calibrate: { type: 'boolean', default: false },
 } as const

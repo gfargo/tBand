@@ -212,6 +212,13 @@ test('--help names every app --sync plays with, tBass too', (t) => {
   }
 })
 
+test('--help has --no-fx, and --no-fx before a command still runs it', (t) => {
+  t.regex(runBin('--help').stdout, /--no-fx\s+Don't send to tFx/v)
+  const kits = runBin('--no-fx', 'kits')
+  t.is(kits.status, 0)
+  t.regex(kits.stdout, /drums:/v)
+})
+
 // Logs each time Ink or React is imported.
 const watchImports = `data:text/javascript,${encodeURIComponent(
   "import {registerHooks} from 'node:module'; registerHooks({resolve(name, context, next) { if (name === 'ink' || name === 'react') process.stderr.write('imported ' + name + '\\n'); return next(name, context) }})"
