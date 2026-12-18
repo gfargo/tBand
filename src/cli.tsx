@@ -14,6 +14,7 @@ import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { FxSend } from '@gfargo/tsoundkit/fx-link'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { BandSync, joinOthers } from './band/sync.js'
@@ -761,34 +762,27 @@ const app = render(
 )
 
 /**
-Stop the band and save the song. Runs once, whether the app quit or the
-terminal was closed.
+Stop the band and save the song, however tBand ends: quit, a closed
+terminal window, a kill, or an error in the screens. Returns false when the
+song couldn't be saved, so tBand exits with 1.
 */
-let finished = false
-const saveAndStop = () => {
-  if (finished) {
-    return
-  }
-
-  finished = true
+const saveAndStop = (): boolean => {
   autosaver.stop()
   band.looper.stop()
   sync?.close()
   fxSend?.close()
   output.close()
-  let saved: string | undefined
-  if (hasNotes(band.song)) {
-    try {
-      saved = band.songPath()
-      saveSong(band.song, saved)
-    } catch (error) {
-      console.error(`Couldn't save the song: ${(error as Error).message}`)
-      saved = undefined
-    }
+  if (!hasNotes(band.song)) {
+    return true
   }
 
-  if (saved === undefined) {
-    return
+  let saved: string
+  try {
+    saved = band.songPath()
+    saveSong(band.song, saved)
+  } catch (error) {
+    console.error(`Couldn't save the song: ${(error as Error).message}`)
+    return false
   }
 
   const again =
@@ -798,24 +792,10 @@ const saveAndStop = () => {
   console.log(
     `Saved "${band.song.name}" to ${saved}. Open it again with: tband --song "${again}"`
   )
+  return true
 }
 
-// Closing the terminal window or a kill sends a signal: save first. Ink puts
-// the terminal back on the same signal.
-for (const [signal, code] of [
-  ['SIGINT', 130],
-  ['SIGHUP', 129],
-  ['SIGTERM', 143],
-] as const) {
-  process.once(signal, () => {
-    app.unmount()
-    void converter.dispose()
-    saveAndStop()
-    process.exit(code)
-  })
-}
-
-await app.waitUntilExit()
-await converter.dispose()
-saveAndStop()
-process.exit(0)
+await runUntilExit(app, async () => {
+  await converter.dispose()
+  return saveAndStop()
+})
