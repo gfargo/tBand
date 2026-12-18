@@ -94,7 +94,9 @@ const cli = meow(
   `
   Usage
     $ tband                           Play
-    $ tband export [file.wav|.mid]    Write a saved song (--song) to a file
+    $ tband export [file.wav|.mid]    Write a saved song (--song) to a file;
+                                      with no file named, a .wav in your
+                                      exportFolder setting
     $ tband convert <file.wav|.mid>   Show the notes or hits in a recording
                                       or a MIDI file, and with --out, write
                                       them as MIDI
@@ -145,7 +147,8 @@ const cli = meow(
   Settings
     Options you use every time can go in ${settingsFile()}
     as JSON: output, stream, latency, micLatency, mic, undo, volume,
-    clickVolume, exportFolder, convertBars (as --bars), frameRate (how
+    clickVolume, exportFolder (where the export key and
+    tband export with no file named save), convertBars (as --bars), frameRate (how
     many times a second the screen redraws, 5-60, default 25; lower it for
     a slow terminal), layout (${LAYOUTS.join(', ')}), theme (${THEMES.join(' or ')}),
     and the tempo, key, scale, quantize, swing and drumsKit, bassKit,
@@ -468,7 +471,9 @@ switch (command) {
     // after the song keeps a file already there: the new one gets a number
     // on the end instead, as an export from the app does.
     const base = fileSlug(song.name, 'untitled')
-    let file = path.resolve(rest[0] ?? `${base}.wav`)
+    let file = path.resolve(
+      rest[0] ?? path.join(options.exportFolder ?? '', `${base}.wav`)
+    )
     const midi = extension === '.mid'
     const passes = passesFlag ?? (midi ? 1 : 2)
     try {
@@ -476,7 +481,11 @@ switch (command) {
         ? songToMidi(song, passes)
         : encodeWav(bounceSong(song, SAMPLE_RATE, passes), SAMPLE_RATE, 2)
       if (rest[0] === undefined) {
-        file = writeNewFile(process.cwd(), base, '.wav', bytes)
+        // As the export from the app does: the exportFolder setting, made if
+        // it isn't there yet, else the folder you're in.
+        const folder = path.resolve(options.exportFolder ?? process.cwd())
+        fs.mkdirSync(folder, { recursive: true })
+        file = writeNewFile(folder, base, '.wav', bytes)
       } else {
         fs.writeFileSync(file, bytes)
       }

@@ -434,3 +434,82 @@ test('--help names the new settings and flags', (t) => {
     t.true(help.includes(word), `--help names ${word}`)
   }
 })
+
+/**
+Run tband export on a one-hit song from an empty folder, with the settings
+file holding `settings` when given.
+*/
+const exportFrom = (
+  settings: Record<string, unknown> | undefined,
+  ...names: string[]
+) => {
+  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-folder-'))
+  const root = fs.realpathSync(made)
+  const cwd = path.join(root, 'cwd')
+  const config = path.join(root, 'config')
+  fs.mkdirSync(cwd)
+  if (settings !== undefined) {
+    fs.mkdirSync(path.join(config, 'tband'), { recursive: true })
+    fs.writeFileSync(
+      path.join(config, 'tband', 'settings.json'),
+      JSON.stringify(settings)
+    )
+  }
+
+  const song = path.join(root, 'song.json')
+  const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
+  fs.writeFileSync(
+    song,
+    JSON.stringify({
+      app: 'tband',
+      version: 1,
+      name: 'Folder song',
+      loopTicks: 384,
+      tracks: [{ layers: [{ events: [hit] }] }],
+    })
+  )
+  const result = spawnSync(
+    process.execPath,
+    [cli, 'export', ...names, '--song', song, '--passes', '1'],
+    {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, XDG_CONFIG_HOME: config },
+    }
+  )
+  return { root, cwd, result }
+}
+
+test('export with no file saves in the exportFolder, made if missing', (t) => {
+  const folder = path.join(
+    os.tmpdir(),
+    `tband-exports-${process.pid}`,
+    'a',
+    'b'
+  )
+  const { cwd, result } = exportFrom({ exportFolder: folder })
+  t.is(result.status, 0, result.stderr)
+  t.deepEqual(fs.readdirSync(folder), ['folder-song.wav'])
+  t.deepEqual(fs.readdirSync(cwd), [])
+  fs.rmSync(path.join(os.tmpdir(), `tband-exports-${process.pid}`), {
+    recursive: true,
+  })
+})
+
+test('export with a file saves where it names, not in the exportFolder', (t) => {
+  const folder = path.join(os.tmpdir(), `tband-unused-${process.pid}`)
+  const { root, cwd, result } = exportFrom({ exportFolder: folder }, 'mine.wav')
+  t.is(result.status, 0, result.stderr)
+  t.deepEqual(fs.readdirSync(cwd), ['mine.wav'])
+  t.false(fs.existsSync(folder))
+  const target = path.join(root, 'elsewhere.mid')
+  const named = exportFrom({ exportFolder: folder }, target)
+  t.is(named.result.status, 0, named.result.stderr)
+  t.true(fs.existsSync(target))
+})
+
+test('export with no file and no exportFolder saves in the current folder', (t) => {
+  const { cwd, result } = exportFrom(undefined)
+  t.is(result.status, 0, result.stderr)
+  t.deepEqual(fs.readdirSync(cwd), ['folder-song.wav'])
+})

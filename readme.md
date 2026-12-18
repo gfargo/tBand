@@ -226,7 +226,7 @@ tband convert tbass-line.mid --track bass                # a tBass line on the b
 
 ```text
 tband                           Play
-tband export [file.wav|.mid]    Write a saved song (--song) to a file
+tband export [file.wav|.mid]    Write a saved song (--song) to a file, or to your exportFolder when no file is named
 tband convert <file.wav|.mid>   Show the notes or hits in a recording or MIDI file; --out writes MIDI
 tband kits                      List the sounds and slice sets for every track
 
@@ -255,7 +255,7 @@ tband kits                      List the sounds and slice sets for every track
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 
-Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files. With no file named, `export` writes a WAV named after the song in the folder you're in, and never over an earlier one.
+Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files. With no file named, `export` writes a WAV named after the song in your `exportFolder` setting, as the export on the Song screen does, or in the folder you're in when there is none, and never over an earlier one. It makes the folder if it isn't there. A file you name goes where you name it, a relative one from the folder you're in.
 
 Songs, your own sounds, mic recordings and your settings are kept in your config folder:
 
@@ -272,30 +272,30 @@ tBand 0.6 and earlier used `~/.config/tband` on every platform. On macOS and Win
 
 Options you use every time can go in `settings.json` in that folder, so you don't have to type them. Flags still win over the file, and `tband --help` shows where the file is on your machine.
 
-| Key            | What it sets                                                                      |
-| -------------- | --------------------------------------------------------------------------------- |
-| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`           |
-| `stream`       | A custom player command, as `--stream`                                            |
-| `latency`      | How late the sound output plays, in seconds, as `--latency`                       |
-| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`                  |
-| `mic`          | The command that records the mic, as `--mic`                                      |
-| `tempo`        | The tempo a new song starts at (40-240)                                           |
-| `key`          | The key a new song starts in, such as `"A minor"`                                 |
-| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`         |
-| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`              |
-| `swing`        | The swing a new song starts with, 50 to 75, as `--swing` (50, straight)           |
-| `drumsKit`     | The drum kit a new song starts with, such as `"Dusty"`                            |
-| `bassKit`      | The bass sound a new song starts with, such as `"Acid Squelch"`                   |
-| `chordsKit`    | The chords sound a new song starts with, such as `"Organ"`                        |
-| `leadKit`      | The lead sound a new song starts with, such as `"Chip"`                           |
-| `undo`         | Recorded notes Backspace can take back, as `--undo`                               |
-| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                             |
-| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                     |
-| `exportFolder` | Where song exports go, as a full path (the folder you started in unless set)      |
-| `convertBars`  | The longest loop a conversion sets, 1 to 32 bars, as `--bars` (8 unless set)      |
-| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)               |
-| `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing)) |
-| `theme`        | `light` for a white or pale terminal; `dark` keeps tBand's usual colors           |
+| Key            | What it sets                                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `output`       | The sound output, as `--output`: `pacat`, `aplay`, `sox`, ... or `none`                                                             |
+| `stream`       | A custom player command, as `--stream`                                                                                              |
+| `latency`      | How late the sound output plays, in seconds, as `--latency`                                                                         |
+| `micLatency`   | How late the mic's audio arrives, in seconds, as `--mic-latency`                                                                    |
+| `mic`          | The command that records the mic, as `--mic`                                                                                        |
+| `tempo`        | The tempo a new song starts at (40-240)                                                                                             |
+| `key`          | The key a new song starts in, such as `"A minor"`                                                                                   |
+| `scale`        | The scale a new song starts with: `pentatonic`, `diatonic` or `chromatic`                                                           |
+| `quantize`     | The grid a new song starts on: `off`, `1/4`, `1/8`, `1/16` or `1/32`                                                                |
+| `swing`        | The swing a new song starts with, 50 to 75, as `--swing` (50, straight)                                                             |
+| `drumsKit`     | The drum kit a new song starts with, such as `"Dusty"`                                                                              |
+| `bassKit`      | The bass sound a new song starts with, such as `"Acid Squelch"`                                                                     |
+| `chordsKit`    | The chords sound a new song starts with, such as `"Organ"`                                                                          |
+| `leadKit`      | The lead sound a new song starts with, such as `"Chip"`                                                                             |
+| `undo`         | Recorded notes Backspace can take back, as `--undo`                                                                                 |
+| `volume`       | How loud the band plays, from 0 to 1 (0.9 unless set)                                                                               |
+| `clickVolume`  | How loud the metronome click is, from 0 to 1 (0.6 unless set)                                                                       |
+| `exportFolder` | Where song exports go, in the app and from `tband export` with no file named, as a full path (the folder you started in unless set) |
+| `convertBars`  | The longest loop a conversion sets, 1 to 32 bars, as `--bars` (8 unless set)                                                        |
+| `frameRate`    | How many times a second the screen redraws, 5 to 60 (25 unless set)                                                                 |
+| `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing))                                                   |
+| `theme`        | `light` for a white or pale terminal; `dark` keeps tBand's usual colors                                                             |
 
 ```json
 {
