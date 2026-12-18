@@ -1,5 +1,6 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { fitCells, truncateCells } from '@gfargo/tsoundkit/text'
 import type { Band } from '../band/band.js'
 import { heardEvents, type TrackState } from '../song/song.js'
 import { block, ink, TRACK_BRIGHT, TRACK_COLOR } from './theme.js'
@@ -48,16 +49,31 @@ export const laneCellsFor = (bars: number, space: number): number => {
 }
 
 /**
+A track's kit in its 12 cells: cut to fit, by the cells it takes (a wide
+character takes two), keeping the * of an edited sound.
+*/
+export const kitName = (
+  band: Pick<Band, 'soundName' | 'isEdited'>,
+  index: number
+): string => {
+  const name = band.soundName(index)
+  return band.isEdited(index)
+    ? `${truncateCells(name.slice(0, -1), 11)}*`
+    : truncateCells(name, 12)
+}
+
+/**
 How many layers a track has, and how many of them play when some are
-muted: `4 layers`, `3/4 layers`.
+muted: `4 layers`, `3/4 layers`. Nothing for one layer playing, the
+usual case.
 */
 export const layerCount = (track: Pick<TrackState, 'layers'>): string => {
   const { length } = track.layers
-  if (length === 0) {
+  const heard = track.layers.filter((layer) => !layer.muted).length
+  if (length === 0 || (length === 1 && heard === 1)) {
     return ''
   }
 
-  const heard = track.layers.filter((layer) => !layer.muted).length
   return `${heard === length ? '' : `${heard}/`}${length} layer${length === 1 ? '' : 's'}`
 }
 
@@ -96,7 +112,7 @@ export default function Tracks({
             <Text> </Text>
             {narrow ? null : (
               <Text bold={selected} dimColor={!selected} wrap="truncate-end">
-                {track.sound.name.slice(0, 12).padEnd(13)}
+                {`${fitCells(kitName(band, index), 12)} `}
               </Text>
             )}
             <Text>

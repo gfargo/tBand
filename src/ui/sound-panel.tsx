@@ -41,7 +41,7 @@ export default function SoundPanel({
         <Text bold color={color}>
           {band.trackLabel(band.track)}
         </Text>
-        <Text> {sound.name}</Text>
+        <Text> {band.soundName()}</Text>
         <Text dimColor>
           {sound.kind === 'drums'
             ? `  pad: ${padName} (play a pad to pick it)`

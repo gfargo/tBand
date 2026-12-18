@@ -530,7 +530,9 @@ export class Controls {
   keys that still work as usual: Ctrl+C quits and Ctrl+Z suspends.
   */
   private typing(input: string, key: Key): boolean {
+    // A note held as the line opened still ends when its key comes up.
     if (key.eventType === 'release') {
+      this.handle(normalizeKey(input, key))
       return true
     }
 
@@ -1447,6 +1449,11 @@ export class Controls {
 
   private songAction(): void {
     const item = SONG_ITEMS[this.state.songItem]
+    // The keys type from now on: end any note still held, so none hangs.
+    if (item?.opens !== undefined) {
+      this.tracker.releaseAll()
+    }
+
     if (item?.opens === 'rename') {
       this.set({ naming: this.band.song.name })
       return

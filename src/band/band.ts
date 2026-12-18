@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers'
+import { isDeepStrictEqual } from 'node:util'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
@@ -131,6 +132,20 @@ type Cleared =
   | { kind: 'track'; scene: number; track: number; layers: Layer[] }
   | { kind: 'all'; scene: number; layers: Layer[][]; loopTicks: number }
 
+/**
+Whether `sound` differs from the kit or set it was picked as. A sound with
+nothing to compare with, such as a kit from --samples, isn't edited.
+*/
+export const soundEdited = (sound: Sound, saved: Sound | undefined): boolean =>
+  saved !== undefined && !isDeepStrictEqual(asSaved(sound), asSaved(saved))
+
+/**
+A sound as a song file keeps it, so a setting left out and one set to
+undefined compare the same.
+*/
+// eslint-disable-next-line unicorn/prefer-structured-clone -- The JSON round trip drops undefined, which a clone keeps.
+const asSaved = (sound: Sound): unknown => JSON.parse(JSON.stringify(sound))
+
 export class Band {
   song: Song
   engine: Engine
@@ -239,6 +254,7 @@ export class Band {
     }
 
     for (let index = 0; index < song.tracks.length; index++) {
+      this.origins[index] = this.savedSound(index)
       this.syncTrack(index)
     }
 
@@ -363,6 +379,7 @@ export class Band {
     }
 
     channel.setSound(state.sound)
+    this.edits[index] = soundEdited(state.sound, this.origins[index])
     // A set no track plays any more, such as one passed over with , and .,
     // is let go.
     freeUnusedSets(this.song.tracks.map((track) => track.sound))
@@ -571,13 +588,77 @@ export class Band {
   same name, for putting a setting back. Undefined when there's none, as
   for a kit made from --samples.
   */
-  savedSound(): Sound | undefined {
-    const { name } = this.trackState.sound
+  savedSound(index = this.track): Sound | undefined {
+    const { name, kind } = this.song.tracks[index]?.sound ?? {}
     // A saved kit of the same name is the newer one.
-    return this.sounds().findLast((sound) => sound.name === name)
+    return kind === undefined
+      ? undefined
+      : soundsFor(kind).findLast((sound) => sound.name === name)
   }
 
+  /**
+  Whether a track's sound has been changed on the Sound screen since it
+  was picked: it no longer matches the kit or set of its name.
+  */
+  isEdited(index = this.track): boolean {
+    return this.edits[index] ?? false
+  }
+
+  /**
+  A track's sound's name as the screens write it: with * once it's edited.
+  */
+  soundName(index = this.track): string {
+    const name = this.song.tracks[index]?.sound.name ?? ''
+    return this.isEdited(index) ? `${name}*` : name
+  }
+
+  /**
+  , and . step to the next kit or set at once. When the sound they leave
+  was edited, it is kept, the message says what went, and Ctrl+Y brings it
+  back.
+  */
   stepSound(direction: 1 | -1): void {
+    const { track } = this
+    const edited = this.isEdited() ? this.trackState.sound : undefined
+    const origin = this.origins[track]
+    this.step(direction)
+    const now = this.trackState.sound
+    if (edited === undefined || now === edited) {
+      return
+    }
+
+    this.replaced[track] = { edited, by: now, origin: origin! }
+    this.say(
+      `${this.trackLabel(track)}: ${now.name}, in place of your edited ${edited.name} (Ctrl+Y brings it back)`
+    )
+  }
+
+  /**
+  Ctrl+Y after , or . left an edited sound: put it back, as it was. Returns
+  false when there is none to bring back, or the track's sound has changed
+  since.
+  */
+  bringBackEdited(): boolean {
+    const { track } = this
+    const replaced = this.replaced[track]
+    this.replaced[track] = undefined
+    if (this.trackState.sound !== replaced?.by) {
+      return false
+    }
+
+    this.releaseAll()
+    this.stopPreview()
+    this.trackState.sound = replaced.edited
+    this.origins[track] = replaced.origin
+    this.syncTrack(track)
+    this.warmSets()
+    this.say(
+      `${this.trackLabel(track)}: your edited ${replaced.edited.name} is back`
+    )
+    return true
+  }
+
+  private step(direction: 1 | -1): void {
     const list = this.sounds()
     const current = list.findIndex(
       (sound) => sound.name === this.trackState.sound.name
@@ -677,6 +758,7 @@ export class Band {
     }
 
     this.trackState.sound = next
+    this.origins[this.track] = cloneSound(sound)
     this.syncTrack(this.track)
     this.warmSets()
     this.say(
@@ -755,6 +837,7 @@ export class Band {
     const sound = { ...cloneSound(this.trackState.sound), name }
     this.trackState.sound = sound
     const file = saveUserKit(sound)
+    this.origins[this.track] = cloneSound(sound)
     this.syncTrack(this.track)
     this.say(`Saved kit "${name}"`)
     return file
@@ -982,6 +1065,8 @@ export class Band {
   */
   undo(): void {
     this.uncleared = undefined
+    // Ctrl+Y now brings back what Backspace takes back, not a sound.
+    this.replaced[this.track] = undefined
     if (this.unclear()) {
       return
     }
@@ -1023,7 +1108,7 @@ export class Band {
   */
   bringBack(): number | undefined {
     this.cleared = undefined
-    if (this.reclear()) {
+    if (this.reclear() || this.bringBackEdited()) {
       return undefined
     }
 
@@ -1475,6 +1560,23 @@ export class Band {
     return true
   }
 
+  /**
+  Whether each track's sound is edited, as of its last change.
+  */
+  private readonly edits: boolean[] = []
+  /**
+  The edited sound , or . left on each track, and the sound that took its
+  place, for Ctrl+Y.
+  */
+  private readonly replaced: Array<
+    { edited: Sound; by: Sound; origin: Sound } | undefined
+  > = []
+
+  /**
+  The kit or set each track's sound was picked as, to tell an edited sound.
+  */
+  private readonly origins: Array<Sound | undefined> = []
+
   private cleared: Cleared | undefined
   private uncleared: Cleared | undefined
 
@@ -1611,6 +1713,8 @@ export class Band {
     this.looper.recordTrack = 0
     this.previousChord = undefined
     for (let index = 0; index < this.song.tracks.length; index++) {
+      this.origins[index] = this.savedSound(index)
+      this.replaced[index] = undefined
       this.syncTrack(index)
     }
 
@@ -1732,6 +1836,7 @@ export class Band {
   */
   resetTrack(index: number, sound: Sound): void {
     this.song.tracks[index] = newTrack(sound)
+    this.origins[index] = cloneSound(sound)
     this.syncTrack(index)
   }
 }

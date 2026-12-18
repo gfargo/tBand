@@ -3,7 +3,6 @@ import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { Band } from '../band/band.js'
 import { chordNames, keyLabels, padForKey, playRows } from '../band/layout.js'
-import { keyName } from '../music/theory.js'
 import { bar, ink, paper, TRACK_COLOR, TRACK_PAPER } from './theme.js'
 
 /**
@@ -99,12 +98,12 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
   const cell = Math.max(6, Math.min(12, Math.floor((width - 2) / 7)))
   const names = kind === 'chords' ? chordNames(band.song.key) : undefined
   const rows = [2, 1, 0]
+  // The key and scale are in the header, and the kit beside the track's
+  // lane: the title adds only an octave away from the usual.
   const octave =
-    kind === 'drums'
+    kind === 'drums' || state.octave === 0
       ? ''
       : `  octave ${state.octave > 0 ? '+' : ''}${state.octave}`
-  const scale =
-    kind === 'drums' ? '' : `  ${keyName(band.song.key)} ${band.song.scale}`
   const played = band.lastPlayed[band.track]
   return (
     <Box flexDirection="column">
@@ -112,11 +111,7 @@ export default function Keyboard({ band, width, tall }: KeyboardProps) {
         <Text bold color={color}>
           {band.trackLabel(band.track)}
         </Text>
-        <Text> {state.sound.name}</Text>
-        <Text dimColor>
-          {scale}
-          {octave}
-        </Text>
+        <Text dimColor>{octave}</Text>
       </Text>
       <Text wrap="truncate-end">
         <Text dimColor>tone </Text>

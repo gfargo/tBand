@@ -178,7 +178,8 @@ test('MIDI export leaves out muted layers', (t) => {
 
 test('the track row counts the layers that play', (t) => {
   t.is(layerCount({ layers: [] }), '')
-  t.is(layerCount({ layers: [{ events: [] }] }), '1 layer')
+  t.is(layerCount({ layers: [{ events: [] }] }), '')
+  t.is(layerCount({ layers: [{ events: [], muted: true }] }), '0/1 layer')
   t.is(
     layerCount({ layers: [{ events: [] }, { events: [], muted: true }] }),
     '1/2 layers'

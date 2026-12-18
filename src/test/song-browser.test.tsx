@@ -626,3 +626,18 @@ test('Open song counts the saved songs without reading the folder every draw', (
     t.is(count(), 0)
   })
 })
+
+test('a note held as the name line opens still ends when its key comes up', (t) => {
+  const band = new Band(RATE)
+  band.selectTrack(1)
+  const controls = new Controls({ band, initialView: 'song' })
+  const name = SONG_ITEMS.findIndex((item) => item.label === 'Name')
+  controls.set({ songItem: name })
+  controls.handleInput('z', inkKey({ eventType: 'press' }))
+  t.is([...band.heldKeys()].length, 1)
+  controls.handleInput('\r', inkKey({ return: true, eventType: 'press' }))
+  t.not(controls.getState().naming, undefined)
+  controls.handleInput('z', inkKey({ eventType: 'release' }))
+  t.is([...band.heldKeys()].length, 0)
+  controls.dispose()
+})
