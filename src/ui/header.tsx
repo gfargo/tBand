@@ -7,6 +7,7 @@ import {
   soundPart,
   unlessDefault,
   type HeaderPart,
+  type HubState,
   type SoundState,
 } from '@gfargo/tsoundkit/header'
 import { HeaderLine } from '@gfargo/tsoundkit/ink'
@@ -17,12 +18,6 @@ export {
   fitHeader as fitParts,
   headerWidth as lineWidth,
 } from '@gfargo/tsoundkit/header'
-
-/**
-What tFx says about tBand's strip. tSoundKit doesn't export its protocol's
-types, so it's named from fxPart.
-*/
-type HubState = NonNullable<Parameters<typeof fxPart>[0]>
 
 const STATE: Record<LooperState, HeaderPart> = {
   stopped: { text: '■ stopped' },

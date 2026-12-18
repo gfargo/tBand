@@ -13,25 +13,13 @@ import { RATE } from './helpers.js'
 import { inkKey } from './terminal.js'
 
 test("tBand's keys differ from the shared ones only as tSoundKit lists", (t) => {
-  // TBand now has every shared key on its shared place: 9 exports, ` picks a
-  // sample set and / shows the help, as in the other apps. tSoundKit 0.23.0
-  // still lists the old differences, which show here as gone; once its
-  // KNOWN_KEY_DIFFERENCES drops them, this list is empty. Nothing else may
-  // differ.
   const unexpected = unexpectedKeyDifferences('tband', BAND_KEYS, APP_KEYS)
   t.deepEqual(
     unexpected.map(
       ({ status, difference }) =>
         `${status}: ${describeKeyDifference(difference)}`
     ),
-    [
-      "gone: sampleSets isn't here (shared: `)",
-      'gone: roll is on `, the shared key for sampleSets',
-      "gone: exportMidi isn't here (shared: 9)",
-      'gone: scale is on 9, the shared key for exportMidi',
-      'gone: help is on ? (shared: ?, /)',
-      'gone: nextScene is on /, the shared key for help',
-    ]
+    []
   )
 })
 

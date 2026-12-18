@@ -556,7 +556,9 @@ export default function App({
       )}
       <MessageText band={band} state={state} width={width - 2} frame={frame} />
       <Text dimColor wrap="truncate-end">
-        {state.showHelp ? helpFooter(help) : footerFor(band, state, width - 2)}
+        {state.showHelp
+          ? helpFooter(help, width - 2)
+          : footerFor(band, state, width - 2)}
       </Text>
     </Box>
   )
@@ -677,8 +679,7 @@ function SetsPanel({ band, state, width, height }: SetsPanelProps) {
 
 /**
 How the sound plays, for the header: nothing while a player works, "off"
-when asked for no sound, "no player" when none was found or the last one
-gave up.
+when asked for no sound.
 */
 export const soundState = (
   band: Pick<Band, 'output' | 'soundOff'>
@@ -693,7 +694,7 @@ export const soundState = (
     return undefined
   }
 
-  return output.name === 'off' ? { noPlayer: true } : { player: output.name }
+  return output.name === 'off' ? { off: true } : { player: output.name }
 }
 
 /**
