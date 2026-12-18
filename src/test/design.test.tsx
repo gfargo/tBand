@@ -225,7 +225,7 @@ test('the sus chords read the same way across their row', (t) => {
 })
 
 test('an empty track’s Layers footer offers only what works', (t) => {
-  t.is(layersFooter(78, true), 'Tab track  Esc back')
+  t.is(layersFooter(78, true), 'Tab screen  Esc back')
   t.regex(layersFooter(78), /Enter mute/v)
 })
 
@@ -239,7 +239,7 @@ for (const [columns, rows] of SIZES) {
       t.true(lines.length <= rows)
       t.false(text.includes('…'))
       t.regex(text.replaceAll(/\s+/gv, ' '), /Each pass you record is a layer/v)
-      t.is(text.trimEnd().split('\n').at(-1)!.trim(), 'Tab track  Esc back')
+      t.is(text.trimEnd().split('\n').at(-1)!.trim(), 'Tab screen  Esc back')
     }
   )
 }

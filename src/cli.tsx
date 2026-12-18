@@ -155,9 +155,10 @@ const cli = meow(
   Keys
     Play the selected track on Z-M, A-J and Q-U, or the keys in the same
     places with the layout setting (qwertz, azerty or dvorak; ? shows
-    them). Enter records, Space plays,
-    Tab changes track, \` shows the track's piano roll below or beside the
-    keys, ? shows every key, Ctrl+Z suspends to the shell. Once you record
+    them). Enter records, Space plays, 1-4 pick a track, Tab changes
+    screen (Play, Sound, Song, Convert, Layers, Scenes; Shift+Tab goes
+    back), \` shows the track's piano roll below or beside the keys,
+    ? shows every key, Ctrl+Z suspends to the shell. Once you record
     something, your song saves as you go and when you quit.
 
   Colors

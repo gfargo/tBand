@@ -216,9 +216,92 @@ test('help names every drum pad key', (t) => {
   t.deepEqual(keys.toSorted(), PADS.map((pad) => pad.key).toSorted())
 })
 
-test.serial('Tab moves to the next track', async (t) => {
-  const { band } = await show(80, 24, ['\t'])
-  t.is(band.track, 1)
+test.serial('Tab cycles the screens and leaves the track alone', (t) => {
+  const order = ['play', 'sound', 'song', 'convert', 'layers', 'scenes']
+  const views: string[] = []
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  for (let index = 0; index < 7; index++) {
+    views.push(controls.getState().view)
+    controls.handleInput('', inkKey({ tab: true }))
+  }
+
+  t.deepEqual(views, [...order, 'play'])
+  t.is(band.track, 0)
+})
+
+test.serial('Shift+Tab cycles the screens back', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  const views: string[] = []
+  for (let index = 0; index < 7; index++) {
+    controls.handleInput('', inkKey({ tab: true, shift: true }))
+    views.push(controls.getState().view)
+  }
+
+  t.deepEqual(views, [
+    'scenes',
+    'layers',
+    'convert',
+    'song',
+    'sound',
+    'play',
+    'scenes',
+  ])
+})
+
+test.serial('Tab from a screen reached by its letter carries on', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  controls.handleInput('k', inkKey())
+  t.is(controls.getState().view, 'song')
+  controls.handleInput('', inkKey({ tab: true }))
+  t.is(controls.getState().view, 'convert')
+  controls.handleInput('', inkKey({ escape: true }))
+  t.is(controls.getState().view, 'play')
+})
+
+test.serial('1 to 4 still pick tracks, on any screen', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  for (const [n, view] of [
+    ['2', 'play'],
+    ['3', 'sound'],
+    ['4', 'song'],
+    ['1', 'convert'],
+  ] as const) {
+    while (controls.getState().view !== view) {
+      controls.handleInput('', inkKey({ tab: true }))
+    }
+
+    controls.handleInput(n, inkKey())
+    t.is(band.track, Number(n) - 1)
+    t.is(controls.getState().view, view)
+  }
+})
+
+test.serial('Tab does nothing while the song name is typed', (t) => {
+  const band = new Band(RATE)
+  const controls = new Controls({ band })
+  controls.handleInput('k', inkKey())
+  t.is(controls.getState().view, 'song')
+  // Walk down the Song screen to the Name row and open it.
+  for (
+    let index = 0;
+    index < 20 && controls.getState().naming === undefined;
+    index++
+  ) {
+    controls.handleInput('', inkKey({ return: true }))
+    if (controls.getState().naming === undefined) {
+      controls.handleInput('', inkKey({ downArrow: true }))
+    }
+  }
+
+  t.not(controls.getState().naming, undefined)
+
+  controls.handleInput('', inkKey({ tab: true }))
+  t.is(controls.getState().view, 'song')
+  t.not(controls.getState().naming, undefined)
 })
 
 test.serial('track rows show M and S only while they are on', async (t) => {

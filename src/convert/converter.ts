@@ -701,8 +701,8 @@ export class Converter implements ConvertControls {
       return file.notes.length === 0
         ? `${name} has no notes in it.`
         : kind === 'drums'
-          ? `${name} has no drums (channel 10) for the drums track. Tab to another track to bring its notes in.`
-          : `${name} only has drums (channel 10). Tab to the drums track to bring them in.`
+          ? `${name} has no drums (channel 10) for the drums track. Pick another track (1-4) to bring its notes in.`
+          : `${name} only has drums (channel 10). Pick the drums track (1) to bring them in.`
     }
 
     const index = this.partIndex(parts)

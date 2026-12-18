@@ -54,7 +54,7 @@ export const helpSectionsFor = (layout: Layout): HelpSections => {
       'Play',
       [
         [rows, 'play (Shift: accent)'],
-        ['1–4  Tab', 'pick a track (⇧Tab back)'],
+        ['1–4', 'pick a track'],
         [`${key(',')} ${key('.')}  [ ]`, 'kit or set (heard), octave'],
         ['← →', 'tone (⇧ bigger steps)'],
         ['↑ ↓', 'echo, reverb (⇧ bigger)'],
@@ -84,6 +84,7 @@ export const helpSectionsFor = (layout: Layout): HelpSections => {
     [
       'Screens',
       [
+        ['Tab', 'next screen (⇧Tab back)'],
         [key('o'), 'Sound: shape the sound'],
         [key('k'), 'Song: name, open, export'],
         [key('i'), 'Convert: audio, MIDI'],

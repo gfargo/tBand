@@ -115,12 +115,12 @@ Each screen's footer, with tBand's own keys as the keyboard layout has them.
 const footers = (): Record<View, string> => {
   const kit = `${layoutKey(',')} ${layoutKey('.')} kit`
   return {
-    play: `Space play  ⌫ take back  Tab track  ${kit}  ${layoutKey('o')} sound  ${layoutKey('k')} song  ${layoutKey(';')} layers  ? help`,
-    sound: `↑↓ choose  ←→ change (⇧ more)  { } section  ${layoutKey('l')} reset  ${kit}  Tab track  Esc back`,
+    play: `Space play  ⌫ take back  Tab screen  ${kit}  ${layoutKey('o')} sound  ${layoutKey('k')} song  ${layoutKey(';')} layers  ? help`,
+    sound: `↑↓ choose  ←→ change (⇧ more)  { } section  ${layoutKey('l')} reset  ${kit}  Tab screen  Esc back`,
     song: '↑↓ choose  ←→ change  Enter run  ⌫ take back key  Esc back',
-    convert: '↑↓ choose  ←→ change  Enter go  Tab track  Esc back',
+    convert: '↑↓ choose  ←→ change  Enter go  Tab screen  Esc back',
     layers:
-      '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab track  Esc back',
+      '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab screen  Esc back',
     scenes:
       '↑↓ choose  Enter go / add  Delete remove  ⌫ take back  / next  Esc back',
   }
@@ -182,7 +182,7 @@ yet has nothing to choose, mute or remove.
 */
 export const layersFooter = (room: number, empty = false): string => {
   if (empty) {
-    return 'Tab track  Esc back'
+    return 'Tab screen  Esc back'
   }
 
   const { layers } = footers()
@@ -210,10 +210,10 @@ export const playFooter = (
     return `${hint}  ${play}`
   }
 
-  const short = 'Space play  ⌫ take back  Tab track  ? help'
+  const short = 'Space play  ⌫ take back  Tab screen  ? help'
   return longest + short.length <= room
     ? `${hint}  ${short}`
-    : `${hint}  ${short.replace('  Tab track', '')}`
+    : `${hint}  ${short.replace('  Tab screen', '')}`
 }
 
 /**
@@ -225,7 +225,7 @@ export const soundFooter = (drums: boolean, room: number): string => {
   const full = drums
     ? sound.replace('Esc back', () => `${layoutKey('p')} hear pad  Esc back`)
     : sound
-  const kit = `  ${layoutKey(',')} ${layoutKey('.')} kit  Tab track`
+  const kit = `  ${layoutKey(',')} ${layoutKey('.')} kit  Tab screen`
   const choices = [
     full,
     full.replace(kit, ''),

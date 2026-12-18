@@ -73,7 +73,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     label: 'Play (Shift: accent)',
   },
   track: { keys: chars('1234'), label: 'Pick a track' },
-  nextTrack: { keys: [{ name: 'tab' }], label: 'Next track (Shift: back)' },
+  nextScreen: { keys: [{ name: 'tab' }], label: 'Next screen (Shift: back)' },
   muteSolo: { keys: chars('67', false), label: 'Mute / solo' },
   scale: { keys: chars('9', false), label: 'Change the scale' },
   clearAll: {
