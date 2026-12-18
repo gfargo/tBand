@@ -184,6 +184,17 @@ The first app to start leads, and the others follow its tempo. The header says w
 
 tBand plays from 40 to 240 BPM. If another app goes faster or slower than that, tBand says so and plays on at its own pace until the tempo is back in range. If tBand can't reach the others, it says so and plays on its own.
 
+## Playing through tFx
+
+Run [tFx](https://github.com/gfargo/tFx) in another terminal and tBand's sound goes through its reverb and echo:
+
+```bash
+npx @gfargo/tfx    # in one terminal
+tband              # in another
+```
+
+tBand sends the whole mix to tFx while it's running, and plays on as before when it isn't, so there's nothing to set up and nothing changes without it. `--no-fx` turns sending off.
+
 ## Turning audio into music
 
 Press `I` for the Convert screen and pick a source: the microphone, or a WAV or MIDI file from the current folder or from `--convert`.
@@ -239,6 +250,7 @@ tband kits                      List the sounds and slice sets for every track
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
+--no-fx        Don't send to tFx (sends only while tFx is running)
 --calibrate    Measure how late the sound output plays, and save it, before you start
 ```
 

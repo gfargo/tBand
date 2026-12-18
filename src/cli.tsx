@@ -13,10 +13,11 @@ import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
+import { FxSend } from '@gfargo/tsoundkit/fx-link'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { BandSync, joinOthers } from './band/sync.js'
-import { openOutput, SAMPLE_RATE } from './audio/output.js'
+import { CHANNELS, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter, isMidiFile } from './convert/converter.js'
 import {
@@ -136,6 +137,7 @@ const cli = meow(
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
     --sync           Play in time with tPiano, tDrums, tBand or tBass running
                      with --sync in another terminal
+    --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, and
                      the result is saved as your latency setting
@@ -677,12 +679,25 @@ band.onQuantize = (quantize) => {
 }
 
 const autosaver = new Autosaver(band)
-const { output, problems } = await openOutput(band.engine, {
+// While tFx is running, a copy of the whole mix goes to it. The sound that
+// plays here stays untouched, and with --no-fx nothing is wrapped at all.
+const fxSend = cli.flags.fx
+  ? new FxSend(band.engine, {
+      app: 'tband',
+      sampleRate: SAMPLE_RATE,
+      channels: CHANNELS,
+    })
+  : undefined
+const { output, problems } = await openOutput(fxSend ?? band.engine, {
   prefer: options.output,
   streamCommand: options.stream,
   latency,
 })
 band.output = output
+if (fxSend) {
+  fxSend.heardFrame = () => output.heardFrame()
+}
+
 if (problems.length > 0 && output.kind !== 'stream') {
   notices.push(`No sound: ${problems.join('; ')}`)
 }
@@ -749,6 +764,7 @@ const saveAndStop = () => {
   autosaver.stop()
   band.looper.stop()
   sync?.close()
+  fxSend?.close()
   output.close()
   let saved: string | undefined
   if (hasNotes(band.song)) {
