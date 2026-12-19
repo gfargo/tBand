@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/gfargo/tBand/compare/v0.28.0...v0.29.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.29 (shared calibration, piano roll, test helpers) ([#127](https://github.com/gfargo/tBand/issues/127)) ([2b62e75](https://github.com/gfargo/tBand/commit/2b62e75015941599c82422d5f3ba6c7bb6e5b171))
+
 ## [0.28.0](https://github.com/gfargo/tBand/compare/v0.27.0...v0.28.0) (2026-12-19)
 
 
