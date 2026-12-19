@@ -7,17 +7,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeMidi } from '@gfargo/tsoundkit/midi'
+import { runCli } from '@gfargo/tsoundkit/testing'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { hum, RATE } from './helpers.js'
 import { parseMidi } from './midi-file.js'
 
-const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
+const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin.js')
 
-const run = (...flags: string[]) =>
-  spawnSync(process.execPath, [cli, ...flags], {
-    encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: '/nonexistent-tband-test' },
-  })
+// Each run has a home folder of its own, so it never reads real settings.
+const run = (...flags: string[]) => runCli(bin, flags)
 
 for (const [flag, value] of [
   ['--tempo', 'abc'],
@@ -46,7 +44,7 @@ for (const [flag, value] of [
 ]) {
   test(`${flag} ${value} is refused with a clear message`, (t) => {
     const result = run('export', 'out.wav', flag!, value!)
-    t.is(result.status, 1)
+    t.is(result.code, 1)
     t.regex(result.stderr, new RegExp(`^${flag} must be`, 'v'))
     // One wording with the other apps: no full stop at the end.
     t.false(result.stderr.trimEnd().endsWith('.'))
@@ -74,7 +72,7 @@ test('a flag and its setting give the same reason', (t) => {
 
 test('convert --track with a track tBand lacks is refused', (t) => {
   const result = run('convert', 'take.wav', '--track', 'keys')
-  t.is(result.status, 1)
+  t.is(result.code, 1)
   t.is(result.stderr, '--track must be one of: drums, bass, chords, lead\n')
 })
 
@@ -97,9 +95,9 @@ test('export writes the scene picked with --scene', (t) => {
   )
   const out = path.join(directory, 'out.mid')
   const playing = run('export', out, '--song', song)
-  t.is(playing.status, 1)
+  t.is(playing.code, 1)
   t.regex(playing.stderr, /^Scene 2 of Two has nothing recorded yet/v)
-  t.is(run('export', out, '--song', song, '--scene', '1').status, 0)
+  t.is(run('export', out, '--song', song, '--scene', '1').code, 0)
   t.true(fs.existsSync(out))
   const missing = run('export', out, '--song', song, '--scene', '3')
   t.regex(missing.stderr, /^Two has 2 scenes; there's no scene 3/v)
@@ -121,16 +119,10 @@ test('export names its file after the song, and keeps a file already there', (t)
         tracks: [{ layers: [{ events: [hit] }] }],
       })
     )
-    const result = spawnSync(
-      process.execPath,
-      [cli, 'export', '--song', song, '--passes', '1'],
-      {
-        cwd: directory,
-        encoding: 'utf8',
-        env: { ...process.env, XDG_CONFIG_HOME: '/nonexistent-tband-test' },
-      }
-    )
-    t.is(result.status, 0, result.stderr)
+    const result = runCli(bin, ['export', '--song', song, '--passes', '1'], {
+      cwd: directory,
+    })
+    t.is(result.code, 0, result.stderr)
     return path.basename(
       / to (?<file>.+)\n$/v.exec(result.stdout)!.groups!['file']!
     )
@@ -169,60 +161,52 @@ test('convert lists a note late in a beat in the sixteenth it falls in', (t) => 
     })
   )
   const file = path.join(directory, 'late.mid')
-  t.is(run('export', file, '--song', song).status, 0)
+  t.is(run('export', file, '--song', song).code, 0)
   const result = run('convert', file, '--track', 'lead', '--quantize', 'off')
-  t.is(result.status, 0, result.stderr)
+  t.is(result.code, 0, result.stderr)
   t.regex(result.stdout, /^1\.1\.4 +C4 /mv)
   fs.rmSync(directory, { recursive: true })
 })
 
 test('export names a song that was never saved', (t) => {
   const result = run('export', 'out.wav', '--song', 'never-saved')
-  t.is(result.status, 1)
+  t.is(result.code, 1)
   t.regex(result.stderr, /^There's no saved song called never-saved/v)
 })
 
-const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin.js')
-
-const runBin = (...flags: string[]) =>
-  spawnSync(process.execPath, [bin, ...flags], {
-    encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: '/nonexistent-tband-test' },
-  })
-
 for (const flags of [[], ['--song', 'x'], ['--song', 'export'], ['-t=120']]) {
   test(`tband ${flags.join(' ')} without a terminal says it needs one`, (t) => {
-    const result = runBin(...flags)
-    t.is(result.status, 1)
+    const result = run(...flags)
+    t.is(result.code, 1)
     t.is(result.stderr, 'tband needs an interactive terminal\n')
   })
 }
 
 test('a flag given twice exits 2 with one line, before the terminal is asked', (t) => {
-  const result = runBin('-t', '1', '-t', '2')
-  t.is(result.status, 2)
+  const result = run('-t', '1', '-t', '2')
+  t.is(result.code, 2)
   t.is(result.stdout, '')
   t.is(result.stderr.trimEnd().split('\n').length, 1)
   t.regex(result.stderr, /--tempo/v)
 })
 
 test('an unknown flag exits 2 with one line, before the terminal is asked', (t) => {
-  const result = runBin('--bogus')
-  t.is(result.status, 2)
+  const result = run('--bogus')
+  t.is(result.code, 2)
   t.is(result.stderr.trimEnd().split('\n').length, 1)
   t.regex(result.stderr, /--bogus/v)
 })
 
 test('help, version and kits work without a terminal', (t) => {
-  t.regex(runBin('--help').stdout, /Usage/v)
-  t.is(runBin('--version').status, 0)
-  const kits = runBin('kits')
-  t.is(kits.status, 0)
+  t.regex(run('--help').stdout, /Usage/v)
+  t.is(run('--version').code, 0)
+  const kits = run('kits')
+  t.is(kits.code, 0)
   t.regex(kits.stdout, /drums:/v)
 })
 
 test('--help names every app --sync plays with, tBass too', (t) => {
-  const help = runBin('--help').stdout
+  const help = run('--help').stdout
   const sync = help.slice(help.indexOf('--sync '), help.indexOf('--calibrate'))
   for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass']) {
     t.true(sync.includes(app), `--sync names ${app}`)
@@ -230,9 +214,9 @@ test('--help names every app --sync plays with, tBass too', (t) => {
 })
 
 test('--help has --no-fx, and --no-fx before a command still runs it', (t) => {
-  t.regex(runBin('--help').stdout, /--no-fx\s+Don't send to tFx/v)
-  const kits = runBin('--no-fx', 'kits')
-  t.is(kits.status, 0)
+  t.regex(run('--help').stdout, /--no-fx\s+Don't send to tFx/v)
+  const kits = run('--no-fx', 'kits')
+  t.is(kits.code, 0)
   t.regex(kits.stdout, /drums:/v)
 })
 
@@ -280,28 +264,28 @@ hooksTest('the commands start without loading Ink or React', (t) => {
 
 test('export and convert run without a terminal', (t) => {
   t.regex(
-    runBin('export', 'out.wav', '--song', 'never-saved').stderr,
+    run('export', 'out.wav', '--song', 'never-saved').stderr,
     /^There's no saved song/v
   )
-  t.regex(runBin('convert').stderr, /^Name a WAV or MIDI file/v)
+  t.regex(run('convert').stderr, /^Name a WAV or MIDI file/v)
 })
 
 test('yes/no flags before a command leave the command to run without a terminal', (t) => {
   t.regex(
-    runBin('--sync', 'export', 'out.wav', '--song', 'never-saved').stderr,
+    run('--sync', 'export', 'out.wav', '--song', 'never-saved').stderr,
     /^There's no saved song/v
   )
-  t.regex(runBin('--calibrate', 'convert').stderr, /^Name a WAV or MIDI file/v)
-  const kits = runBin('--no-sync', 'kits')
-  t.is(kits.status, 0)
+  t.regex(run('--calibrate', 'convert').stderr, /^Name a WAV or MIDI file/v)
+  const kits = run('--no-sync', 'kits')
+  t.is(kits.code, 0)
   t.regex(kits.stdout, /drums:/v)
   // A value flag still takes the word after it.
-  t.is(runBin('--song', 'kits').stderr, 'tband needs an interactive terminal\n')
+  t.is(run('--song', 'kits').stderr, 'tband needs an interactive terminal\n')
 })
 
 test('a mistyped flag is refused', (t) => {
   const result = run('export', 'out.wav', '--tmepo', '100')
-  t.not(result.status, 0)
+  t.not(result.code, 0)
   t.regex(result.stderr, /Unknown flag\s+--tmepo/v)
 })
 
@@ -321,14 +305,14 @@ test('export refuses a file that isn’t .wav or .mid', (t) => {
   )
   const mp3 = path.join(directory, 'one.mp3')
   const refused = run('export', mp3, '--song', song)
-  t.is(refused.status, 1)
+  t.is(refused.code, 1)
   t.is(refused.stderr, 'Export writes a .wav or .mid file, not .mp3\n')
   t.false(fs.existsSync(mp3))
   t.regex(
     run('export', path.join(directory, 'one'), '--song', song).stderr,
     /add one to the name/v
   )
-  t.is(run('export', path.join(directory, 'ONE.MID'), '--song', song).status, 0)
+  t.is(run('export', path.join(directory, 'ONE.MID'), '--song', song).code, 0)
   t.true(fs.existsSync(path.join(directory, 'ONE.MID')))
   fs.rmSync(directory, { recursive: true })
 })
@@ -360,7 +344,7 @@ test('--key on a saved song moves its notes, as the app does', (t) => {
     })
   )
   const out = path.join(directory, 'out.mid')
-  t.is(run('export', out, '--song', song, '--key', 'D minor').status, 0)
+  t.is(run('export', out, '--song', song, '--key', 'D minor').code, 0)
   const notes = parseMidi(fs.readFileSync(out)).tracks.flatMap((track) =>
     track.notes.map((each) => each.note)
   )
@@ -378,7 +362,7 @@ test('convert listens to a long WAV only as far as eight bars', (t) => {
   )
   fs.writeFileSync(file, encodeWav(hum(melody, 60 / 96), RATE, 1))
   const result = run('convert', file, '--track', 'lead', '--tempo', '192')
-  t.is(result.status, 0, result.stderr)
+  t.is(result.code, 0, result.stderr)
   t.regex(result.stdout, /^16 notes in 8 bars at 192 BPM$/mv)
   t.regex(result.stdout, /^Left out the recording past 8 bars\.$/mv)
 })
@@ -392,11 +376,11 @@ test('convert --bars listens to a long WAV as far as it says', (t) => {
   )
   fs.writeFileSync(file, encodeWav(hum(melody, 60 / 96), RATE, 1))
   const four = run('convert', file, '--tempo', '192', '--bars', '4')
-  t.is(four.status, 0, four.stderr)
+  t.is(four.code, 0, four.stderr)
   t.regex(four.stdout, /^8 notes in 4 bars at 192 BPM$/mv)
   t.regex(four.stdout, /^Left out the recording past 4 bars\.$/mv)
   const all = run('convert', file, '--tempo', '192', '--bars', '12')
-  t.is(all.status, 0, all.stderr)
+  t.is(all.code, 0, all.stderr)
   t.regex(all.stdout, /^20 notes in 10 bars at 192 BPM$/mv)
   t.notRegex(all.stdout, /Left out/v)
   fs.rmSync(directory, { recursive: true })
@@ -419,7 +403,7 @@ test('convert --bars cuts a long MIDI file short, and the setting does too', (t)
   const whole = run('convert', file, '--track', 'lead')
   t.regex(whole.stdout, /^12 notes in 12 bars at 96 BPM$/mv)
   const cut = run('convert', file, '--track', 'lead', '--bars', '5')
-  t.is(cut.status, 0, cut.stderr)
+  t.is(cut.code, 0, cut.stderr)
   t.regex(cut.stdout, /^5 notes in 5 bars at 96 BPM$/mv)
   t.regex(cut.stdout, /^Left out 7 notes past 5 bars\.$/mv)
   const config = path.join(directory, 'config')
@@ -428,11 +412,9 @@ test('convert --bars cuts a long MIDI file short, and the setting does too', (t)
     path.join(config, 'tband', 'settings.json'),
     JSON.stringify({ convertBars: 3 })
   )
-  const fromFile = spawnSync(
-    process.execPath,
-    [cli, 'convert', file, '--track', 'lead'],
-    { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config } }
-  )
+  const fromFile = runCli(bin, ['convert', file, '--track', 'lead'], {
+    env: { XDG_CONFIG_HOME: config, TSOUNDKIT_CONFIG_DIR: undefined },
+  })
   t.regex(fromFile.stdout, /^3 notes in 3 bars at 96 BPM$/mv)
   fs.rmSync(directory, { recursive: true })
 })
@@ -485,13 +467,12 @@ const exportFrom = (
       tracks: [{ layers: [{ events: [hit] }] }],
     })
   )
-  const result = spawnSync(
-    process.execPath,
-    [cli, 'export', ...names, '--song', song, '--passes', '1'],
+  const result = runCli(
+    bin,
+    ['export', ...names, '--song', song, '--passes', '1'],
     {
       cwd,
-      encoding: 'utf8',
-      env: { ...process.env, XDG_CONFIG_HOME: config },
+      env: { XDG_CONFIG_HOME: config, TSOUNDKIT_CONFIG_DIR: undefined },
     }
   )
   return { root, cwd, result }
@@ -505,7 +486,7 @@ test('export with no file saves in the exportFolder, made if missing', (t) => {
     'b'
   )
   const { cwd, result } = exportFrom({ exportFolder: folder })
-  t.is(result.status, 0, result.stderr)
+  t.is(result.code, 0, result.stderr)
   t.deepEqual(fs.readdirSync(folder), ['folder-song.wav'])
   t.deepEqual(fs.readdirSync(cwd), [])
   fs.rmSync(path.join(os.tmpdir(), `tband-exports-${process.pid}`), {
@@ -516,17 +497,17 @@ test('export with no file saves in the exportFolder, made if missing', (t) => {
 test('export with a file saves where it names, not in the exportFolder', (t) => {
   const folder = path.join(os.tmpdir(), `tband-unused-${process.pid}`)
   const { root, cwd, result } = exportFrom({ exportFolder: folder }, 'mine.wav')
-  t.is(result.status, 0, result.stderr)
+  t.is(result.code, 0, result.stderr)
   t.deepEqual(fs.readdirSync(cwd), ['mine.wav'])
   t.false(fs.existsSync(folder))
   const target = path.join(root, 'elsewhere.mid')
   const named = exportFrom({ exportFolder: folder }, target)
-  t.is(named.result.status, 0, named.result.stderr)
+  t.is(named.result.code, 0, named.result.stderr)
   t.true(fs.existsSync(target))
 })
 
 test('export with no file and no exportFolder saves in the current folder', (t) => {
   const { cwd, result } = exportFrom(undefined)
-  t.is(result.status, 0, result.stderr)
+  t.is(result.code, 0, result.stderr)
   t.deepEqual(fs.readdirSync(cwd), ['folder-song.wav'])
 })

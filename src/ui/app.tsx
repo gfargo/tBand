@@ -26,7 +26,7 @@ import { fitText } from './fit.js'
 import Header from './header.js'
 import Help, { helpFooter, helpPages } from './help.js'
 import Keyboard from './keyboard.js'
-import { keyLabel, layoutKey, layoutShiftKey } from './keys.js'
+import { BAND_KEYS, keyLabel, layoutKey, layoutShiftKey } from './keys.js'
 import LayersPanel from './layers-panel.js'
 import PianoRoll, {
   rollHeight,
@@ -398,6 +398,7 @@ export default function App({
         columns={width}
         rows={height}
         minimum={MINIMUM}
+        keys={BAND_KEYS}
         keepsGoing={looper.running ? 'The loop keeps playing.' : undefined}
       />
     )

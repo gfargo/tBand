@@ -30,7 +30,13 @@ import {
   type RollPlacement,
   type RollSetting,
 } from './roll-layout.js'
-import { keyLabel, layoutChar, sharedAction, type BandAction } from './keys.js'
+import {
+  BAND_KEYS,
+  keyLabel,
+  layoutChar,
+  sharedAction,
+  type BandAction,
+} from './keys.js'
 import { exportBase, SONG_ITEMS } from './song-items.js'
 import { VIEWS, type View } from './views.js'
 
@@ -351,7 +357,7 @@ export class Controls {
         { columns: this.room.width, rows: this.room.height },
         MINIMUM
       ) &&
-      !tooSmallAllows(input, key)
+      !tooSmallAllows(input, key, BAND_KEYS)
     ) {
       return
     }
