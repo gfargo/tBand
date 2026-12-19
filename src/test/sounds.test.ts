@@ -290,3 +290,16 @@ test('a kit name is cut by the cells it takes, keeping the edited mark', (t) => 
   t.is(kitName(named('Round Sub', true), 0), 'Round Sub*')
   t.is(kitName(named('A very long kit name', true), 0), 'A very lon…*')
 })
+
+test('the drum pads and kits come from tSoundKit, under the old import paths', async (t) => {
+  const { PADS } = await import('../drums/pads.js')
+  const { KITS, findKit } = await import('../drums/kits.js')
+  // The kick is BD in every tSoundKit app (it was KK here).
+  t.is(PADS[0]?.short, 'BD')
+  t.is(PADS.length, 12)
+  t.deepEqual(
+    KITS.map((kit) => kit.name),
+    ['Circuit', 'Studio', 'Dusty', 'Boom', 'Brush', 'Clank', 'Chip', 'Hand']
+  )
+  t.is(findKit('hand')?.name, 'Hand')
+})
