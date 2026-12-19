@@ -682,29 +682,12 @@ function SetsPanel({ band, state, width, height }: SetsPanelProps) {
 /**
 How the sound plays, for the header: nothing while a player works, "off"
 when asked for no sound, "no player" when none was found, "failed" when
-the player gave up.
+the player gave up. Before the sound starts (and in tests) there is
+nothing to say.
 */
 export const soundState = (
-  band: Pick<Band, 'output' | 'soundOff'>
-): SoundState | undefined => {
-  const { output } = band
-  if (band.soundOff) {
-    return { off: true }
-  }
-
-  // Before the sound starts (and in tests) there is nothing to say.
-  if (output === undefined) {
-    return undefined
-  }
-
-  if (output.name !== 'off') {
-    return { player: output.name }
-  }
-
-  // Not chosen (that's soundOff above): a silent output means no player
-  // was found; a stream named off means its player gave up.
-  return output.kind === 'silent' ? { noPlayer: true } : { failed: true }
-}
+  band: Pick<Band, 'output'>
+): SoundState | undefined => band.output?.sound
 
 /**
 Room in the header for what play waits for: "starts in 3 beats".

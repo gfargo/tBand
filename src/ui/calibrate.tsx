@@ -5,7 +5,7 @@ import type { LatencyMeasurement } from '@gfargo/tsoundkit/calibrate'
 import {
   openOutput,
   SAMPLE_RATE,
-  StreamOutput,
+  type AppOutput,
   type OpenOutputOptions,
 } from '../audio/output.js'
 import {
@@ -270,7 +270,7 @@ frame for their time, and taps read the time reaching the player.
 */
 export const streamClock = (
   engine: Engine,
-  output: StreamOutput
+  output: AppOutput
 ): CalibrationClock => ({
   now: () => output.sentTime(),
   click(time, accent) {
@@ -289,9 +289,7 @@ export const calibrateLatency = async (
   const engine = new Engine([], SAMPLE_RATE, drumSounds, CALIBRATION_TEMPO)
   const { output, problems } = await openOutput(engine, outputOptions)
   const clock =
-    output instanceof StreamOutput && output.kind === 'stream'
-      ? streamClock(engine, output)
-      : undefined
+    output.kind === 'stream' ? streamClock(engine, output) : undefined
   let outcome: CalibrationOutcome = { quit: false }
   const app = render(
     <Calibrate

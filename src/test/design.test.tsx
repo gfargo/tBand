@@ -100,6 +100,14 @@ test('a sound problem is never dropped, and the tFx link drops first', (t) => {
   t.regex(headerText(off, 118), /sound: off/v)
   t.regex(headerText(off, MIN_COLUMNS - 2), /sound: off|no sound/v)
   t.regex(headerText({ ...info, sound: { noPlayer: true } }, 80), /no player/v)
+  t.regex(
+    headerText({ ...info, sound: { failed: true } }, 80),
+    /sound: failed/v
+  )
+  t.regex(
+    headerText({ ...info, sound: { failed: true } }, MIN_COLUMNS - 2),
+    /failed/v
+  )
   const linked = {
     ...info,
     fx: { type: 'state', strip: 'tband', look: 'Dub', delay: 0 } as const,
@@ -134,7 +142,7 @@ test('with --sync, who leads outlasts the scale', (t) => {
       { self: 'tband', drop: 3, shorten: 4 }
     )
   const narrow = headerText({ ...info, sync }, MIN_COLUMNS - 2)
-  t.regex(narrow, /96 BPM {2}sync: follow {2}C minor$/v)
+  t.regex(narrow, /96 BPM {2}sync: following {2}C minor$/v)
   const wide = headerText({ ...info, sync }, 100)
   t.regex(wide, /sync: following tdrums {2}C minor pentatonic/v)
 })

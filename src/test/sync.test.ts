@@ -169,7 +169,7 @@ const setUp = (
   }
 
   render()
-  const sync = new BandSync(band, link)
+  const sync = new BandSync(band, link).start()
   return {
     band,
     link,
@@ -488,12 +488,27 @@ test('news of apps joining and leaving', (t) => {
   t.is(appsNews(['tband'], ['tband', 'tband'], 'tband'), 'tband joined in time')
 })
 
-test('another app joining or taking over shows in a message', (t) => {
+test('another app joining shows in a message, and news waits for the one showing', async (t) => {
   const { band, link } = setUp({}, 'leader')
+  band.messageTime = 300
   link.apps = ['tband', 'tpiano']
   link.emit({ grid: link.grid, reason: 'apps' })
   t.is(band.message, 'tpiano joined in time')
   link.role = 'leader'
   link.emit({ grid: link.grid, reason: 'leader' })
+  // The news that came second doesn't replace the first.
+  t.is(band.message, 'tpiano joined in time')
+  await new Promise((resolve) => {
+    setTimeout(resolve, 450)
+  })
   t.regex(band.message ?? '', /leads now/v)
+})
+
+test('news shows at once when nothing else is up, and never replaces a word being read', (t) => {
+  const { band } = setUp({}, 'leader')
+  band.news('tpiano left')
+  t.is(band.message, 'tpiano left')
+  band.say('Saved', { stay: true })
+  band.news('tdrums joined in time')
+  t.is(band.message, 'Saved')
 })
