@@ -8,7 +8,7 @@ The name tBand goes by among the other apps.
 */
 export const SYNC_APP = 'tband'
 
-export type { SyncPort }
+export type { SyncPort } from '@gfargo/tsoundkit/sync'
 
 /**
 What a `SyncFollower` needs of the band: how it takes the tempo, lines its
@@ -18,24 +18,24 @@ export const followerOptions = (band: Band) => ({
   self: SYNC_APP,
   name: 'tBand',
   appTempo: () => band.song.tempo,
-  setTempo: (tempo: number) => {
+  setTempo(tempo: number) {
     band.setTempo(tempo, { remote: true })
   },
   range: { min: MIN_TEMPO, max: MAX_TEMPO },
   // A new grid, or the clocks measured again: line the bars up now.
-  realign: () => {
+  realign() {
     band.looper.realign()
   },
-  say: (message: string) => {
+  say(message: string) {
     band.say(message)
   },
-  problem: (message: string) => {
+  problem(message: string) {
     band.problem(message, { id: 'sync' })
   },
-  resolve: () => {
+  resolve() {
     band.resolve('sync')
   },
-  changed: () => {
+  changed() {
     band.changed()
   },
 })
@@ -55,7 +55,7 @@ export const joinBand = async (
     beatsPerBar: BEATS_PER_BAR,
   })
   return follower === undefined
-    ? { notice: notice! }
+    ? { notice }
     : { sync: new BandSync(band, follower) }
 }
 
@@ -153,7 +153,7 @@ export class BandSync {
   shorter than the shortest.
   */
   status(room: number): string {
-    return this.follower.status(room)!
+    return this.follower.status(room)
   }
 
   /**

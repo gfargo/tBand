@@ -151,7 +151,7 @@ test('out of time is a problem in the header: never dropped, at any width', (t) 
   )
   for (let width = MIN_COLUMNS - 2; width <= 120; width++) {
     const text = headerText({ ...info, sync }, width)
-    t.regex(text, /sync: (out of time|drift)/v, `at ${width}`)
+    t.regex(text, /sync: (?:out of time|drift)/v, `at ${width}`)
   }
 })
 

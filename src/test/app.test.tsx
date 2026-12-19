@@ -1,4 +1,5 @@
 import test from 'ava'
+import { syncPart } from '@gfargo/tsoundkit/sync'
 import { render } from 'ink'
 import React from 'react'
 import { Band } from '../band/band.js'
@@ -10,7 +11,6 @@ import App, {
   soundFooter,
   type AppProps,
 } from '../ui/app.js'
-import { syncPart } from '@gfargo/tsoundkit/sync'
 import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'

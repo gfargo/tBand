@@ -2,12 +2,17 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
-import { retempo, type SyncChange, type SyncGrid } from '@gfargo/tsoundkit/sync'
+import {
+  appsNews,
+  retempo,
+  syncWords,
+  type SyncChange,
+  type SyncGrid,
+} from '@gfargo/tsoundkit/sync'
 import type { AudioOutput } from '../audio/output.js'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
 import { BandSync, type SyncPort } from '../band/sync.js'
-import { appsNews, syncWords } from '@gfargo/tsoundkit/sync'
 import type { EngineEvent } from '../engine/engine.js'
 import {
   loadSong,
@@ -461,7 +466,7 @@ test('the status says who leads, shorter when room is short', (t) => {
 
 test('out of time is a problem in the header, and stays', (t) => {
   const { link, clock, sync } = setUp()
-  t.notDeepEqual(sync.part().problem, true)
+  t.is(sync.part().problem, undefined)
   link.emit({
     grid: retempo(link.grid, 280, clock.time),
     reason: 'tempo',

@@ -187,6 +187,8 @@ export const bounceSeconds = (song: Song, passes = 2): number =>
 The same render, a slice at a time, as slice work for `exportWav`: it
 yields how far it has got between slices, sized to take about `sliceMs`
 each.
+
+@yields How far it has got, from 0 to 1.
 */
 export function* bounceSlices(
   song: Song,
