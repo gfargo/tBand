@@ -1,11 +1,11 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import { ACCENT_VELOCITY, Band, DEFAULT_VELOCITY } from '../band/band.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { RATE } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 /**
 A band that notes, in order, the keys it hears go down and the record and

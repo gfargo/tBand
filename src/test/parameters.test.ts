@@ -1,12 +1,12 @@
 import test from 'ava'
 import type { Key } from 'ink'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { cloneSound, TRACK_KINDS } from '../engine/patch.js'
 import { LIBRARY } from '../sounds/library.js'
 import { Controls } from '../ui/controls.js'
 import { parameterName, parametersFor, sectionStep } from '../ui/parameters.js'
 import { RATE } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 const filterAttack = () => {
   const base = LIBRARY.bass.find((sound) => sound.name === 'Acid Squelch')!

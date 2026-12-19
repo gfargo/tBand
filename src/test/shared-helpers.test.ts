@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { fadeEdges, noise } from '@gfargo/tsoundkit/dsp'
+import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
 import { SYNTH_RATE } from '../drums/synth.js'
@@ -77,13 +77,6 @@ test('the count-in clicks every beat, higher on the bar', (t) => {
   }
 })
 
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
-
 const recordOne = (band: Band) => {
   band.looper.addLayer(
     0,
@@ -93,7 +86,7 @@ const recordOne = (band: Band) => {
 }
 
 test('saving as you go writes the whole song and leaves no stray file', (t) => {
-  const directory = temporary()
+  const directory = temporaryFolder('tband-')
   const band = new Band(RATE, newSong())
   band.file = path.join(directory, 'jam.json')
   const autosaver = new Autosaver(band, { delay: 10_000 })
@@ -106,7 +99,7 @@ test('saving as you go writes the whole song and leaves no stray file', (t) => {
 })
 
 test('a save that fails says so until a save works, and keeps trying', async (t) => {
-  const directory = temporary()
+  const directory = temporaryFolder('tband-')
   // A file where the folder should be, so nothing can be written.
   const blocked = path.join(directory, 'blocked')
   fs.writeFileSync(blocked, '')
@@ -114,13 +107,13 @@ test('a save that fails says so until a save works, and keeps trying', async (t)
   band.file = path.join(blocked, 'jam.json')
   const autosaver = new Autosaver(band, { delay: 10 })
   recordOne(band)
-  await wait(40)
+  await delay(40)
   await autosaver.settled()
   t.regex(band.shownProblem() ?? '', /^Couldn't save: /v)
   // Once the folder can be made, the next change is saved and the problem goes.
   fs.rmSync(blocked)
   band.setTempo(130)
-  await wait(40)
+  await delay(40)
   await autosaver.settled()
   t.true(fs.existsSync(band.file))
   t.is(autosaver.saves, 1)
@@ -129,7 +122,7 @@ test('a save that fails says so until a save works, and keeps trying', async (t)
 })
 
 test('a saved song is written in one go', (t) => {
-  const directory = temporary()
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'songs', 'x.json')
   saveSong({ ...newSong(), name: 'X' }, file)
   t.deepEqual(fs.readdirSync(path.dirname(file)), ['x.json'])

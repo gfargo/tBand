@@ -1,28 +1,23 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
 import { loadSong, newSong, saveSong } from '../song/song.js'
 import { RATE } from './helpers.js'
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 /**
 Wait for the save timer, then for the save it starts, which is written in
 the background.
 */
 const saved = async (autosaver: Autosaver, ms = 40) => {
-  await wait(ms)
+  await delay(ms)
   await autosaver.settled()
 }
 
 const withFile = () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   return path.join(directory, 'jam.json')
 }
 
@@ -99,7 +94,7 @@ test('after stop, nothing more is saved', async (t) => {
 })
 
 test('opening a song writes nothing until something in it changes', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const other = path.join(directory, 'other.json')
   const song = { ...newSong(), name: 'Other', loopTicks: 384 }
   song.tracks[0]!.layers.push({

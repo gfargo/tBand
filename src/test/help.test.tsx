@@ -2,17 +2,12 @@ import test from 'ava'
 import { render } from 'ink'
 import { render as renderTest } from 'ink-testing-library'
 import React from 'react'
+import { delay, inkKey, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import App, { MIN_COLUMNS, MIN_ROWS, type AppProps } from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import Help, { helpPages, helpSections } from '../ui/help.js'
 import { RATE } from './helpers.js'
-import { inkKey, Keys, Screen } from './terminal.js'
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const PAGE_DOWN = '\u{1B}[6~'
 const PAGE_UP = '\u{1B}[5~'
@@ -28,8 +23,8 @@ const frames = async (
   keys: string[],
   sync?: AppProps['sync']
 ) => {
-  const screen = new Screen(columns, rows)
-  const input = new Keys()
+  const screen = new FakeScreen(columns, rows)
+  const input = new FakeKeys()
   const band = new Band(RATE)
   const app = render(<App band={band} sync={sync} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
@@ -39,12 +34,12 @@ const frames = async (
     exitOnCtrlC: false,
     patchConsole: false,
   })
-  await wait(50)
+  await delay(50)
   const shown: string[] = []
   for (const key of keys) {
     input.press(key)
     // eslint-disable-next-line no-await-in-loop
-    await wait(30)
+    await delay(30)
     shown.push(screen.last)
   }
 

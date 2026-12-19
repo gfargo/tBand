@@ -1,12 +1,12 @@
 import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
+import { delay, inkKey, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { BAR_TICKS } from '../song/song.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { advance, RATE, tap } from './helpers.js'
-import { inkKey, Keys, Screen } from './terminal.js'
 
 const newBand = (undoNotes?: number) => {
   const band = new Band(
@@ -217,17 +217,12 @@ test('on the Song and Scenes screens Ctrl+Y says what it brings back', (t) => {
   controls.dispose()
 })
 
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 test.serial('the screen says what Ctrl+Y brought back', async (t) => {
   const band = newBand()
   drumLoop(band)
   band.playStop()
-  const screen = new Screen(80, 24)
-  const input = new Keys()
+  const screen = new FakeScreen(80, 24)
+  const input = new FakeKeys()
   const app = render(<App band={band} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
     stdin: input as unknown as NodeJS.ReadStream,
@@ -236,15 +231,15 @@ test.serial('the screen says what Ctrl+Y brought back', async (t) => {
     exitOnCtrlC: false,
     patchConsole: false,
   })
-  await wait(50)
+  await delay(50)
   input.press('\u{7F}')
-  await wait(50)
+  await delay(50)
   t.regex(screen.last, /Took back Snare/v)
   input.press('\u{19}')
-  await wait(50)
+  await delay(50)
   t.regex(screen.last, /Brought back Snare/v)
   input.press('\u{19}')
-  await wait(50)
+  await delay(50)
   t.regex(screen.last, /Nothing to bring back on this track/v)
   app.unmount()
 })

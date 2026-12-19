@@ -6,6 +6,7 @@ import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { setReportsKeyText } from '@gfargo/tsoundkit/keys'
+import { delay, inkKey, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
 import {
@@ -30,7 +31,6 @@ import { HELP_SECTIONS } from '../ui/help.js'
 import SongPanel, { cellWidth, nameRuns } from '../ui/song-panel.js'
 import { exportBase, SONG_ITEMS, songCounter } from '../ui/song-items.js'
 import { RATE } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 const recorded = (name: string): Song => {
   const song = { ...newSong(), name, loopTicks: BAR_TICKS }
@@ -45,9 +45,7 @@ Run `body` with a config folder of its own.
 */
 const withConfig = <T,>(body: () => T): T => {
   const before = process.env['XDG_CONFIG_HOME']
-  process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'tband-browser-')
-  )
+  process.env['XDG_CONFIG_HOME'] = temporaryFolder('tband-browser-')
   try {
     return body()
   } finally {
@@ -235,7 +233,7 @@ test('a new name for the same file keeps the file', (t) => {
 
 test('a song opened from elsewhere keeps its file when renamed', (t) => {
   withConfig(() => {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-own-'))
+    const folder = temporaryFolder('tband-own-')
     const file = path.join(folder, 'take.json')
     saveSong(recorded('Take'), file)
     const band = new Band(RATE, loadSong(file))
@@ -531,31 +529,25 @@ test('the rename line shows the name being typed', (t) => {
 
 test.serial('the app shows the song list and its footer', async (t) => {
   const before = process.env['XDG_CONFIG_HOME']
-  process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'tband-browser-')
-  )
+  process.env['XDG_CONFIG_HOME'] = temporaryFolder('tband-browser-')
   try {
     saveSongs('Night drive', 'Night bus')
     const band = new Band(RATE)
     const { lastFrame, stdin, unmount } = render(
       <App band={band} initialView="song" />
     )
-    const wait = async () =>
-      new Promise((resolve) => {
-        setTimeout(resolve, 30)
-      })
-    await wait()
+    await delay(30)
     for (let index = 0; index < 10; index++) {
       stdin.write('\u{1B}[B')
       // eslint-disable-next-line no-await-in-loop
-      await wait()
+      await delay(30)
     }
 
     t.regex(lastFrame()!, / Open song {4}2 saved \(Enter lists them\) Enter/v)
     stdin.write('\r')
-    await wait()
+    await delay(30)
     stdin.write('bus')
-    await wait()
+    await delay(30)
     const frame = lastFrame()!
     unmount()
     t.regex(frame, /Open › bus {3}1\/2/v)

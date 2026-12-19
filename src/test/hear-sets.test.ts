@@ -1,20 +1,24 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { setImmediate } from 'node:timers'
 import test from 'ava'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
+import {
+  inkKey,
+  nextTurn,
+  peakOf,
+  sine,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { LIBRARY } from '../sounds/library.js'
 import { setPreview, setSound } from '../sounds/sets.js'
 import { Controls } from '../ui/controls.js'
 import { RATE } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 // These tests have the slices folder to themselves, emptied before each, so
 // they know every set in the sound lists.
-const slices = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-hear-'))
+const slices = temporaryFolder('tband-hear-')
 process.env['TSOUNDKIT_SLICES_DIR'] = slices
 
 test.beforeEach(() => {
@@ -22,12 +26,6 @@ test.beforeEach(() => {
     fs.rmSync(path.join(slices, entry), { recursive: true })
   }
 })
-
-const tone = (frequency: number, seconds: number, level = 0.5) =>
-  Float32Array.from(
-    { length: Math.round(seconds * RATE) },
-    (_, index) => level * Math.sin((2 * Math.PI * frequency * index) / RATE)
-  )
 
 /**
 Save a one-slice set, `age` seconds newer than now, so the newest come
@@ -59,15 +57,6 @@ const saveSet = (
   return folder
 }
 
-const peakOf = (audio: Float32Array) => {
-  let peak = 0
-  for (const value of audio) {
-    peak = Math.max(peak, Math.abs(value))
-  }
-
-  return peak
-}
-
 /**
 The loudest the band plays over the next `seconds`.
 */
@@ -80,14 +69,6 @@ const listen = (band: Band, seconds: number) => {
 
   return peak
 }
-
-/**
-Let a preview waiting for the keys to be handled start.
-*/
-const settle = async () =>
-  new Promise((resolve) => {
-    setImmediate(resolve)
-  })
 
 const QUIET = 1e-4
 
@@ -121,11 +102,11 @@ const onLead = (band = new Band(RATE)): Band => {
 }
 
 test.serial('landing on a set with , or . plays a taste of it', async (t) => {
-  saveSet('taste-hum', tone(220, 0.5))
+  saveSet('taste-hum', sine(220, 0.5, RATE))
   const band = onLead()
   step(band)
   t.is(band.trackState.sound.sampleSet, 'taste-hum')
-  await settle()
+  await nextTurn()
   t.true(listen(band, 0.3) > 0.05)
   // The slice ends and nothing goes on playing.
   listen(band, 0.4)
@@ -133,7 +114,7 @@ test.serial('landing on a set with , or . plays a taste of it', async (t) => {
 })
 
 test.serial('a set of hits on drums plays its first slice', async (t) => {
-  saveSet('taste-hits', tone(300, 0.2, 0.8), 'hits')
+  saveSet('taste-hits', sine(300, 0.2, RATE, 0.8), 'hits')
   const band = new Band(RATE)
   const list = band.sounds()
   const index = list.findIndex((sound) => sound.name === 'Set: taste-hits')
@@ -141,15 +122,15 @@ test.serial('a set of hits on drums plays its first slice', async (t) => {
   t.true(listen(band, 0.5) < QUIET)
   band.stepSound(1)
   t.is(band.trackState.sound.sampleSet, 'taste-hits')
-  await settle()
+  await nextTurn()
   t.true(listen(band, 0.15) > 0.05)
 })
 
 test.serial('a preview lasts two seconds at most and fades out', async (t) => {
-  saveSet('taste-long', tone(220, 5))
+  saveSet('taste-long', sine(220, 5, RATE))
   const band = onLead()
   step(band)
-  await settle()
+  await nextTurn()
   t.true(listen(band, 1.7) > 0.05)
   listen(band, 0.4)
   t.true(listen(band, 1) < QUIET)
@@ -164,16 +145,16 @@ test.serial('a preview lasts two seconds at most and fades out', async (t) => {
 test.serial(
   'the newest preview takes the place of the one before',
   async (t) => {
-    saveSet('next-long', tone(220, 3), 'instrument', 20)
-    saveSet('next-short', tone(330, 0.1), 'instrument', 10)
+    saveSet('next-long', sine(220, 3, RATE), 'instrument', 20)
+    saveSet('next-short', sine(330, 0.1, RATE), 'instrument', 10)
     const band = onLead()
     step(band)
     t.is(band.trackState.sound.sampleSet, 'next-long')
-    await settle()
+    await nextTurn()
     t.true(listen(band, 0.3) > 0.05)
     step(band)
     t.is(band.trackState.sound.sampleSet, 'next-short')
-    await settle()
+    await nextTurn()
     listen(band, 0.3)
     // The long one would still be playing.
     t.true(listen(band, 0.5) < QUIET)
@@ -181,14 +162,14 @@ test.serial(
 )
 
 test.serial('holding , or . plays only the set it stops on', async (t) => {
-  saveSet('held-long', tone(220, 3), 'instrument', 20)
-  saveSet('held-short', tone(330, 0.1), 'instrument', 10)
+  saveSet('held-long', sine(220, 3, RATE), 'instrument', 20)
+  saveSet('held-short', sine(330, 0.1, RATE), 'instrument', 10)
   const band = onLead()
   // Two presses handled together, as when a key repeats.
   step(band)
   step(band)
   t.is(band.trackState.sound.sampleSet, 'held-short')
-  await settle()
+  await nextTurn()
   t.true(listen(band, 0.1) > 0.05)
   listen(band, 0.2)
   t.true(listen(band, 0.5) < QUIET)
@@ -197,7 +178,7 @@ test.serial('holding , or . plays only the set it stops on', async (t) => {
 test.serial(
   'opening the Sound screen or a song plays no preview',
   async (t) => {
-    saveSet('quiet-hum', tone(220, 1))
+    saveSet('quiet-hum', sine(220, 1, RATE))
     const band = new Band(RATE)
     const controls = new Controls({ band })
     controls.handleInput('4', inkKey())
@@ -208,7 +189,7 @@ test.serial(
       setSound({ name: 'quiet-hum', kind: 'instrument', slices: 1 }, 'lead')
     )
     t.is(band.trackState.sound.sampleSet, 'quiet-hum')
-    await settle()
+    await nextTurn()
     t.true(listen(band, 0.5) < QUIET)
     controls.dispose()
   }
@@ -217,13 +198,13 @@ test.serial(
 test.serial(
   'a preview stops on another track, Esc, or a sound that is no set',
   async (t) => {
-    saveSet('stop-long', tone(220, 3))
+    saveSet('stop-long', sine(220, 3, RATE))
     const band = onLead()
     const controls = new Controls({ band })
     const hear = async () => {
       onLead(band)
       step(band)
-      await settle()
+      await nextTurn()
       t.true(listen(band, 0.2) > 0.05)
     }
 
@@ -242,7 +223,7 @@ test.serial(
     await hear()
     step(band, -1)
     t.is(band.trackState.sound.sampleSet, undefined)
-    await settle()
+    await nextTurn()
     listen(band, 0.1)
     t.true(listen(band, 0.3) < QUIET)
     controls.dispose()
@@ -250,7 +231,7 @@ test.serial(
 )
 
 test.serial('a set that can’t be played stays quiet', async (t) => {
-  const folder = saveSet('broken-hum', tone(220, 1))
+  const folder = saveSet('broken-hum', sine(220, 1, RATE))
   fs.rmSync(path.join(folder, '01.wav'))
   const band = onLead()
   t.notThrows(() => {
@@ -258,7 +239,7 @@ test.serial('a set that can’t be played stays quiet', async (t) => {
   })
   // Stepped over, round to the first sound.
   t.is(band.trackState.sound.name, LIBRARY.lead[0]!.name)
-  await settle()
+  await nextTurn()
   t.true(listen(band, 0.5) < QUIET)
   // Nothing to preview from a set that isn't loaded.
   t.is(
@@ -273,12 +254,12 @@ test.serial('a set that can’t be played stays quiet', async (t) => {
 test.serial(
   'a preview plays through the track’s effects and level, as the set will',
   async (t) => {
-    saveSet('wet-hum', tone(220, 0.2))
+    saveSet('wet-hum', sine(220, 0.2, RATE))
     const band = onLead()
     // The lead's first sound, which a set starts from, has an echo.
     band.stepSound(1)
     t.true(band.trackState.sound.effects.delayMix > 0)
-    await settle()
+    await nextTurn()
     t.true(listen(band, 0.2) > 0.05)
     // The slice has ended, and its echo goes on.
     t.true(listen(band, 0.6) > 0.005)
@@ -292,7 +273,7 @@ test.serial(
       band.engine.now({
         type: 'preview',
         track: band.track,
-        sound: tone(220, 0.2),
+        sound: sine(220, 0.2, RATE),
       })
       return listen(band, 0.2)
     }
@@ -304,7 +285,7 @@ test.serial(
 )
 
 test.serial('a muted track plays no preview, and says why', async (t) => {
-  saveSet('muted-hum', tone(220, 0.5))
+  saveSet('muted-hum', sine(220, 0.5, RATE))
   const band = onLead()
   const controls = new Controls({ band })
   controls.handleInput('6', inkKey())
@@ -312,7 +293,7 @@ test.serial('a muted track plays no preview, and says why', async (t) => {
   controls.handleInput('.', inkKey())
   t.is(band.trackState.sound.sampleSet, 'muted-hum')
   t.is(band.message, 'Lead: Set: muted-hum; muted, so no preview')
-  await settle()
+  await nextTurn()
   t.true(listen(band, 0.5) < QUIET)
 
   // Heard again, it previews again.
@@ -320,7 +301,7 @@ test.serial('a muted track plays no preview, and says why', async (t) => {
   onLead(band)
   controls.handleInput('.', inkKey())
   t.is(band.message, 'Lead: Set: muted-hum')
-  await settle()
+  await nextTurn()
   t.true(listen(band, 0.3) > 0.05)
   controls.dispose()
 })
@@ -328,12 +309,12 @@ test.serial('a muted track plays no preview, and says why', async (t) => {
 test.serial(
   'a track unheard while another is soloed plays no preview',
   async (t) => {
-    saveSet('solo-hum', tone(220, 0.5))
+    saveSet('solo-hum', sine(220, 0.5, RATE))
     const band = onLead()
     band.toggleSolo(0)
     band.stepSound(1)
     t.is(band.message, 'Lead: Set: solo-hum; Drums is soloed, so no preview')
-    await settle()
+    await nextTurn()
     t.true(listen(band, 0.5) < QUIET)
   }
 )

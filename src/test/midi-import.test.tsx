@@ -1,7 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +9,7 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import { DRUM_CHANNEL, encodeMidi } from '@gfargo/tsoundkit/midi'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { Converter } from '../convert/converter.js'
 import {
@@ -450,7 +450,7 @@ test('a file that is too big, or has too many notes, is refused', (t) => {
   })
 })
 
-const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tband-midi-'))
+const folder = () => temporaryFolder('tband-midi-')
 
 const converterWith = (band: Band, files: Record<string, Uint8Array>) => {
   const directory = folder()

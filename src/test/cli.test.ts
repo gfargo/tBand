@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeMidi } from '@gfargo/tsoundkit/midi'
-import { runCli } from '@gfargo/tsoundkit/testing'
+import { runCli, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { hum, RATE } from './helpers.js'
 import { parseMidi } from './midi-file.js'
@@ -77,7 +77,7 @@ test('convert --track with a track tBand lacks is refused', (t) => {
 })
 
 test('export writes the scene picked with --scene', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-scenes-'))
+  const directory = temporaryFolder('tband-scenes-')
   const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
   const song = path.join(directory, 'two.json')
   fs.writeFileSync(
@@ -105,7 +105,7 @@ test('export writes the scene picked with --scene', (t) => {
 })
 
 test('export names its file after the song, and keeps a file already there', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-names-'))
+  const directory = temporaryFolder('tband-names-')
   const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
   const exported = (name: string) => {
     const song = path.join(directory, 'song.json')
@@ -141,7 +141,7 @@ test('export names its file after the song, and keeps a file already there', (t)
 })
 
 test('convert lists a note late in a beat in the sixteenth it falls in', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-late-'))
+  const directory = temporaryFolder('tband-late-')
   const song = path.join(directory, 'late.json')
   // Tick 90 of a 96-tick beat: in its fourth sixteenth, near the next beat.
   const note = { tick: 90, length: 48, velocity: 0.8, notes: [60], cycle: -1 }
@@ -213,6 +213,11 @@ test('--help names every app --sync plays with, tBass too', (t) => {
   }
 })
 
+test('--help says --calibrate saves on Enter and Esc skips', (t) => {
+  const help = run('--help').stdout.replaceAll(/\s+/gv, ' ')
+  t.true(help.includes('Enter saves it as your latency setting (Esc skips)'))
+})
+
 test('--help has --no-fx, and --no-fx before a command still runs it', (t) => {
   t.regex(run('--help').stdout, /--no-fx\s+Don't send to tFx/v)
   const kits = run('--no-fx', 'kits')
@@ -229,7 +234,7 @@ const watchImports = `data:text/javascript,${encodeURIComponent(
 const hooksTest = 'registerHooks' in module ? test : test.skip
 
 hooksTest('the commands start without loading Ink or React', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-lazy-'))
+  const directory = temporaryFolder('tband-lazy-')
   const song = path.join(directory, 'one.json')
   const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
   fs.writeFileSync(
@@ -290,7 +295,7 @@ test('a mistyped flag is refused', (t) => {
 })
 
 test('export refuses a file that isn’t .wav or .mid', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-ext-'))
+  const directory = temporaryFolder('tband-ext-')
   const song = path.join(directory, 'one.json')
   const hit = { tick: 0, length: 0, velocity: 0.8, pad: 'kick', cycle: -1 }
   fs.writeFileSync(
@@ -318,7 +323,7 @@ test('export refuses a file that isn’t .wav or .mid', (t) => {
 })
 
 test('--key on a saved song moves its notes, as the app does', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-key-'))
+  const directory = temporaryFolder('tband-key-')
   const song = path.join(directory, 'bass.json')
   // C and Eb on bass, in C minor.
   const note = (tick: number, value: number) => ({
@@ -353,7 +358,7 @@ test('--key on a saved song moves its notes, as the app does', (t) => {
 })
 
 test('convert listens to a long WAV only as far as eight bars', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-long-'))
+  const directory = temporaryFolder('tband-long-')
   const file = path.join(directory, 'long.wav')
   // 20 notes two beats apart at 192 BPM: ten bars, two past the longest
   // loop.
@@ -368,7 +373,7 @@ test('convert listens to a long WAV only as far as eight bars', (t) => {
 })
 
 test('convert --bars listens to a long WAV as far as it says', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-bars-'))
+  const directory = temporaryFolder('tband-bars-')
   const file = path.join(directory, 'long.wav')
   // 20 notes two beats apart at 192 BPM: ten bars.
   const melody = Array.from({ length: 20 }, (_, index) =>
@@ -387,7 +392,7 @@ test('convert --bars listens to a long WAV as far as it says', (t) => {
 })
 
 test('convert --bars cuts a long MIDI file short, and the setting does too', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-bars-mid-'))
+  const directory = temporaryFolder('tband-bars-mid-')
   const file = path.join(directory, 'long.mid')
   // A note on the first beat of each of twelve bars.
   const notes = Array.from({ length: 12 }, (_, bar) => ({
@@ -442,7 +447,7 @@ const exportFrom = (
   settings: Record<string, unknown> | undefined,
   ...names: string[]
 ) => {
-  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-folder-'))
+  const made = temporaryFolder('tband-folder-')
   const root = fs.realpathSync(made)
   const cwd = path.join(root, 'cwd')
   const config = path.join(root, 'config')

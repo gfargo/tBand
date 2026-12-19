@@ -6,6 +6,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   flagName,
   keepSettings,
@@ -17,8 +18,6 @@ import {
 } from '../settings.js'
 import { configDirectory, legacyConfigDirectory } from '../song/song.js'
 import { hum } from './helpers.js'
-
-const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
 
 const write = (file: string, content: unknown) => {
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -42,7 +41,7 @@ test('the config folder follows XDG_CONFIG_HOME on every platform', (t) => {
 })
 
 test("the config folder is the platform's own", (t) => {
-  const home = temporary()
+  const home = temporaryFolder('tband-')
   t.is(
     configDirectory({ environment: {}, platform: 'linux', home }),
     path.join(home, '.config', 'tband')
@@ -58,7 +57,7 @@ test("the config folder is the platform's own", (t) => {
 })
 
 test('songs saved in the old folder on macOS stay where they are', (t) => {
-  const home = temporary()
+  const home = temporaryFolder('tband-')
   const place = { environment: {}, platform: 'darwin' as const, home }
   const old = legacyConfigDirectory(place)
   t.is(old, path.join(home, '.config', 'tband'))
@@ -76,7 +75,7 @@ test('songs saved in the old folder on macOS stay where they are', (t) => {
 })
 
 test('an empty old folder is no reason to use it', (t) => {
-  const home = temporary()
+  const home = temporaryFolder('tband-')
   const place = { environment: {}, platform: 'darwin' as const, home }
   fs.mkdirSync(legacyConfigDirectory(place), { recursive: true })
   t.is(
@@ -86,7 +85,7 @@ test('an empty old folder is no reason to use it', (t) => {
 })
 
 test('settings are read and checked', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   write(file, {
     output: 'none',
     latency: 0.08,
@@ -117,7 +116,7 @@ test('settings are read and checked', (t) => {
 })
 
 test('a setting that cannot be used is skipped, and the rest still count', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   write(file, {
     tempo: 400,
     key: 'H major',
@@ -145,7 +144,7 @@ test('a setting that cannot be used is skipped, and the rest still count', (t) =
 })
 
 test('volumes and the export folder are read and checked', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   const folder = path.join(os.tmpdir(), 'tband-exports')
   write(file, { volume: 0.5, clickVolume: 0, exportFolder: folder })
   t.deepEqual(readSettings(file, 'linux'), {
@@ -177,7 +176,7 @@ test('volumes and the export folder are read and checked', (t) => {
 })
 
 test('the frame rate is read and checked', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   for (const frameRate of [5, 12.5, 25, 60]) {
     write(file, { frameRate })
     t.deepEqual(readSettings(file, 'linux'), {
@@ -207,7 +206,7 @@ const skipped = (file: string, settings: Record<string, unknown>) => {
 }
 
 test('swing is read and checked, 50 to 75', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   for (const swing of [50, 54.5, 66, 75]) {
     t.deepEqual(skipped(file, { swing }), { values: { swing }, problems: [] })
   }
@@ -227,7 +226,7 @@ test('swing is read and checked, 50 to 75', (t) => {
 })
 
 test('the kits a new song starts with are read and checked', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   const kits = {
     drumsKit: 'Dusty',
     bassKit: 'acid squelch',
@@ -254,7 +253,7 @@ test('the kits a new song starts with are read and checked', (t) => {
 })
 
 test('a kit setting can name a kit of your own', (t) => {
-  const config = temporary()
+  const config = temporaryFolder('tband-')
   const before = process.env['XDG_CONFIG_HOME']
   process.env['XDG_CONFIG_HOME'] = config
   try {
@@ -277,7 +276,7 @@ test('a kit setting can name a kit of your own', (t) => {
 })
 
 test('the convert length is read and checked, 1 to 32 whole bars', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   for (const convertBars of [1, 8, 16, 32]) {
     t.deepEqual(skipped(file, { convertBars }), {
       values: { convertBars },
@@ -299,7 +298,7 @@ test('the convert length is read and checked, 1 to 32 whole bars', (t) => {
 })
 
 test('the keyboard layout and the theme are read and checked', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   for (const layout of ['qwerty', 'qwertz', 'azerty', 'dvorak']) {
     for (const theme of ['auto', 'dark', 'light']) {
       t.deepEqual(skipped(file, { layout, theme }), {
@@ -321,7 +320,7 @@ test('the keyboard layout and the theme are read and checked', (t) => {
 })
 
 test('latency and the commands are checked as every tSoundKit app checks them', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   t.deepEqual(
     skipped(file, { latency: 2.5, micLatency: -0.1, mic: ' ' }).problems,
     [
@@ -337,7 +336,7 @@ test('latency and the commands are checked as every tSoundKit app checks them', 
 })
 
 test('a broken or missing settings file reads as no settings', (t) => {
-  const directory = temporary()
+  const directory = temporaryFolder('tband-')
   t.deepEqual(readSettings(path.join(directory, 'none.json')), {
     values: {},
     problems: [],
@@ -361,7 +360,7 @@ test('the broken file is named by what it was, however the copy is numbered', (t
 })
 
 test('a setting kept in a broken file keeps a copy of it and says where', (t) => {
-  const directory = temporary()
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'settings.json')
   write(file, '{"tempo": 90, "latency": 0.08,}')
   const backup = keepSettings({ quantize: '1/32' }, file)
@@ -387,7 +386,7 @@ const run = (config: string, ...words: string[]) =>
   })
 
 test('a new song starts at the tempo in the settings file, and a flag wins', (t) => {
-  const config = temporary()
+  const config = temporaryFolder('tband-')
   write(path.join(config, 'tband', 'settings.json'), { tempo: 90 })
   const wav = path.join(config, 'take.wav')
   fs.writeFileSync(wav, encodeWav(hum([60, 62], 0.5, 22_050), 22_050, 1))
@@ -396,7 +395,7 @@ test('a new song starts at the tempo in the settings file, and a flag wins', (t)
 })
 
 test('a problem in the settings file is said, and the command still runs', (t) => {
-  const config = temporary()
+  const config = temporaryFolder('tband-')
   const file = path.join(config, 'tband', 'settings.json')
   write(file, { tempo: 'fast' })
   const result = run(config, 'kits')
@@ -409,7 +408,7 @@ test('a problem in the settings file is said, and the command still runs', (t) =
 })
 
 test('a grid in the settings file is checked, and 16th reads as 1/16', (t) => {
-  const config = temporary()
+  const config = temporaryFolder('tband-')
   const file = path.join(config, 'tband', 'settings.json')
   write(file, { quantize: 'triplet' })
   const result = run(config, 'kits')
@@ -423,7 +422,7 @@ test('a grid in the settings file is checked, and 16th reads as 1/16', (t) => {
 })
 
 test('the help names the settings file', (t) => {
-  const config = temporary()
+  const config = temporaryFolder('tband-')
   t.true(
     run(config, '--help').stdout.includes(
       path.join(config, 'tband', 'settings.json')

@@ -1,6 +1,7 @@
 import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
+import { delay, inkKey, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import App, {
   layersFooter,
@@ -16,12 +17,6 @@ import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { SONG_ITEMS } from '../ui/song-items.js'
 import { RATE } from './helpers.js'
-import { inkKey, Keys, Screen } from './terminal.js'
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const ROOMS = [MIN_COLUMNS - 2, 58, 78, 98]
 
@@ -155,8 +150,8 @@ for (const [columns, rows] of [
   test.serial(
     `the play footer names take back at ${columns} by ${rows}`,
     async (t) => {
-      const screen = new Screen(columns, rows)
-      const input = new Keys()
+      const screen = new FakeScreen(columns, rows)
+      const input = new FakeKeys()
       const app = render(<App band={new Band(RATE)} />, {
         stdout: screen as unknown as NodeJS.WriteStream,
         stdin: input as unknown as NodeJS.ReadStream,
@@ -165,7 +160,7 @@ for (const [columns, rows] of [
         exitOnCtrlC: false,
         patchConsole: false,
       })
-      await wait(50)
+      await delay(50)
       const footer = screen.last.trimEnd().split('\n').at(-1)!
       app.unmount()
       t.true([...footer].length <= columns, `${footer} fits`)

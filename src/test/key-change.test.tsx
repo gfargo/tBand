@@ -1,9 +1,14 @@
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
+import {
+  delay,
+  inkKey,
+  FakeKeys,
+  FakeScreen,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { playForKey } from '../band/layout.js'
 import type { EngineEvent } from '../engine/engine.js'
@@ -21,7 +26,6 @@ import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { SONG_ITEMS } from '../ui/song-items.js'
 import { advance, RATE } from './helpers.js'
-import { inkKey, Keys, Screen } from './terminal.js'
 
 const cMinor: Key = { root: 0, mode: 'minor' }
 const dMinor: Key = { root: 2, mode: 'minor' }
@@ -300,7 +304,7 @@ test('on the Song screen ← → move the key and Backspace takes it back', (t) 
 })
 
 test('opening another song forgets the key changes', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'other.json')
   saveSong(recorded().song, file)
   const band = recorded()
@@ -311,11 +315,6 @@ test('opening another song forgets the key changes', (t) => {
   t.deepEqual(band.song.key, cMinor)
 })
 
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 for (const [columns, rows] of [
   [100, 30],
   [80, 24],
@@ -323,8 +322,8 @@ for (const [columns, rows] of [
   [56, 18],
 ] as const) {
   test.serial(`the Song screen fits ${columns} by ${rows}`, async (t) => {
-    const screen = new Screen(columns, rows)
-    const input = new Keys()
+    const screen = new FakeScreen(columns, rows)
+    const input = new FakeKeys()
     const band = recorded()
     const app = render(<App band={band} initialView="song" />, {
       stdout: screen as unknown as NodeJS.WriteStream,
@@ -334,9 +333,9 @@ for (const [columns, rows] of [
       exitOnCtrlC: false,
       patchConsole: false,
     })
-    await wait(50)
+    await delay(50)
     input.press('\u{1B}[C')
-    await wait(50)
+    await delay(50)
     const text = screen.last
     app.unmount()
     const lines = text.split('\n')

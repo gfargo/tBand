@@ -1,6 +1,7 @@
 import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
+import { delay, inkKey, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import type { EngineEvent } from '../engine/engine.js'
 import { songToMidi } from '../song/export.js'
@@ -16,7 +17,6 @@ import { HELP_SECTIONS } from '../ui/help.js'
 import { layerCount } from '../ui/tracks.js'
 import { advance, RATE } from './helpers.js'
 import { parseMidi } from './midi-file.js'
-import { inkKey, Keys, Screen } from './terminal.js'
 
 const hit = (tick: number, pad: RecordedEvent['pad']): RecordedEvent => ({
   tick,
@@ -270,14 +270,9 @@ test('help and the play footer name the Layers key', (t) => {
   }
 })
 
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 const showLayers = async (columns: number, rows: number) => {
-  const screen = new Screen(columns, rows)
-  const input = new Keys()
+  const screen = new FakeScreen(columns, rows)
+  const input = new FakeKeys()
   const band = layered()
   band.muteLayer(1)
   const app = render(<App band={band} initialView="layers" />, {
@@ -288,7 +283,7 @@ const showLayers = async (columns: number, rows: number) => {
     exitOnCtrlC: false,
     patchConsole: false,
   })
-  await wait(50)
+  await delay(50)
   const text = screen.last
   app.unmount()
   return text

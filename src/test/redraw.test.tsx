@@ -3,12 +3,12 @@ import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
 import { APP_RENDER_OPTIONS as RENDER_OPTIONS } from '@gfargo/tsoundkit/start'
+import { delay, FakeKeys } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { BAR_TICKS, newSong, type Song } from '../song/song.js'
 import App from '../ui/app.js'
 import type { RollSetting } from '../ui/roll-layout.js'
 import { advance, RATE } from './helpers.js'
-import { Keys } from './terminal.js'
 
 const ESCAPE = '\u{1B}'
 const BELL = '\u{7}'
@@ -18,11 +18,6 @@ The last character of a control sequence.
 */
 const isFinal = (character: string): boolean =>
   character >= '@' && character <= '~'
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 /**
 Wait until the terminal has been written to and then left alone for a moment
@@ -35,7 +30,7 @@ const settle = async (terminal: Terminal, quiet = 30, limit = 3000) => {
   let still = 0
   while (Date.now() - started < limit) {
     // eslint-disable-next-line no-await-in-loop
-    await wait(10)
+    await delay(10)
     if (terminal.written > 0 && terminal.written === last) {
       still += 10
       if (still >= quiet) {
@@ -243,7 +238,7 @@ const play = async (
     ...RENDER_OPTIONS,
     incrementalRendering,
     stdout: terminal as unknown as NodeJS.WriteStream,
-    stdin: new Keys() as unknown as NodeJS.ReadStream,
+    stdin: new FakeKeys() as unknown as NodeJS.ReadStream,
     stderr: terminal as unknown as NodeJS.WriteStream,
     exitOnCtrlC: false,
     patchConsole: false,
@@ -258,7 +253,7 @@ const play = async (
       advance(band, 0.05)
       band.changed()
       // eslint-disable-next-line no-await-in-loop
-      await wait(45)
+      await delay(45)
     }
 
     const written = terminal.written - before
@@ -285,7 +280,7 @@ const drawOnce = async (
   const app = render(<App band={band} initialRoll={roll} />, {
     ...RENDER_OPTIONS,
     stdout: terminal as unknown as NodeJS.WriteStream,
-    stdin: new Keys() as unknown as NodeJS.ReadStream,
+    stdin: new FakeKeys() as unknown as NodeJS.ReadStream,
     stderr: terminal as unknown as NodeJS.WriteStream,
     exitOnCtrlC: false,
     patchConsole: false,

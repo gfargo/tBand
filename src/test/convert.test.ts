@@ -1,9 +1,9 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { detectHits } from '../analysis/drums.js'
 import { segmentNotes } from '../analysis/notes.js'
 import { prepare } from '../analysis/prepare.js'
@@ -24,17 +24,10 @@ import { kitSounds } from '../drums/sounds.js'
 import { BAR_TICKS } from '../song/song.js'
 import { hum, RATE } from './helpers.js'
 
-process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
-  path.join(os.tmpdir(), 'tband-config-')
-)
+process.env['XDG_CONFIG_HOME'] = temporaryFolder('tband-config-')
 
 const cMinor = { root: 0, mode: 'minor' as const }
 const BEAT = 60 / 96
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const drumLoop = (pattern: string, step = BEAT / 4): Float32Array => {
   const kit = kitSounds(KITS[1]!)
@@ -198,7 +191,7 @@ test('a kit made from hits has a sample for each kind of hit', (t) => {
 })
 
 test('the Convert screen adds a file as a layer that undo removes', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-wav-'))
+  const directory = temporaryFolder('tband-wav-')
   const file = path.join(directory, 'line.wav')
   fs.writeFileSync(file, encodeWav(hum([60, 63, 67, 70], BEAT), RATE, 1))
   const band = new Band(RATE)
@@ -210,7 +203,7 @@ test('the Convert screen adds a file as a layer that undo removes', async (t) =>
       items[0]!.value.includes('line.wav')
   )
   converter.run()
-  await wait(2000)
+  await delay(2000)
   const lead = band.song.tracks[3]!
   t.is(lead.layers.length, 1)
   t.is(lead.layers[0]!.events.length, 4)
@@ -222,7 +215,7 @@ test('the Convert screen adds a file as a layer that undo removes', async (t) =>
 })
 
 test('the Convert screen listens to a long file only as far as it fits', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-wav-'))
+  const directory = temporaryFolder('tband-wav-')
   const file = path.join(directory, 'long.wav')
   const melody = Array.from({ length: 20 }, (_, index) =>
     index % 2 === 0 ? 60 : 67
@@ -235,7 +228,7 @@ test('the Convert screen listens to a long file only as far as it fits', async (
   converter.run()
   for (let tries = 0; tries < 100 && converter.getState().busy; tries++) {
     // eslint-disable-next-line no-await-in-loop
-    await wait(100)
+    await delay(100)
   }
 
   t.is(band.song.loopTicks, 8 * BAR_TICKS)
@@ -248,7 +241,7 @@ test('the Convert screen listens to a long file only as far as it fits', async (
 })
 
 test('the Convert screen makes a drum kit you can pick', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-wav-'))
+  const directory = temporaryFolder('tband-wav-')
   const file = path.join(directory, 'box.wav')
   fs.writeFileSync(file, encodeWav(drumLoop('K...S...h...K.S.'), RATE, 1))
   const band = new Band(RATE)
@@ -257,7 +250,7 @@ test('the Convert screen makes a drum kit you can pick', async (t) => {
   converter.change(1, 1)
   converter.change(1, 1)
   converter.run()
-  await wait(2000)
+  await delay(2000)
   t.is(band.song.tracks[0]!.sound.name, 'box kit')
   t.true(band.sounds().some((sound) => sound.name === 'box kit'))
   t.is(band.song.tracks[0]!.layers[0]!.events.length, 5)
@@ -290,7 +283,7 @@ test('a wavering pitch stays one note until it settles somewhere new', (t) => {
 test('cancelling the microphone count-in stops its clicks and keeps no take', async (t) => {
   const band = new Band(RATE)
   band.song.metronome = false
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-mic-'))
+  const directory = temporaryFolder('tband-mic-')
   const converter = new Converter(band, {
     recorder: {
       name: 'fake',
@@ -308,9 +301,9 @@ test('cancelling the microphone count-in stops its clicks and keeps no take', as
     ).queue.filter((entry) => entry.event.type === 'click').length
   converter.run()
   t.true(clicks() > 4)
-  await wait(200)
+  await delay(200)
   converter.run()
-  await wait(800)
+  await delay(800)
   t.is(clicks(), 0)
   t.is(converter.getState().status, 'Cancelled before recording started.')
   await converter.dispose()
@@ -331,7 +324,7 @@ test('a microphone take starts when the player hears the count-in end', async (t
     close() {},
   }
   band.engine.render(RATE)
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-mic-'))
+  const directory = temporaryFolder('tband-mic-')
   const converter = new Converter(band, {
     recorder: {
       name: 'fake',
@@ -353,15 +346,15 @@ test('a microphone take starts when the player hears the count-in end', async (t
   const first = clicks[4]!.frame
   try {
     heard = first - 1
-    await wait(250)
+    await delay(250)
     t.regex(converter.getState().status ?? '', /Get ready/v)
     heard = first
-    await wait(250)
+    await delay(250)
     t.regex(converter.getState().status ?? '', /Recording bar 1/v)
   } finally {
     // Enter stops the take early.
     converter.run()
-    await wait(500)
+    await delay(500)
     await converter.dispose()
   }
 })

@@ -2,6 +2,7 @@ import test from 'ava'
 import { render } from 'ink'
 import { render as renderTest } from 'ink-testing-library'
 import React from 'react'
+import { delay, inkKey, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band, DEFAULT_VELOCITY } from '../band/band.js'
 import { parseKey, type Key } from '../music/theory.js'
 import { BAR_TICKS, PPQ, type RecordedEvent } from '../song/song.js'
@@ -24,7 +25,6 @@ import {
   type RollSetting,
 } from '../ui/roll-layout.js'
 import { RATE } from './helpers.js'
-import { inkKey, Keys, Screen } from './terminal.js'
 
 type Cells = ReturnType<typeof layoutPianoRoll>
 
@@ -298,11 +298,6 @@ test('beside the keys, the roll gets the columns the keys leave, or goes below',
   )
 })
 
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 /**
 A band with a two-bar loop: a bass line on the bass track.
 */
@@ -330,8 +325,8 @@ const showPlay = async (
   keys: string[],
   band = withBass()
 ) => {
-  const screen = new Screen(columns, rows)
-  const input = new Keys()
+  const screen = new FakeScreen(columns, rows)
+  const input = new FakeKeys()
   const app = render(<App band={band} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
     stdin: input as unknown as NodeJS.ReadStream,
@@ -340,12 +335,12 @@ const showPlay = async (
     exitOnCtrlC: false,
     patchConsole: false,
   })
-  await wait(50)
+  await delay(50)
   const shown: Array<{ text: string; message: string | undefined }> = []
   for (const key of keys) {
     input.press(key)
     // eslint-disable-next-line no-await-in-loop
-    await wait(40)
+    await delay(40)
     shown.push({ text: screen.last, message: band.message })
   }
 

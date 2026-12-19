@@ -255,7 +255,7 @@ tband kits                      List the sounds and slice sets for every track
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
 --no-fx        Don't send to tFx (sends only while tFx is running)
---calibrate    Measure how late the sound output plays, and save it, before you start
+--calibrate    Measure how late the sound output plays before you start; Enter saves it
 ```
 
 Playing needs an interactive terminal. `export`, `convert`, `kits`, `--help` and `--version` also work in a script or a pipe. Yes/no flags don't take the word after them, so `tband --sync export song.wav` still exports. A flag tBand doesn't know stops it with a message, so a typo isn't ignored, and `export` writes only `.wav` and `.mid` files. With no file named, `export` writes a WAV named after the song in your `exportFolder` setting, as the export on the Song screen does, or in the folder you're in when there is none, and never over an earlier one. It makes the folder if it isn't there. A file you name goes where you name it, a relative one from the folder you're in.
@@ -371,7 +371,7 @@ Every player takes a moment to play what it's sent, and tBand allows for that wh
 tband --calibrate
 ```
 
-It plays four bars of clicks. Find the beat during the first bar, then tap Space on each click of the other three. tBand shows how late your sound plays, saves it as `latency` in your settings file, and starts as usual when you press Enter. If too few taps landed near a click, or they were too uneven to trust, it says so and saves nothing; press `R` to try again. On later starts, `--latency` on the command line still wins over the saved value.
+It plays four bars of clicks. Find the beat during the first bar, then tap Space on each click of the other three. tBand shows how late your sound plays. Press Enter to save it as `latency` in your settings file and start as usual, `R` to measure again, or Esc to start without saving it (Esc during the clicks skips the check). If too few taps landed near a click, or they were too uneven to trust, it says so and saves nothing; press `R` to try again. On later starts, `--latency` on the command line still wins over the saved value.
 
 ## Development
 
