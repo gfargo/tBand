@@ -24,6 +24,30 @@ const wait = async (ms: number) =>
   })
 
 /**
+Wait until the terminal has been written to and then left alone for a moment
+(the screen has settled), rather than for a fixed time a slow machine might
+not make.
+*/
+const settle = async (terminal: Terminal, quiet = 30, limit = 3000) => {
+  const started = Date.now()
+  let last = -1
+  let still = 0
+  while (Date.now() - started < limit) {
+    // eslint-disable-next-line no-await-in-loop
+    await wait(10)
+    if (terminal.written > 0 && terminal.written === last) {
+      still += 10
+      if (still >= quiet) {
+        return
+      }
+    } else {
+      last = terminal.written
+      still = 0
+    }
+  }
+}
+
+/**
 A small terminal: keeps a grid of characters and follows the cursor moves
 and erases Ink writes, so a frame drawn line by line can be read back.
 Colours are left out.
@@ -226,7 +250,7 @@ const play = async (
     interactive: true,
   })
   try {
-    await wait(100)
+    await settle(terminal)
     const before = terminal.written
     band.looper.play()
     for (let frame = 0; frame < 20; frame++) {
@@ -240,7 +264,7 @@ const play = async (
     band.looper.stop()
     advance(band, 3)
     band.changed()
-    await wait(100)
+    await settle(terminal)
     return { written, screen: terminal.text(), band }
   } finally {
     app.unmount()
@@ -267,7 +291,7 @@ const drawOnce = async (
     // Draw as in a terminal, in CI too.
     interactive: true,
   })
-  await wait(100)
+  await settle(terminal)
   app.unmount()
   return terminal.text()
 }
