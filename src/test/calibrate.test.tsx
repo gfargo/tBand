@@ -249,7 +249,7 @@ test.serial(
         return check
       },
       save: () => ({
-        note: 'It had a mistake in it, so the old one is kept as /c/settings.json.bak',
+        note: 'It had a mistake in it, so the old one is kept as /c/settings.broken-20261218-093005.json',
       }),
     })
     await until(() => screen.last.includes('Taps: 0'))
@@ -268,7 +268,7 @@ test.serial(
     )
     t.regex(
       screen.last,
-      /It had a mistake in it, so the old one is kept as\s+\/c\/settings\.json\.bak/v
+      /It had a mistake in it, so the old one is kept as\s+\/c\/settings\.broken-20261218-093005\.json/v
     )
     app.unmount()
   }

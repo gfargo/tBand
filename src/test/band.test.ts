@@ -209,3 +209,18 @@ test('a problem stays until Esc, behind newer messages, and the help keeps it', 
   band.resolve('sound')
   t.deepEqual(band.recallProblems(), [])
 })
+
+test('a bounce never writes over a WAV that is there, and says so', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const file = path.join(directory, 'loop.wav')
+  fs.writeFileSync(file, 'mine')
+  const band = new Band(RATE)
+  t.is(await band.bounceWav(file), undefined)
+  t.is(fs.readFileSync(file, 'utf8'), 'mine')
+  t.is(band.message, 'loop.wav is there already; nothing was saved')
+  // A free name is written as before.
+  const free = path.join(directory, 'free.wav')
+  t.is(await band.bounceWav(free), free)
+  t.true(fs.statSync(free).size > 44)
+  fs.rmSync(directory, { recursive: true })
+})

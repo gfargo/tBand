@@ -243,5 +243,12 @@ export const keepSettings = (
 The status line's word on a broken settings file kept aside, short enough
 that the copy's name shows in a narrow window.
 */
-export const keptBroken = (backup: string): string =>
-  `Kept the broken ${path.basename(backup, '.bak')} as ${path.basename(backup)}`
+export const keptBroken = (backup: string): string => {
+  const copy = path.basename(backup)
+  // For example settings.broken-20261218-093005.json was settings.json.
+  const original = copy.replace(
+    /\.broken-\d{8}-\d{6}(?:-\d+)?(?=\.[^.]+$)/v,
+    ''
+  )
+  return `Kept the broken ${original} as ${copy}`
+}

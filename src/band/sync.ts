@@ -29,6 +29,9 @@ export const followerOptions = (band: Band) => ({
   say(message: string) {
     band.say(message)
   },
+  news(message: string) {
+    band.news(message)
+  },
   problem(message: string) {
     band.problem(message, { id: 'sync' })
   },
@@ -51,12 +54,14 @@ export const joinBand = async (
 > => {
   const { notice, follower } = await followSync({
     ...followerOptions(band),
+    // Wired up first (BandSync starts it), so nothing is said too early.
+    autoStart: false,
     tempo: band.song.tempo,
     beatsPerBar: BEATS_PER_BAR,
   })
   return follower === undefined
     ? { notice }
-    : { sync: new BandSync(band, follower) }
+    : { sync: new BandSync(band, follower).start() }
 }
 
 /**
@@ -88,7 +93,10 @@ export class BandSync {
     this.follower =
       link instanceof SyncFollower
         ? link
-        : new SyncFollower(link, followerOptions(band))
+        : new SyncFollower(link, {
+            ...followerOptions(band),
+            autoStart: false,
+          })
     band.onTempo = (tempo) => {
       this.follower.tempoChanged(tempo)
     }
@@ -97,6 +105,15 @@ export class BandSync {
       nextBar: () => this.nextBar(),
       nearestBar: (frame) => this.nearestBar(frame),
     }
+  }
+
+  /**
+  Start following once the band is wired to it. Does nothing when it has
+  started already.
+  */
+  start(): this {
+    this.follower.start()
+    return this
   }
 
   get link(): SyncPort {

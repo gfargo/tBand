@@ -134,7 +134,7 @@ test('with --sync, who leads outlasts the scale', (t) => {
       { self: 'tband', drop: 3, shorten: 4 }
     )
   const narrow = headerText({ ...info, sync }, MIN_COLUMNS - 2)
-  t.regex(narrow, /96 BPM {2}sync: follow {2}C minor$/v)
+  t.regex(narrow, /96 BPM {2}sync: following {2}C minor$/v)
   const wide = headerText({ ...info, sync }, 100)
   t.regex(wide, /sync: following tdrums {2}C minor pentatonic/v)
 })

@@ -12,6 +12,7 @@ import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import {
   exportProgressText,
   exportWav,
+  nothingSavedText,
   wavLengthProblem,
 } from '@gfargo/tsoundkit/wav-export'
 import type { AudioOutput } from '../audio/output.js'
@@ -186,6 +187,7 @@ export class Band {
   */
   soundOff = false
   onChange?: () => void
+  private readonly waitingNews: string[] = []
   /**
   Called when the tempo changes here (a key, a tap, a song opened), not when
   another app changed it: with `--sync`, it goes to the other apps.
@@ -258,6 +260,7 @@ export class Band {
         this.looper.nextScene === undefined
       ) {
         this.message = undefined
+        this.sayNews()
       }
 
       this.changed()
@@ -365,6 +368,7 @@ export class Band {
         }
 
         this.message = undefined
+        this.sayNews()
         this.changed()
       }, this.messageTime)
       // A message waiting to clear never keeps tBand from quitting.
@@ -372,6 +376,26 @@ export class Band {
     }
 
     this.changed()
+  }
+
+  /**
+  News that can wait: shown now when no message is up, else after the one
+  showing has cleared, so an app joining the band never replaces a word the
+  player is reading.
+  */
+  news(message: string): void {
+    if (this.message === undefined) {
+      this.say(message)
+    } else {
+      this.waitingNews.push(message)
+    }
+  }
+
+  private sayNews(): void {
+    const next = this.waitingNews.shift()
+    if (next !== undefined) {
+      this.say(next)
+    }
   }
 
   /**
@@ -1865,7 +1889,7 @@ export class Band {
 
     const tooLong = wavLengthProblem(bounceSeconds(this.song, passes))
     if (tooLong !== undefined) {
-      this.say(`Couldn't bounce: ${tooLong}; nothing was saved`)
+      this.say(nothingSavedText(tooLong))
       return undefined
     }
 
@@ -1879,6 +1903,8 @@ export class Band {
         {
           sampleRate: this.sampleRate,
           seconds: bounceSeconds(this.song, passes),
+          // A file that's there is never written over.
+          replace: false,
           onProgress: (fraction) => {
             this.say(exportProgressText(path.basename(file), fraction), {
               stay: true,
@@ -1889,7 +1915,7 @@ export class Band {
       this.say(`Wrote ${path.basename(file)}`)
       return file
     } catch (error) {
-      this.say(`Couldn't bounce: ${(error as Error).message}`)
+      this.say(nothingSavedText(error, { file: path.basename(file) }))
       return undefined
     } finally {
       this.bouncing = false
