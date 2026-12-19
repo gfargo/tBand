@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/gfargo/tBand/compare/v0.29.0...v0.30.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* load and analyse audio off the main thread (tSoundKit 0.30) ([#129](https://github.com/gfargo/tBand/issues/129)) ([991d4d2](https://github.com/gfargo/tBand/commit/991d4d25f61f68f0c2fbc53952084bb696d303e2))
+
 ## [0.29.0](https://github.com/gfargo/tBand/compare/v0.28.0...v0.29.0) (2026-12-19)
 
 
