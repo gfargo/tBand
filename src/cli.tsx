@@ -12,6 +12,7 @@ import {
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { FxSend } from '@gfargo/tsoundkit/fx-link'
@@ -49,7 +50,7 @@ import {
 } from './band/layout.js'
 import { appKeysFor, BAND_KEYS } from './ui/keys.js'
 import { PADS } from './drums/pads.js'
-import { FLAGS } from './flags.js'
+import { FLAGS, LAUNCH } from './flags.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
@@ -100,8 +101,10 @@ import { VIEWS } from './ui/views.js'
 import { setTheme, THEME_SETTINGS, type ThemeSetting } from './ui/theme.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
-const cli = meow(
-  `
+const cli = readFlags(
+  () =>
+    meow(
+      `
   Usage
     $ tband                           Play
     $ tband export [file.wav|.mid]    Write a saved song (--song) to a file;
@@ -187,12 +190,12 @@ const cli = meow(
     tBand makes its own audio and streams it to a player on your PATH:
     pacat or aplay on Linux, SoX (play) or ffmpeg anywhere.
 `,
-  {
-    importMeta: import.meta,
-    // A mistyped flag stops with a message instead of being ignored.
-    allowUnknownFlags: false,
-    flags: FLAGS,
-  }
+      {
+        importMeta: import.meta,
+        flags: FLAGS,
+      }
+    ),
+  LAUNCH
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation */
 
@@ -660,6 +663,10 @@ switch (command) {
     fail(`Unknown command "${command}". Run tband --help.`)
   }
 }
+
+// Checked after the flags, so a mistyped flag in a script is named as such
+// rather than as a missing terminal.
+checkTerminal(LAUNCH)
 
 // Ink, React and the screens load only now, to play: the commands above
 // print and quit without them, so they start in a fraction of the time.
