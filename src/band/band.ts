@@ -9,7 +9,11 @@ import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
-import { encodeWav } from '@gfargo/tsoundkit/wav'
+import {
+  exportProgressText,
+  exportWav,
+  wavLengthProblem,
+} from '@gfargo/tsoundkit/wav-export'
 import type { AudioOutput } from '../audio/output.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
@@ -35,7 +39,7 @@ import {
   saveUserKit,
   soundsFor,
 } from '../sounds/user-kits.js'
-import { bounceSongInSlices, songToMidi } from '../song/export.js'
+import { bounceSeconds, bounceSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
   allScenes,
@@ -1859,25 +1863,29 @@ export class Band {
       return undefined
     }
 
-    this.bouncing = true
-    let shown = -1
-    try {
-      const audio = await bounceSongInSlices(this.song, this.sampleRate, {
-        passes,
-        onProgress: (fraction) => {
-          const percent = Math.floor(fraction * 10) * 10
-          if (percent === shown) {
-            return
-          }
+    const tooLong = wavLengthProblem(bounceSeconds(this.song, passes))
+    if (tooLong !== undefined) {
+      this.say(`Couldn't bounce: ${tooLong}; nothing was saved`)
+      return undefined
+    }
 
-          shown = percent
-          this.say(`Bouncing ${path.basename(file)}… ${percent}%`, {
-            stay: true,
-          })
-        },
-      })
+    this.bouncing = true
+    try {
       fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, encodeWav(audio, this.sampleRate, 2))
+      // Written in slices and atomically: a crash never leaves half a file.
+      await exportWav(
+        file,
+        bounceSlices(this.song, this.sampleRate, { passes }),
+        {
+          sampleRate: this.sampleRate,
+          seconds: bounceSeconds(this.song, passes),
+          onProgress: (fraction) => {
+            this.say(exportProgressText(path.basename(file), fraction), {
+              stay: true,
+            })
+          },
+        }
+      )
       this.say(`Wrote ${path.basename(file)}`)
       return file
     } catch (error) {
