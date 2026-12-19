@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/gfargo/tBand/compare/v0.25.0...v0.26.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.25 (safe saved files, WAV export in slices, sync wording) ([#121](https://github.com/gfargo/tBand/issues/121)) ([4067c88](https://github.com/gfargo/tBand/commit/4067c8833e1a3066a618c1124d482afa6c925851))
+
 ## [0.25.0](https://github.com/gfargo/tBand/compare/v0.24.1...v0.25.0) (2026-12-19)
 
 
