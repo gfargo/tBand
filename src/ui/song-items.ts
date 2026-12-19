@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { fileStamp } from '@gfargo/tsoundkit/midi'
 import type { Band } from '../band/band.js'
 import { pitchName } from '../music/theory.js'
 import { fileSlug, listSongs, MIN_SWING, songsDirectory } from '../song/song.js'
@@ -71,13 +72,6 @@ export const songCounter = (
 
 const savedSongCount = songCounter()
 
-export const timestamp = (): string =>
-  new Date()
-    .toISOString()
-    .replaceAll(/[\-:]/gv, '')
-    .replace('T', '-')
-    .slice(0, 15)
-
 /**
 Where an export of the song goes, without its extension: the export folder
 setting, or else the folder tBand was started in, named after the song as
@@ -86,7 +80,7 @@ its saved file is.
 export const exportBase = (band: Band): string =>
   path.resolve(
     band.exportFolder ?? process.cwd(),
-    `tband-${fileSlug(band.song.name, 'untitled')}-${timestamp()}`
+    `tband-${fileSlug(band.song.name, 'untitled')}-${fileStamp()}`
   )
 
 /**
