@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/gfargo/tBand/compare/v0.26.0...v0.27.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.26 (one sound opening, shared kits, fixes) ([#123](https://github.com/gfargo/tBand/issues/123)) ([25f7ec6](https://github.com/gfargo/tBand/commit/25f7ec62d66f35646c572b5913ff9ab99f35bcde))
+
 ## [0.26.0](https://github.com/gfargo/tBand/compare/v0.25.0...v0.26.0) (2026-12-19)
 
 
