@@ -1,5 +1,8 @@
 import path from 'node:path'
-import { Autosaver as SharedAutosaver } from '@gfargo/tsoundkit/autosave'
+import {
+  Autosaver as SharedAutosaver,
+  saveProblems,
+} from '@gfargo/tsoundkit/autosave'
 import { hasNotes, serializeSong } from '../song/song.js'
 import type { Band } from './band.js'
 
@@ -51,17 +54,16 @@ export class Autosaver {
       delay: this.options.delay ?? 1000,
       // What's on disk already needs no save.
       saved: band.file === undefined ? undefined : serializeSong(band.song),
-      onSave: (file) => {
-        // One quiet word the first time, so it's clear the work is kept.
-        if (this.saves === 1 && band.message === undefined) {
-          band.say(`Saved ${path.basename(file)} (it saves as you go)`)
-        }
-      },
-      onError: (error) => {
-        // Saving stops here, so the word stays until Esc.
-        band.problem(`Couldn't save: ${error.message}`, { id: 'save' })
-        this.stop()
-      },
+      // A failed save shows until one works; the next change tries again.
+      ...saveProblems(band, {
+        text: (error) => `Couldn't save: ${error.message}`,
+        onSave: (file) => {
+          // One quiet word the first time, so it's clear the work is kept.
+          if (this.saves === 1 && band.message === undefined) {
+            band.say(`Saved ${path.basename(file)} (it saves as you go)`)
+          }
+        },
+      }),
     })
   }
 

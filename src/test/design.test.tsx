@@ -1,4 +1,5 @@
 import test from 'ava'
+import { syncPart } from '@gfargo/tsoundkit/sync'
 import { Box, render } from 'ink'
 import { render as renderTest } from 'ink-testing-library'
 import React from 'react'
@@ -111,7 +112,7 @@ test('no header part is ever cut off mid-word', (t) => {
   const states = ['stopped', 'armed', 'first', 'playing', 'overdub'] as const
   for (const state of states) {
     for (let width = MIN_COLUMNS - 2; width <= 120; width++) {
-      const parts = fitParts(headerParts({ ...info, state }, width), width)
+      const parts = fitParts(headerParts({ ...info, state }), width)
       t.true(lineWidth(parts) <= width, `${state} at ${width}`)
       const text = headerText({ ...info, state }, width)
       t.true(text.includes('96 BPM'), `tempo at ${width}`)
@@ -122,19 +123,36 @@ test('no header part is ever cut off mid-word', (t) => {
 })
 
 test('arming says so in a word: the loop line says what it waits for', (t) => {
-  const parts = headerParts({ ...info, state: 'armed' }, 100)
+  const parts = headerParts({ ...info, state: 'armed' })
   t.is(parts[1]!.text, '◌ armed')
 })
 
 test('with --sync, who leads outlasts the scale', (t) => {
-  const sync = (room: number) =>
-    ['sync: following tdrums', 'sync: following', 'sync: follow'].find(
-      (text) => text.length <= room
-    ) ?? 'sync: follow'
+  const sync = () =>
+    syncPart(
+      { role: 'follower', apps: ['tdrums', 'tband'] },
+      { self: 'tband', drop: 3, shorten: 4 }
+    )
   const narrow = headerText({ ...info, sync }, MIN_COLUMNS - 2)
-  t.regex(narrow, /96 BPM {2}sync: following {2}C minor$/v)
+  t.regex(narrow, /96 BPM {2}sync: follow {2}C minor$/v)
   const wide = headerText({ ...info, sync }, 100)
   t.regex(wide, /sync: following tdrums {2}C minor pentatonic/v)
+})
+
+test('out of time is a problem in the header: never dropped, at any width', (t) => {
+  const sync = () =>
+    syncPart(
+      { role: 'follower', apps: ['tdrums', 'tband'] },
+      { self: 'tband', inTime: false, drop: 3, shorten: 4 }
+    )
+  t.true(
+    headerParts({ ...info, sync }).find((part) => part.problem)?.text ===
+      'sync: out of time'
+  )
+  for (let width = MIN_COLUMNS - 2; width <= 120; width++) {
+    const text = headerText({ ...info, sync }, width)
+    t.regex(text, /sync: (?:out of time|drift)/v, `at ${width}`)
+  }
 })
 
 test('the loop line says as much as fits, in whole sentences', (t) => {

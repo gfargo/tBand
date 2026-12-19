@@ -26,7 +26,7 @@ import { fitText } from './fit.js'
 import Header from './header.js'
 import Help, { helpFooter, helpPages } from './help.js'
 import Keyboard from './keyboard.js'
-import { keyLabel, layoutKey, layoutShiftKey } from './keys.js'
+import { BAND_KEYS, keyLabel, layoutKey, layoutShiftKey } from './keys.js'
 import LayersPanel from './layers-panel.js'
 import PianoRoll, {
   rollHeight,
@@ -68,7 +68,7 @@ export type AppProps = {
   /**
   The link to the other apps, with `--sync`.
   */
-  readonly sync?: Pick<BandSync, 'status'>
+  readonly sync?: Pick<BandSync, 'part'>
   /**
   The send to tFx, unless --no-fx: the header says so while it's linked.
   */
@@ -398,6 +398,7 @@ export default function App({
         columns={width}
         rows={height}
         minimum={MINIMUM}
+        keys={BAND_KEYS}
         keepsGoing={looper.running ? 'The loop keeps playing.' : undefined}
       />
     )
@@ -527,7 +528,7 @@ export default function App({
         sound={soundState(band)}
         fx={fxState}
         wait={band.playWait(HEADER_WAIT_ROOM, frame)}
-        sync={sync === undefined ? undefined : (room) => sync.status(room)}
+        sync={sync === undefined ? undefined : () => sync.part()}
       />
       {state.showHelp ? (
         <Box flexDirection="column" height={height - 3} overflow="hidden">

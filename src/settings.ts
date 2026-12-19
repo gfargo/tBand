@@ -65,7 +65,7 @@ export const SETTINGS = {
   undo: 'number',
   volume: 'number',
   clickVolume: 'number',
-  exportFolder: 'string',
+  exportFolder: ALL_SHARED_SETTINGS.exportFolder,
   convertBars: 'number',
   frameRate: 'number',
   layout: 'string',
@@ -175,10 +175,7 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
   undo: undoBudgetReason,
   volume: rangeCheck(0, 1),
   clickVolume: rangeCheck(0, 1),
-  exportFolder: (value) =>
-    path.isAbsolute(value)
-      ? undefined
-      : 'must be a full path, starting from the top of the disk',
+  exportFolder: SHARED_SETTING_CHECKS.exportFolder,
   convertBars: unitRangeCheck(1, CONVERT_BARS_LIMIT, 'bars', {
     wholeNumber: true,
   }),

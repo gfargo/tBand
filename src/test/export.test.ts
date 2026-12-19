@@ -58,6 +58,8 @@ test('a bounce in slices lets the rest of the app run and reports progress', asy
       (value, index) => index === 0 || value >= progress[index - 1]!
     )
   )
-  t.true(progress.at(-1)! < 1)
+  // Every slice is short of done; the last word says it is.
+  t.true(progress.slice(0, -1).every((value) => value < 1))
+  t.is(progress.at(-1), 1)
   t.true(turns > 2)
 })

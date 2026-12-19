@@ -2,11 +2,17 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
-import { retempo, type SyncChange, type SyncGrid } from '@gfargo/tsoundkit/sync'
+import {
+  appsNews,
+  retempo,
+  syncWords,
+  type SyncChange,
+  type SyncGrid,
+} from '@gfargo/tsoundkit/sync'
 import type { AudioOutput } from '../audio/output.js'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
-import { appsNews, BandSync, syncStatus, type SyncPort } from '../band/sync.js'
+import { BandSync, type SyncPort } from '../band/sync.js'
 import type { EngineEvent } from '../engine/engine.js'
 import {
   loadSong,
@@ -431,21 +437,24 @@ test('closing leaves the link and stops listening', (t) => {
 })
 
 test('the status says who leads, shorter when room is short', (t) => {
-  t.deepEqual(syncStatus({ role: 'leader', apps: ['tband'] }), [
+  const words = (shown: Parameters<typeof syncWords>[0]) =>
+    syncWords(shown, { self: 'tband' })
+  t.deepEqual(words({ role: 'leader', apps: ['tband'] }), [
+    'sync: leading, no other apps yet',
     'sync: leading',
     'sync: lead',
   ])
   t.is(
-    syncStatus({ role: 'leader', apps: ['tband', 'tdrums', 'tpiano'] })[0],
+    words({ role: 'leader', apps: ['tband', 'tdrums', 'tpiano'] })[0],
     'sync: leading (tdrums, tpiano)'
   )
   t.is(
-    syncStatus({ role: 'follower', apps: ['tdrums', 'tband'] })[0],
+    words({ role: 'follower', apps: ['tdrums', 'tband'] })[0],
     'sync: following tdrums'
   )
   // Two tBands: the other one shows.
   t.is(
-    syncStatus({ role: 'leader', apps: ['tband', 'tband'] })[0],
+    words({ role: 'leader', apps: ['tband', 'tband'] })[0],
     'sync: leading (tband)'
   )
   const { sync } = setUp()
@@ -455,11 +464,28 @@ test('the status says who leads, shorter when room is short', (t) => {
   t.is(sync.status(4), 'sync: follow')
 })
 
+test('out of time is a problem in the header, and stays', (t) => {
+  const { link, clock, sync } = setUp()
+  t.is(sync.part().problem, undefined)
+  link.emit({
+    grid: retempo(link.grid, 280, clock.time),
+    reason: 'tempo',
+    app: 'tdrums',
+  })
+  const part = sync.part()
+  t.is(part.text, 'sync: out of time')
+  t.is(part.short, 'sync: drift')
+  t.true(part.problem)
+})
+
 test('news of apps joining and leaving', (t) => {
-  t.is(appsNews(['tband'], ['tband', 'tdrums']), 'tdrums joined in time')
-  t.is(appsNews(['tband', 'tdrums'], ['tband']), 'tdrums left')
-  t.is(appsNews(['tband'], ['tband']), undefined)
-  t.is(appsNews(['tband'], ['tband', 'tband']), 'tband joined in time')
+  t.is(
+    appsNews(['tband'], ['tband', 'tdrums'], 'tband'),
+    'tdrums joined in time'
+  )
+  t.is(appsNews(['tband', 'tdrums'], ['tband'], 'tband'), 'tdrums left')
+  t.is(appsNews(['tband'], ['tband'], 'tband'), undefined)
+  t.is(appsNews(['tband'], ['tband', 'tband'], 'tband'), 'tband joined in time')
 })
 
 test('another app joining or taking over shows in a message', (t) => {

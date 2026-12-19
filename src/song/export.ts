@@ -1,11 +1,11 @@
 import { performance } from 'node:perf_hooks'
-import { setImmediate } from 'node:timers'
 import {
   DRUM_CHANNEL,
   encodeMidi,
   type MidiNote,
   type MidiTrack,
 } from '@gfargo/tsoundkit/midi'
+import { runSlices, type SliceWork } from '@gfargo/tsoundkit/wav-export'
 import { PADS } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
@@ -176,8 +176,42 @@ export const bounceSong = (
 }
 
 /**
-The same render, a slice at a time, giving the event loop a turn between
-slices so sound and the screen keep going. `onProgress` gets 0 to 1.
+How long the bounce plays, in seconds: the loop `passes` times through and
+the second of tail. Known before anything is rendered, so a bounce that is
+too long can be refused first.
+*/
+export const bounceSeconds = (song: Song, passes = 2): number =>
+  (song.loopTicks * 60 * passes) / (song.tempo * PPQ) + 1.01
+
+/**
+The same render, a slice at a time, as slice work for `exportWav`: it
+yields how far it has got between slices, sized to take about `sliceMs`
+each.
+
+@yields How far it has got, from 0 to 1.
+*/
+export function* bounceSlices(
+  song: Song,
+  sampleRate: number,
+  { passes = 2, sliceMs = 15 }: { passes?: number; sliceMs?: number } = {}
+): SliceWork<Float32Array> {
+  const bouncer = createBouncer(song, sampleRate, passes)
+  // Start small, then size slices to take about `sliceMs` each.
+  let frames = 4096
+  let started = performance.now()
+  while (!bouncer.step(frames)) {
+    const took = Math.max(0.1, performance.now() - started)
+    frames = Math.max(1024, Math.round((frames * sliceMs) / took))
+    yield bouncer.done / bouncer.total
+    started = performance.now()
+  }
+
+  return bouncer.result()
+}
+
+/**
+The same render, giving the event loop a turn between slices so sound and
+the screen keep going. `onProgress` gets 0 to 1.
 */
 export const bounceSongInSlices = async (
   song: Song,
@@ -191,21 +225,7 @@ export const bounceSongInSlices = async (
     onProgress?: (fraction: number) => void
     sliceMs?: number
   } = {}
-): Promise<Float32Array> => {
-  const bouncer = createBouncer(song, sampleRate, passes)
-  // Start small, then size slices to take about `sliceMs` each.
-  let frames = 4096
-  let started = performance.now()
-  while (!bouncer.step(frames)) {
-    const took = Math.max(0.1, performance.now() - started)
-    frames = Math.max(1024, Math.round((frames * sliceMs) / took))
-    onProgress?.(bouncer.done / bouncer.total)
-    // eslint-disable-next-line no-await-in-loop -- one slice at a time
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve)
-    })
-    started = performance.now()
-  }
-
-  return bouncer.result()
-}
+): Promise<Float32Array> =>
+  runSlices(bounceSlices(song, sampleRate, { passes, sliceMs }), {
+    onProgress,
+  })

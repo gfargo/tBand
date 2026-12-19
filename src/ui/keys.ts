@@ -1,4 +1,5 @@
 import {
+  actionFor,
   actionKeyLabel,
   formatBinding,
   keyMap,
@@ -40,15 +41,9 @@ export type BandAction = SharedAction
 /**
 The shared action a key press stands for, if any.
 */
-export const sharedAction = (press: KeyPress): BandAction | undefined => {
-  for (const [action, { keys }] of Object.entries(BAND_KEYS)) {
-    if (keys.some((binding) => matchesBinding(binding, press))) {
-      return action as BandAction
-    }
-  }
-
-  return undefined
-}
+export const sharedAction = (press: KeyPress): BandAction | undefined =>
+  // Alt+key does what the key does, for Mac terminals that send Alt with each key.
+  actionFor(BAND_KEYS, press)
 
 /**
 How the help screen writes the keys for shared actions, one after another.
