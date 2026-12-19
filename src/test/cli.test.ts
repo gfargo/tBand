@@ -213,6 +213,11 @@ test('--help names every app --sync plays with, tBass too', (t) => {
   }
 })
 
+test('--help says --calibrate saves on Enter and Esc skips', (t) => {
+  const help = run('--help').stdout.replaceAll(/\s+/gv, ' ')
+  t.true(help.includes('Enter saves it as your latency setting (Esc skips)'))
+})
+
 test('--help has --no-fx, and --no-fx before a command still runs it', (t) => {
   t.regex(run('--help').stdout, /--no-fx\s+Don't send to tFx/v)
   const kits = run('--no-fx', 'kits')

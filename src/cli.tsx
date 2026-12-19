@@ -55,6 +55,7 @@ import {
 import { appKeysFor, BAND_KEYS } from './ui/keys.js'
 import { PADS } from './drums/pads.js'
 import { FLAGS, LAUNCH } from './flags.js'
+import { Engine } from './engine/engine.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
 import { noteName, parseKey, type ScaleMode } from './music/theory.js'
 import {
@@ -69,7 +70,7 @@ import {
   type SettingName,
   type Settings,
 } from './settings.js'
-import { loadDrumFolder } from './sounds/drums.js'
+import { drumSounds, loadDrumFolder } from './sounds/drums.js'
 import { LIBRARY } from './sounds/library.js'
 import { loadSongSets } from './sounds/sets.js'
 import {
@@ -158,8 +159,8 @@ const cli = readFlags(
                      tSynth running with --sync in another terminal
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
-                     start: tap Space along to four bars of clicks, and
-                     the result is saved as your latency setting
+                     start: tap Space along to four bars of clicks, then
+                     Enter saves it as your latency setting (Esc skips)
 
   Settings
     Options you use every time can go in ${settingsFile()}
@@ -679,10 +680,42 @@ const [{ renderApp }, { default: React }, { default: App }] = await Promise.all(
 
 let { latency } = options
 if (cli.flags.calibrate) {
-  const { calibrateLatency } = await import('./ui/calibrate.js')
-  const outcome = await calibrateLatency(settingsFile(), {
-    prefer: options.output,
-    stream: options.stream,
+  const { calibrateLatency, calibrationNotes } =
+    await import('@gfargo/tsoundkit/calibrate')
+  // The check plays tBand's click on an engine and an output of its own,
+  // with no send to tFx.
+  const engine = new Engine([], SAMPLE_RATE, drumSounds, 90)
+  const outcome = await calibrateLatency({
+    app: 'tBand',
+    goOn: 'plays',
+    file: settingsFile(),
+    async open() {
+      const { output, problems } = await openOutput(engine, {
+        prefer: options.output,
+        stream: options.stream,
+      })
+      return {
+        clock:
+          output.kind === 'stream'
+            ? {
+                now: () => output.sentTime(),
+                click(time, accent) {
+                  engine.schedule(Math.round(time * SAMPLE_RATE), {
+                    type: 'click',
+                    accent,
+                  })
+                },
+                cancel() {
+                  engine.cancel()
+                },
+              }
+            : undefined,
+        problems,
+        close() {
+          output.close()
+        },
+      }
+    },
   })
   if (outcome.quit) {
     process.exit(0)
@@ -691,6 +724,8 @@ if (cli.flags.calibrate) {
   if (outcome.latency !== undefined) {
     latency = outcome.latency
   }
+
+  notices.push(...calibrationNotes(outcome, 'tBand'))
 }
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'

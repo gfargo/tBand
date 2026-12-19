@@ -1,28 +1,25 @@
-import test from 'ava'
-import { render } from 'ink'
+import fs from 'node:fs'
+import path from 'node:path'
+import test, { type ExecutionContext } from 'ava'
 import React from 'react'
-import type { LatencyMeasurement } from '@gfargo/tsoundkit/calibrate'
 import {
-  Calibration,
-  CALIBRATION_BEATS,
-  CALIBRATION_LEAD_IN,
-  type CalibrationClock,
-} from '../calibrate.js'
+  calibrationNotes,
+  CalibrateScreen,
+  LatencyCheck,
+  saveLatency,
+  type CalibrationOutcome,
+  type LatencyCheckClock,
+} from '@gfargo/tsoundkit/calibrate'
+import { eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { renderSized } from '@gfargo/tsoundkit/testing/ink'
 import { Engine } from '../engine/engine.js'
 import { drumSounds } from '../sounds/drums.js'
-import {
-  Calibrate,
-  problemLines,
-  streamClock,
-  type CalibrationOutcome,
-} from '../ui/calibrate.js'
-import type { AppOutput } from '../audio/output.js'
-import { Keys, Screen } from './terminal.js'
+import { RATE } from './helpers.js'
 
 /**
 A clock that moves only when told to, and keeps the clicks sent on it.
 */
-class FakeClock implements CalibrationClock {
+class FakeClock implements LatencyCheckClock {
   time = 10
   readonly clicks: Array<{ time: number; accent: boolean }> = []
 
@@ -35,308 +32,227 @@ class FakeClock implements CalibrationClock {
   }
 }
 
-/**
-Tap along: `late` seconds after each counted click.
-*/
-const tapAlong = (
-  clock: FakeClock,
-  check: Calibration,
-  late: (index: number) => number
-) => {
-  for (const [index, click] of check.counted.entries()) {
-    clock.time = click + late(index)
-    check.tap()
-  }
+const readLatency = (file: string): unknown =>
+  fs.existsSync(file)
+    ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { latency?: number })
+        .latency
+    : undefined
 
-  clock.time = check.clicks.at(-1)! + 1
-}
-
-test('a check sends four bars of clicks, with the first beat of each accented', (t) => {
-  const clock = new FakeClock()
-  const check = new Calibration(clock)
-  t.is(clock.clicks.length, CALIBRATION_LEAD_IN + CALIBRATION_BEATS)
-  t.is(clock.clicks.length, 16)
-  t.is(clock.clicks[0]!.time, 11)
-  t.deepEqual(
-    clock.clicks.map((click) => click.accent),
-    Array.from({ length: 16 }, (_, index) => index % 4 === 0)
-  )
-  // 90 BPM: two thirds of a second apart, about eleven seconds in all.
-  t.true(Math.abs(clock.clicks[1]!.time - 11 - 2 / 3) < 1e-9)
-  t.is(check.counted.length, 12)
-  t.false(check.done)
-  t.is(check.played, 0)
-  clock.time = 11.7
-  t.is(check.played, 2)
-})
-
-test('taps a steady time after each click measure that time', (t) => {
-  const clock = new FakeClock()
-  const check = new Calibration(clock)
-  tapAlong(clock, check, (index) => 0.07 + (index % 2 === 0 ? 0.004 : -0.004))
-  t.true(check.done)
-  const result = check.result()
-  t.true(result.ok)
-  const { latency, taps } = result as Extract<LatencyMeasurement, { ok: true }>
-  t.true(Math.abs(latency - 0.07) <= 0.005)
-  t.is(taps, 12)
-})
-
-test('too few taps say so instead of giving a number', (t) => {
-  const clock = new FakeClock()
-  const check = new Calibration(clock)
-  for (const click of check.counted.slice(0, 3)) {
-    clock.time = click + 0.05
-    check.tap()
-  }
-
-  clock.time = check.clicks.at(-1)! + 1
-  const result = check.result()
-  t.false(result.ok)
-  t.regex(
-    (result as Extract<LatencyMeasurement, { ok: false }>).problem,
-    /^Only 3 taps landed near a click/v
-  )
-})
-
-test('taps in the count-in or after the check is over are not counted', (t) => {
-  const clock = new FakeClock()
-  const check = new Calibration(clock)
-  clock.time = check.clicks[1]!
-  check.tap()
-  t.is(check.tapCount, 0)
-  // A tap just ahead of the first click that counts is in time for it.
-  clock.time = check.counted[0]! - 0.05
-  check.tap()
-  t.is(check.tapCount, 1)
-  clock.time = check.clicks.at(-1)! + 5
-  check.tap()
-  t.is(check.tapCount, 1)
-})
-
-test('problems read as short lines', (t) => {
-  t.deepEqual(
-    problemLines('Only 0 taps landed near a click; tap along to at least 8'),
-    ['No taps landed near a click.', 'Tap along to at least 8 clicks.']
-  )
-  t.deepEqual(
-    problemLines(
-      'The taps were too uneven to measure; try again, tapping on each click'
-    ),
-    [
-      'The taps were too uneven to measure.',
-      'Try again, tapping on each click.',
-    ]
-  )
-})
-
-test('a stream clock schedules each click on its frame', (t) => {
-  const engine = new Engine([], 44_100, drumSounds)
-  const output = { sentTime: () => 1.25 } as unknown as AppOutput
-  const clock = streamClock(engine, output)
-  t.is(clock.now(), 1.25)
-  clock.click(2, true)
-  t.is(engine.pending, 1)
-  engine.render(88_199)
-  t.is(engine.pending, 1)
-  engine.render(2)
-  t.is(engine.pending, 0)
-})
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
+type Shown = ReturnType<typeof showCheck>
 
 /**
-Wait until `done` holds, or a while at most: the screen redraws on its own
-timer, which a busy machine can hold up.
+The check screen, worded the way `--calibrate` words it, saving into a
+settings file of its own.
 */
-const until = async (done: () => boolean, ms = 2000) => {
-  const end = Date.now() + ms
-  while (!done() && Date.now() < end) {
-    // eslint-disable-next-line no-await-in-loop
-    await wait(5)
-  }
-}
-
-const showCalibrate = (
-  props: Partial<React.ComponentProps<typeof Calibrate>> = {},
-  columns = 80,
-  rows = 24
+const showCheck = (
+  t: ExecutionContext,
+  {
+    columns = 80,
+    rows = 24,
+    available = true,
+  }: { columns?: number; rows?: number; available?: boolean } = {}
 ) => {
-  const screen = new Screen(columns, rows)
-  const keys = new Keys()
+  const folder = temporaryFolder('tband-calibrate-', t)
+  const file = path.join(folder, 'settings.json')
+  const clock = new FakeClock()
   const outcomes: CalibrationOutcome[] = []
-  const saved: number[] = []
-  const app = render(
-    <Calibrate
-      start={undefined}
-      file="/config/tband/settings.json"
+  const checks: LatencyCheck[] = []
+  const app = renderSized(
+    <CalibrateScreen
+      app="tBand"
+      goOn="plays"
+      file={file}
       tick={5}
-      save={(latency) => {
-        saved.push(latency)
-        return undefined
-      }}
+      start={
+        available
+          ? () => {
+              const check = new LatencyCheck(clock)
+              checks.push(check)
+              return check
+            }
+          : undefined
+      }
+      problems={['Install SoX or FFmpeg to hear tBand.']}
       onFinish={(outcome) => {
         outcomes.push(outcome)
       }}
-      {...props}
     />,
-    {
-      stdout: screen as unknown as NodeJS.WriteStream,
-      stdin: keys as unknown as NodeJS.ReadStream,
-      stderr: screen as unknown as NodeJS.WriteStream,
-      debug: true,
-      exitOnCtrlC: false,
-      patchConsole: false,
-    }
+    columns,
+    rows,
+    { keyMs: 5, settleMs: 20 }
   )
-  return { screen, keys, outcomes, saved, app }
+  t.teardown(() => {
+    app.unmount()
+  })
+  return { app, clock, outcomes, checks, file }
 }
 
-test.serial(
-  'the check screen counts taps and saves what it measured',
-  async (t) => {
-    const clock = new FakeClock()
-    let check: Calibration | undefined
-    const { screen, keys, outcomes, saved, app } = showCalibrate({
-      start() {
-        check = new Calibration(clock)
-        return check
-      },
-    })
-    await until(() => screen.last.includes('Taps: 0'))
-    t.regex(screen.last, /Tap Space on each click you hear\./v)
-    t.regex(screen.last, /The first bar counts you in; the next three count\./v)
-    t.regex(screen.last, /○○○○ ○○○○ ○○○○ ○○○○ {2}count-in/v)
-    t.regex(screen.last, /Taps: 0/v)
-    for (const [index, click] of check!.counted.entries()) {
-      clock.time = click + 0.06
-      keys.press(' ')
-      // eslint-disable-next-line no-await-in-loop
-      await until(() => screen.last.includes(`Taps: ${index + 1}`))
-    }
-
-    t.regex(screen.last, /●●●● ●●●● ●●●● ●●●● {2}tap along/v)
-    t.regex(screen.last, /Taps: 12/v)
-    clock.time += 1
-    await until(() => screen.last.includes('Your sound plays'))
-    // A few more ticks of the screen's timer: it saves once, not on each.
-    await wait(30)
-    t.regex(screen.last, /Your sound plays 60 ms late\./v)
-    t.regex(screen.last, /From 12 taps/v)
-    t.regex(
-      screen.last,
-      /Saved as the latency in \/config\/tband\/settings\.json/v
-    )
-    t.deepEqual(saved, [0.06])
-    keys.press('\r')
-    await until(() => outcomes.length > 0)
-    t.deepEqual(outcomes, [{ quit: false, latency: 0.06 }])
-    app.unmount()
+/**
+Tap along: `late` seconds after each counted click, then let the check run
+out.
+*/
+const tapAlong = async (shown: Shown, late = 0.06) => {
+  const check = shown.checks.at(-1)!
+  for (const click of check.counted) {
+    shown.clock.time = click + late
+    // eslint-disable-next-line no-await-in-loop
+    await shown.app.press(' ')
   }
-)
 
-test.serial(
-  'a settings file that had to be copied first is said, with where the copy is',
-  async (t) => {
-    const clock = new FakeClock()
-    let check: Calibration | undefined
-    const { screen, keys, app } = showCalibrate({
-      start() {
-        check = new Calibration(clock)
-        return check
-      },
-      save: () => ({
-        note: 'It had a mistake in it, so the old one is kept as /c/settings.broken-20261218-093005.json',
-      }),
-    })
-    await until(() => screen.last.includes('Taps: 0'))
-    for (const [index, click] of check!.counted.entries()) {
-      clock.time = click + 0.06
-      keys.press(' ')
-      // eslint-disable-next-line no-await-in-loop
-      await until(() => screen.last.includes(`Taps: ${index + 1}`))
-    }
+  shown.clock.time = check.clicks.at(-1)! + 1
+  return eventually(() => shown.app.frame().includes('Your sound plays'))
+}
 
-    clock.time += 1
-    await until(() => screen.last.includes('Your sound plays'))
-    t.regex(
-      screen.last,
-      /Saved as the latency in \/config\/tband\/settings\.json/v
-    )
-    t.regex(
-      screen.last,
-      /It had a mistake in it, so the old one is kept as\s+\/c\/settings\.broken-20261218-093005\.json/v
-    )
-    app.unmount()
-  }
-)
-
-test.serial('too few taps are said plainly, and R tries again', async (t) => {
-  const clock = new FakeClock()
-  let checks = 0
-  let check: Calibration | undefined
-  const { screen, keys, outcomes, saved, app } = showCalibrate({
-    start() {
-      checks++
-      check = new Calibration(clock)
-      return check
-    },
-  })
-  await until(() => screen.last.includes('Taps: 0'))
-  clock.time = check!.counted[0]! + 0.05
-  keys.press(' ')
-  await until(() => screen.last.includes('Taps: 1'))
-  clock.time = check!.clicks.at(-1)! + 1
-  await until(() => screen.last.includes('Nothing was saved'))
-  t.regex(
-    screen.last,
-    /Only 1 tap landed near a click\.\n.*Tap along to at least 8 clicks\./v
-  )
-  t.regex(screen.last, /Nothing was saved\./v)
-  t.regex(screen.last, /R tries again {2}Enter plays without it/v)
-  t.deepEqual(saved, [])
-  keys.press('r')
-  await until(() => screen.last.includes('Taps: 0'))
-  t.is(checks, 2)
-  t.regex(screen.last, /Taps: 0/v)
-  keys.press('\u{1B}')
-  await until(() => outcomes.length > 0)
-  t.deepEqual(outcomes, [{ quit: false }])
-  app.unmount()
+test('the check is titled for tBand and tells the player how to skip it', async (t) => {
+  const shown = showCheck(t)
+  t.true(await eventually(() => shown.app.frame().includes('Taps: 0')))
+  const frame = shown.app.frame()
+  t.regex(frame, /tBand latency check/v)
+  t.regex(frame, /Tap Space on each click you hear\./v)
+  t.regex(frame, /Space taps {2}Esc skips {2}Ctrl\+C quits/v)
 })
 
-test.serial('with no sound output there is nothing to measure', async (t) => {
-  const { screen, keys, outcomes, app } = showCalibrate({
-    unavailable: 'Install SoX or FFmpeg to hear tBand.',
-  })
-  await wait(20)
-  t.regex(
-    screen.last,
-    /There's no sound output to measure, so nothing was saved/v
+test('a check sends four bars of clicks, the first beat of each accented', async (t) => {
+  const shown = showCheck(t)
+  await eventually(() => shown.clock.clicks.length > 0)
+  t.is(shown.clock.clicks.length, 16)
+  t.deepEqual(
+    shown.clock.clicks.map((click) => click.accent),
+    Array.from({ length: 16 }, (_, index) => index % 4 === 0)
   )
-  t.regex(screen.last, /Install SoX or FFmpeg/v)
-  keys.press('\u{3}')
-  await wait(20)
-  t.deepEqual(outcomes, [{ quit: true }])
-  app.unmount()
 })
 
-test.serial(
-  'the check screen fits the smallest window tBand plays in',
-  async (t) => {
-    const clock = new FakeClock()
-    const { screen, app } = showCalibrate(
-      { start: () => new Calibration(clock) },
-      56,
-      18
+test('Enter saves what was measured, and says where', async (t) => {
+  const shown = showCheck(t)
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  t.true(await tapAlong(shown))
+  const frame = shown.app.frame()
+  t.regex(frame, /Your sound plays 60 ms late\./v)
+  t.regex(frame, /Enter saves it as the latency in/v)
+  t.regex(frame, /Esc plays without saving it\./v)
+  t.regex(frame, /Enter saves {2}Esc skips {2}R measures again/v)
+  // Showing the measurement saves nothing: only Enter does.
+  t.is(readLatency(shown.file), undefined)
+  await shown.app.press('\r')
+  t.true(await eventually(() => shown.outcomes.length > 0))
+  t.deepEqual(shown.outcomes, [{ quit: false, latency: 0.06 }])
+  t.is(readLatency(shown.file), 0.06)
+})
+
+test('Esc after a measurement goes on and saves nothing', async (t) => {
+  const shown = showCheck(t)
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  t.true(await tapAlong(shown))
+  await shown.app.press('\u{1B}')
+  t.true(await eventually(() => shown.outcomes.length > 0))
+  t.deepEqual(shown.outcomes, [{ quit: false }])
+  t.is(readLatency(shown.file), undefined)
+  t.false(fs.existsSync(shown.file))
+})
+
+test('Esc while the clicks play skips the check and saves nothing', async (t) => {
+  const shown = showCheck(t)
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  await shown.app.press(' ')
+  await shown.app.press('\u{1B}')
+  t.true(await eventually(() => shown.outcomes.length > 0))
+  t.deepEqual(shown.outcomes, [{ quit: false }])
+  t.false(fs.existsSync(shown.file))
+})
+
+test('saving keeps the rest of the settings file', async (t) => {
+  const shown = showCheck(t)
+  fs.writeFileSync(shown.file, JSON.stringify({ output: 'sox', undo: 5 }))
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  t.true(await tapAlong(shown, 0.1))
+  await shown.app.press('\r')
+  t.true(await eventually(() => shown.outcomes.length > 0))
+  t.deepEqual(JSON.parse(fs.readFileSync(shown.file, 'utf8')), {
+    output: 'sox',
+    undo: 5,
+    latency: 0.1,
+  })
+})
+
+test('too few taps are said plainly, nothing is saved, and R tries again', async (t) => {
+  const shown = showCheck(t)
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  const check = shown.checks[0]!
+  shown.clock.time = check.counted[0]! + 0.05
+  await shown.app.press(' ')
+  shown.clock.time = check.clicks.at(-1)! + 1
+  t.true(
+    await eventually(() => shown.app.frame().includes('Nothing was saved'))
+  )
+  t.regex(shown.app.frame(), /R tries again {2}Enter plays without it/v)
+  t.is(readLatency(shown.file), undefined)
+  await shown.app.press('r')
+  t.true(await eventually(() => shown.checks.length === 2))
+  t.true(await eventually(() => shown.app.frame().includes('Taps: 0')))
+})
+
+test('Enter after too few taps goes on without a latency', async (t) => {
+  const shown = showCheck(t)
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  shown.clock.time = shown.checks[0]!.clicks.at(-1)! + 1
+  t.true(
+    await eventually(() => shown.app.frame().includes('Nothing was saved'))
+  )
+  await shown.app.press('\r')
+  t.true(await eventually(() => shown.outcomes.length > 0))
+  t.deepEqual(shown.outcomes, [{ quit: false }])
+  t.false(fs.existsSync(shown.file))
+})
+
+test('with no sound output there is nothing to measure, and Ctrl+C quits', async (t) => {
+  const shown = showCheck(t, { available: false })
+  t.true(
+    await eventually(() =>
+      shown.app
+        .frame()
+        .includes("There's no sound output to measure, so nothing was saved")
     )
-    await wait(20)
-    const lines = screen.last.split('\n')
-    t.true(lines.length <= 18)
-    t.true(lines.every((line) => [...line].length <= 56))
-    app.unmount()
-  }
-)
+  )
+  t.regex(shown.app.frame(), /Install SoX or FFmpeg to hear tBand\./v)
+  await shown.app.press('\u{3}')
+  t.true(await eventually(() => shown.outcomes.length > 0))
+  t.deepEqual(shown.outcomes, [{ quit: true }])
+  t.false(fs.existsSync(shown.file))
+})
+
+test('the check fits the smallest window tBand plays in', async (t) => {
+  const shown = showCheck(t, { columns: 56, rows: 18 })
+  await eventually(() => shown.app.frame().includes('Taps: 0'))
+  const lines = shown.app.lines()
+  t.true(lines.length <= 18)
+  t.true(lines.every((line) => [...line].length <= 56))
+})
+
+test('what the check saved is said once tBand has started', (t) => {
+  t.deepEqual(calibrationNotes({ quit: false }, 'tBand'), [])
+  t.deepEqual(calibrationNotes({ quit: false, latency: 0.06 }, 'tBand'), [])
+  const notes = calibrationNotes(
+    { quit: false, latency: 0.06, problem: 'It is read-only' },
+    'tBand'
+  )
+  t.is(notes.length, 1)
+  t.regex(notes[0]!, /read-only/v)
+})
+
+test('a latency is kept in the settings file for the next start', (t) => {
+  const folder = temporaryFolder('tband-calibrate-', t)
+  const file = path.join(folder, 'settings.json')
+  t.is(saveLatency(file, 0.07), undefined)
+  t.is(readLatency(file), 0.07)
+})
+
+test('the check clicks on tBand’s own engine, an accent on the first beat', (t) => {
+  const engine = new Engine([], RATE, drumSounds, 90)
+  engine.schedule(1000, { type: 'click', accent: true })
+  engine.schedule(5000, { type: 'click', accent: false })
+  t.is(engine.pending, 2)
+  engine.render(2000)
+  t.is(engine.pending, 1)
+  engine.cancel()
+  t.is(engine.pending, 0)
+})
