@@ -1,4 +1,4 @@
-import { useApp, useInput, useWindowSize, type RenderOptions } from 'ink'
+import { useApp, useInput, useWindowSize } from 'ink'
 import React, {
   useEffect,
   useMemo,
@@ -6,8 +6,13 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
-import { Box, MessageLine, Text, useFxState } from '@gfargo/tsoundkit/ink'
+import {
+  Box,
+  HelpScreen,
+  MessageLine,
+  Text,
+  useFxState,
+} from '@gfargo/tsoundkit/ink'
 import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { SetPicker } from '@gfargo/tsoundkit/set-picker'
 import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
@@ -24,7 +29,7 @@ import ConvertPanel from './convert-panel.js'
 import { Controls, MINIMUM, sceneRows, type View } from './controls.js'
 import { fitText } from './fit.js'
 import Header from './header.js'
-import Help, { helpFooter, helpPages } from './help.js'
+import { helpOf } from './help.js'
 import Keyboard from './keyboard.js'
 import { BAND_KEYS, keyLabel, layoutKey, layoutShiftKey } from './keys.js'
 import LayersPanel from './layers-panel.js'
@@ -79,17 +84,6 @@ export type AppProps = {
   */
   readonly frameRate?: number
 }
-
-/**
-How tBand draws: on the alternate screen, reading keys with the kitty
-keyboard protocol where the terminal has it, and rewriting only the lines
-that changed (about a fifth of the bytes while the band plays).
-*/
-export const RENDER_OPTIONS = {
-  alternateScreen: true,
-  kittyKeyboard: KITTY_KEYBOARD,
-  incrementalRendering: true,
-} as const satisfies RenderOptions
 
 export { MIN_COLUMNS, MIN_ROWS } from './controls.js'
 
@@ -387,7 +381,8 @@ export default function App({
     quantize: song.quantize,
     problems: band.recallProblems(),
   }
-  const pages = helpPages(help)
+  const helped = helpOf(help)
+  const { pages } = helped
   useEffect(() => {
     controls.setHelpPages(pages)
   }, [controls, pages])
@@ -416,7 +411,7 @@ export default function App({
   const laneWidth = laneCellsFor(song.loopTicks / 384, laneSpace)
   let panel: React.ReactNode
   if (state.showHelp) {
-    panel = <Help {...help} page={state.helpPage} />
+    panel = <HelpScreen {...helped.screen(state.helpPage)} />
   } else if (state.sets === undefined) {
     panel = undefined
   } else {
@@ -559,7 +554,7 @@ export default function App({
       <MessageText band={band} state={state} width={width - 2} frame={frame} />
       <Text dimColor wrap="truncate-end">
         {state.showHelp
-          ? helpFooter(help, width - 2)
+          ? helped.footer(width - 2)
           : footerFor(band, state, width - 2)}
       </Text>
     </Box>
