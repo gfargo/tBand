@@ -22,6 +22,7 @@ import {
   quantizeTicks,
 } from '../song/song.js'
 import type { ConvertControls } from '../ui/controls.js'
+import { keyLabel } from '../ui/keys.js'
 import { analyse } from './analyse.js'
 import {
   defaultPart,
@@ -608,7 +609,7 @@ export class Converter implements ConvertControls {
       if (heard < startFrame) {
         const beats = Math.ceil((startFrame - heard) / (framesPerTick * 96))
         this.setStatus(
-          `Get ready: recording starts in ${plural(beats, 'beat')}. Enter cancels.`
+          `Get ready: recording starts in ${plural(beats, 'beat')}. ${keyLabel('record')} cancels.`
         )
       } else if (heard < startFrame + lengthFrames + Math.round(rate * 0.15)) {
         const bar = Math.min(
@@ -616,7 +617,7 @@ export class Converter implements ConvertControls {
           Math.floor((heard - startFrame) / (framesPerTick * BAR_TICKS)) + 1
         )
         this.setStatus(
-          `● Recording bar ${bar} of ${lengthTicks / BAR_TICKS}. Enter stops early.`
+          `● Recording bar ${bar} of ${lengthTicks / BAR_TICKS}. ${keyLabel('record')} stops early.`
         )
       } else {
         finish(false)
@@ -878,11 +879,12 @@ export class Converter implements ConvertControls {
       })
     }
 
-    let go = 'press Enter to convert'
+    const enter = keyLabel('record')
+    let go = `press ${enter} to convert`
     if (this.finishRecording) {
-      go = 'press Enter to stop'
+      go = `press ${enter} to stop`
     } else if (source === MICROPHONE) {
-      go = 'press Enter to record, then convert'
+      go = `press ${enter} to record, then convert`
     }
 
     items.push({
@@ -937,7 +939,7 @@ export class Converter implements ConvertControls {
     items.push({
       id: 'go',
       label: 'Go',
-      value: `press Enter to bring it in (onto ${this.band.trackLabel(this.band.track)})`,
+      value: `press ${keyLabel('record')} to bring it in (onto ${this.band.trackLabel(this.band.track)})`,
     })
     return items
   }

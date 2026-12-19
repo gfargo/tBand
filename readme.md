@@ -300,6 +300,8 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 | `layout`       | Your keyboard: `qwerty`, `qwertz`, `azerty` or `dvorak` (see [Playing](#playing))                                                   |
 | `theme`        | `auto` (the default) reads the terminal's background; `light` for a white or pale terminal; `dark` keeps tBand's usual colors       |
 | `roll`         | Where the piano roll goes: `below` or `beside` the keys, or `off`. `~` changes it and tBand keeps your choice here                  |
+| `playerBuffer` | How much sound the player buffers, 1 to 4 (1 unless set): raise it if the sound crackles, at the cost of more delay                 |
+| `keys`         | Moves a shared key: an action name and the key or keys it takes, as below                                                           |
 
 ```json
 {
@@ -310,7 +312,19 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 }
 ```
 
-A saved song keeps its own tempo, key, scale, grid, swing and sounds; the file only sets where a new one starts. A kit can be any sound `tband kits` lists for that track, your own and slice sets included, in any case. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. Lower `frameRate` if the screen lags in a slow terminal or over SSH. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the keys above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
+#### Moving keys
+
+`keys` gives each shared action a key, or a list of keys, in place of its default. The footers and the help (`?`) then show your key:
+
+```json
+{
+  "keys": { "record": "Ctrl+R", "playStop": ["Space", "p"] }
+}
+```
+
+The actions are the ones the apps share, such as `record` (Enter), `playStop` (Space), `takeBackNote` (Backspace), `takeBackLayer` (Delete), `bringBack` (Ctrl+Y), `clear`, `tempoDown`, `tempoUp`, `tapTempo`, `click`, `quantize`, `snapLoop`, `exportMidi`, `sampleSets`, `help` and `silence` (Esc). A key is Enter, Space, Esc, Tab, Backspace, Delete, an arrow, or a letter, digit or symbol, with `Ctrl+`, `Alt+` or `Shift+` before it. F1 to F12, Home, End, Insert, Page Up and Page Down can't be used. `quit` (Ctrl+C) and `suspend` (Ctrl+Z) can't be moved, and no other action can take those keys. A key that another action has, or one of tBand's own keys for your `layout`, such as a play key or a pad, is refused with a message naming both, and that action keeps its default. The `layout` setting is applied first, so your keys are checked against the keys your layout plays with.
+
+A saved song keeps its own tempo, key, scale, grid, swing and sounds; the file only sets where a new one starts. A kit can be any sound `tband kits` lists for that track, your own and slice sets included, in any case. When you change the grid with `8` or on the Song screen, tBand writes it here as `quantize`, so the next new song starts on it. Lower `frameRate` if the screen lags in a slow terminal or over SSH. A setting tBand can't use is skipped with a message, and the rest still count. tBand reads only the settings above and leaves anything else in the file alone. If the file has a mistake in it, such as a stray comma, when tBand writes the grid or a measured latency, tBand keeps the old file as `settings.json.bak` and says where.
 
 ## Key releases and your terminal
 

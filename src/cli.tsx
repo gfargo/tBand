@@ -9,6 +9,7 @@ import {
   mergeOptions,
   rangeCheck,
 } from '@gfargo/tsoundkit/settings'
+import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
@@ -40,7 +41,13 @@ import {
   plural,
   type Converted,
 } from './convert/to-song.js'
-import { LAYOUTS, setLayout, type Layout } from './band/layout.js'
+import {
+  currentLayout,
+  LAYOUTS,
+  setLayout,
+  type Layout,
+} from './band/layout.js'
+import { appKeysFor, BAND_KEYS } from './ui/keys.js'
 import { PADS } from './drums/pads.js'
 import { FLAGS } from './flags.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
@@ -155,7 +162,9 @@ const cli = meow(
     many times a second the screen redraws, 5-60, default 25; lower it for
     a slow terminal), roll (below, beside or off: where the piano roll
     goes; ~ changes it and it's kept), layout (${LAYOUTS.join(', ')}), theme (${THEME_SETTINGS.join(', ')}; auto reads the terminal's background),
-    and the tempo, key, scale, quantize, swing and drumsKit, bassKit,
+    playerBuffer (1-4: more sound buffered for a player that crackles),
+    keys (move a shared key, such as {"record": "Ctrl+R"}; the readme lists
+    them), and the tempo, key, scale, quantize, swing and drumsKit, bassKit,
     chordsKit and leadKit a new song starts with. Flags win over the file.
     The grid you pick with 8 is kept there for the next new song.
 
@@ -290,6 +299,15 @@ const options = mergeOptions<Settings>(
 if (options.layout !== undefined) {
   setLayout(options.layout as Layout)
 }
+
+// The user's keys for the shared actions. The layout is applied first, so
+// the keys that moved with it are the ones a binding is checked against.
+const keyProblems = applyKeysSetting(BAND_KEYS, options.keys, {
+  own: appKeysFor(currentLayout()),
+  app: 'tBand',
+  source: settingsFile(),
+})
+notices.push(...keyProblems)
 
 /**
 Open --song: a name in the songs folder or a .json file. One that doesn't exist
@@ -705,6 +723,7 @@ const { output, problems } = await openOutput(fxSend ?? band.engine, {
   prefer: options.output,
   streamCommand: options.stream,
   latency,
+  playerBuffer: options.playerBuffer,
 })
 band.output = output
 band.soundOff = options.output === 'none'

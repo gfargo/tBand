@@ -1,4 +1,5 @@
 import {
+  actionKeyLabel,
   formatBinding,
   keyMap,
   matchesBinding,
@@ -57,6 +58,13 @@ export const keysFor = (...actions: SharedAction[]): string =>
     .flatMap((action) => BAND_KEYS[action]?.keys.slice(0, 1) ?? [])
     .map((binding) => formatBinding(binding))
     .join(' ')
+
+/**
+The key a shared action has now, for a footer or a message: the user's key
+when the keys setting moved it, else the default.
+*/
+export const keyLabel = (action: SharedAction): string =>
+  actionKeyLabel(BAND_KEYS, action, { first: true })
 
 const chars = (text: string, shift?: boolean) =>
   [...text].map((char) => ({ char, shift }))

@@ -2,6 +2,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { quantizeReason, QUANTIZE_SETTINGS } from '@gfargo/tsoundkit/quantize'
 import {
+  ALL_SHARED_SETTINGS,
   loadSettings,
   rangeCheck,
   SETTINGS_FILE,
@@ -41,13 +42,15 @@ export const kitSetting = <K extends TrackKind>(kind: K): `${K}Kit` =>
 What tBand reads from its settings file: the sound output and its latency,
 shared with tPiano and tDrums; how a new song starts (tempo, key, scale,
 grid, swing and a kit for each track); and how tBand looks and which keys
-it plays with. tBand has no `player` for WAV files, so it leaves that one
-alone.
+it plays with, and the keys it rebinds. tBand has no `player` for WAV files,
+so a `player` in the file is warned about.
 */
 export const SETTINGS = {
   output: SHARED_SETTINGS.output,
   stream: SHARED_SETTINGS.stream,
   latency: SHARED_SETTINGS.latency,
+  playerBuffer: ALL_SHARED_SETTINGS.playerBuffer,
+  keys: ALL_SHARED_SETTINGS.keys,
   micLatency: 'number',
   mic: 'string',
   tempo: 'number',
@@ -153,6 +156,8 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
   output: (value) => outputNameReason(value, platform),
   stream: SHARED_SETTING_CHECKS.stream,
   latency: SHARED_SETTING_CHECKS.latency,
+  playerBuffer: SHARED_SETTING_CHECKS.playerBuffer,
+  keys: SHARED_SETTING_CHECKS.keys,
   micLatency: SHARED_SETTING_CHECKS.latency,
   mic: SHARED_SETTING_CHECKS.stream,
   tempo: unitRangeCheck(MIN_TEMPO, MAX_TEMPO, 'beats per minute'),
@@ -221,6 +226,7 @@ export const readSettings = (
 ): ReadSettings => {
   const { values, problems } = loadSettings(file, SETTINGS, {
     checks: checksFor(platform),
+    app: 'tBand',
   })
   return { values, problems }
 }
