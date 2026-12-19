@@ -23,7 +23,7 @@ even then is cut.
 */
 export const convertValue = (value: string, room: number): string => {
   const noHint = value.replace(', ← → for more)', ')')
-  const noPress = noHint.replace(/^press Enter to /v, 'Enter to ')
+  const noPress = noHint.replace(/^press (?<key>\S+) to /v, '$<key> to ')
   const noTrack = noPress.replace(/ \(onto [^\)]+\)$/v, '')
   return fitText([value, noHint, noPress, noTrack], room)
 }

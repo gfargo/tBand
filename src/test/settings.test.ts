@@ -99,7 +99,10 @@ test('settings are read and checked', (t) => {
     theme: 'dark',
   })
   const { values, problems } = readSettings(file, 'linux')
-  t.deepEqual(problems, [])
+  // The file's `player` is warned about, as tBand has none (tSoundKit #132).
+  t.deepEqual(problems, [
+    `"player" in ${file} has no effect in tBand, so it was skipped`,
+  ])
   // Only what tBand reads; the rest of the file is left alone.
   t.deepEqual(values, {
     output: 'none',

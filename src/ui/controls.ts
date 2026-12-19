@@ -30,7 +30,7 @@ import {
   type RollPlacement,
   type RollSetting,
 } from './roll-layout.js'
-import { layoutChar, sharedAction, type BandAction } from './keys.js'
+import { keyLabel, layoutChar, sharedAction, type BandAction } from './keys.js'
 import { exportBase, SONG_ITEMS } from './song-items.js'
 import { VIEWS, type View } from './views.js'
 
@@ -1020,9 +1020,13 @@ export class Controls {
   private bringBack(): void {
     const { band } = this
     if (this.state.view === 'song') {
-      band.say('Ctrl+Y brings back notes and layers, not key changes')
+      band.say(
+        `${keyLabel('bringBack')} brings back notes and layers, not key changes`
+      )
     } else if (this.state.view === 'scenes') {
-      band.say('Ctrl+Y brings back notes and layers, not scenes')
+      band.say(
+        `${keyLabel('bringBack')} brings back notes and layers, not scenes`
+      )
     } else {
       const layer = band.bringBack()
       if (layer !== undefined && this.state.view === 'layers') {

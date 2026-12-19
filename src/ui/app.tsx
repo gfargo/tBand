@@ -26,7 +26,7 @@ import { fitText } from './fit.js'
 import Header from './header.js'
 import Help, { helpFooter, helpPages } from './help.js'
 import Keyboard from './keyboard.js'
-import { layoutKey, layoutShiftKey } from './keys.js'
+import { keyLabel, layoutKey, layoutShiftKey } from './keys.js'
 import LayersPanel from './layers-panel.js'
 import PianoRoll, {
   rollHeight,
@@ -99,25 +99,26 @@ the first loop closes the looper keeps recording on top, so Enter then
 stops recording rather than starting it.
 */
 export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
+  const key = keyLabel('record')
   switch (looper.state) {
     case 'armed': {
-      return 'Enter cancel'
+      return `${key} cancel`
     }
 
     case 'first': {
-      return 'Enter close loop'
+      return `${key} close loop`
     }
 
     case 'overdub': {
-      return 'Enter stop rec'
+      return `${key} stop rec`
     }
 
     case 'playing': {
-      return 'Enter overdub'
+      return `${key} overdub`
     }
 
     case 'stopped': {
-      return looper.hasLoop ? 'Enter overdub' : 'Enter rec'
+      return looper.hasLoop ? `${key} overdub` : `${key} rec`
     }
   }
 }
@@ -126,14 +127,14 @@ export const recordHint = (looper: Pick<Looper, 'state' | 'hasLoop'>) => {
 Each screen's footer, with tBand's own keys as the keyboard layout has them.
 */
 const footers = (): Record<Exclude<View, 'song'>, string> => {
+  const enter = keyLabel('record')
   const kit = `${layoutKey(',')} ${layoutKey('.')} kit`
   return {
-    play: `Space play  ⌫ take back  Tab screen  ${kit}  ${layoutKey('o')} sound  ${layoutKey('k')} song  ${layoutKey(';')} layers  ? help`,
+    play: `${keyLabel('playStop')} play  ⌫ take back  Tab screen  ${kit}  ${layoutKey('o')} sound  ${layoutKey('k')} song  ${layoutKey(';')} layers  ${keyLabel('help')} help`,
     sound: `↑↓ choose  ←→ change (⇧ more)  { } section  ${layoutKey('l')} reset  ${kit}  Tab screen  Esc back`,
-    convert: '↑↓ choose  ←→ change  Enter go  Tab screen  Esc back',
-    layers:
-      '↑↓ choose  Enter mute  ← → off, on  Delete remove  Tab screen  Esc back',
-    scenes: `↑↓ choose  Enter go / add  Delete remove  ⌫ take back  ${layoutShiftKey("'")} next  Esc back`,
+    convert: `↑↓ choose  ←→ change  ${enter} go  Tab screen  Esc back`,
+    layers: `↑↓ choose  ${enter} mute  ← → off, on  Delete remove  Tab screen  Esc back`,
+    scenes: `↑↓ choose  ${enter} go / add  Delete remove  ⌫ take back  ${layoutShiftKey("'")} next  Esc back`,
   }
 }
 
@@ -227,13 +228,13 @@ export const playFooter = (
   room: number
 ): string => {
   const hint = recordHint(looper)
-  const longest = 'Enter close loop'.length + 2
+  const longest = `${keyLabel('record')} close loop`.length + 2
   const { play } = footers()
   if (longest + play.length <= room) {
     return `${hint}  ${play}`
   }
 
-  const short = 'Space play  ⌫ take back  Tab screen  ? help'
+  const short = `${keyLabel('playStop')} play  ⌫ take back  Tab screen  ${keyLabel('help')} help`
   return longest + short.length <= room
     ? `${hint}  ${short}`
     : `${hint}  ${short.replace('  Tab screen', '')}`
@@ -865,7 +866,7 @@ export const loopHints = (
     case 'first': {
       const bar = looper.recordedBars(frame)
       return [
-        `Recording the first loop: bar ${bar}. Enter closes it.`,
+        `Recording the first loop: bar ${bar}. ${keyLabel('record')} closes it.`,
         `Recording the first loop: bar ${bar}.`,
       ]
     }
@@ -891,8 +892,8 @@ export const loopHints = (
           ? 'No loop yet.'
           : `Scene ${sceneIndex + 1} has no loop yet.`
       return [
-        `${start} Press Enter to record, or just play.`,
-        `${start} Enter records.`,
+        `${start} Press ${keyLabel('record')} to record, or just play.`,
+        `${start} ${keyLabel('record')} records.`,
         start,
       ]
     }

@@ -25,7 +25,7 @@
     "prepack": "yarn build",
     "lint": "prettier --check . && xo",
     "lint:fix": "prettier --write . && xo --fix",
-    "screenshots": "node scripts/screenshots.mjs",
+    "screenshots": "tsoundkit-shots",
     "pretest": "yarn build",
     "test": "ava"
   },
@@ -48,7 +48,7 @@
     "react"
   ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.23.1",
+    "@gfargo/tsoundkit": "^0.24.0",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"

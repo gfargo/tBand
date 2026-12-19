@@ -27,3 +27,14 @@ export const FLAGS = {
   fx: { type: 'boolean', default: true },
   calibrate: { type: 'boolean', default: false },
 } as const
+
+/**
+What the launch check needs. These commands print or write files and exit,
+so they work in a pipe or a script. `--song export` names a song, but
+`--sync export` exports.
+*/
+export const LAUNCH = {
+  name: 'tband',
+  plainCommands: ['export', 'convert', 'kits'],
+  flags: FLAGS,
+} as const

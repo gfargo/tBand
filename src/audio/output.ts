@@ -136,6 +136,10 @@ export const silentOutput = (
 
 export type OpenOutputOptions = {
   /**
+  The playerBuffer setting, passed to streamPlayers as bufferScale.
+  */
+  playerBuffer?: number
+  /**
   A player name such as "pacat" or "sox", or "none".
   */
   prefer?: string
@@ -216,7 +220,9 @@ export const openOutput = async (
     options.streamCommand === undefined
       ? undefined
       : parseStreamPlayer(options.streamCommand)
-  const known = streamPlayers(platform, 'tBand')
+  const known = streamPlayers(platform, 'tBand', {
+    bufferScale: options.playerBuffer,
+  })
   // A player picked with --output or --stream is the only one tried.
   const players = custom
     ? [custom]

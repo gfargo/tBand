@@ -1,5 +1,10 @@
 import { beatsBetween } from '@gfargo/tsoundkit/click'
-import { gridTicks, snapTick, type Quantize } from '@gfargo/tsoundkit/quantize'
+import {
+  gridTicks,
+  placeInLoop,
+  snapTick,
+  type Quantize,
+} from '@gfargo/tsoundkit/quantize'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { Engine } from '../engine/engine.js'
 import {
@@ -298,7 +303,7 @@ export class Looper {
 
     const tick = this.tickAt(frame)
     const loop = this.song.loopTicks
-    return (((tick % loop) + loop) % loop) / loop
+    return placeInLoop(tick, loop).position / loop
   }
 
   /**
@@ -308,7 +313,7 @@ export class Looper {
     let tick = this.tickAt(frame)
     if (this.hasLoop) {
       const loop = this.song.loopTicks
-      tick = ((tick % loop) + loop) % loop
+      tick = placeInLoop(tick, loop).position
     }
 
     const beats = Math.floor(tick / PPQ)
@@ -606,7 +611,7 @@ export class Looper {
 
   private cycleAt(frame: number): number {
     return this.hasLoop
-      ? Math.floor(this.tickAt(frame) / this.song.loopTicks)
+      ? placeInLoop(this.tickAt(frame), this.song.loopTicks).pass
       : 0
   }
 
@@ -619,8 +624,9 @@ export class Looper {
     for (const layer of this.recording.values()) {
       for (const event of layer.events) {
         // Fold notes played before the start or past the end into the loop.
-        event.cycle = Math.floor(event.tick / loop)
-        event.tick = ((event.tick % loop) + loop) % loop
+        const { position, pass } = placeInLoop(event.tick, loop)
+        event.cycle = pass
+        event.tick = position
         event.length = Math.min(event.length, loop)
       }
     }
@@ -703,12 +709,9 @@ export class Looper {
     let cycle = 0
     if (this.hasLoop) {
       const loop = this.song.loopTicks
-      cycle = Math.floor(tick / loop)
-      tick -= cycle * loop
-      if (tick >= loop) {
-        tick -= loop
-        cycle++
-      }
+      const placed = placeInLoop(tick, loop)
+      tick = placed.position
+      cycle = placed.pass
     }
 
     const event: RecordedEvent = {
@@ -1142,7 +1145,7 @@ export class Looper {
     const playing =
       this.hasLoop && (this.state === 'playing' || this.state === 'overdub')
     const now = this.tickAt(this.engine.frame)
-    const pass = playing ? Math.floor(now / loop) : 0
+    const pass = playing ? placeInLoop(now, loop).pass : 0
     const playhead = now - pass * loop
     const current = this.recording.get(snap.track)
     let moved = 0
@@ -1382,7 +1385,7 @@ export class Looper {
     }
 
     const loop = this.song.loopTicks
-    const cycle = Math.floor(toTick / loop)
+    const cycle = placeInLoop(toTick, loop).pass
     if (this.state === 'overdub' && cycle > this.lastCycle) {
       // A new pass: what was just recorded becomes its own layer.
       this.closeRecording()

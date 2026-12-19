@@ -198,6 +198,21 @@ for (const flags of [[], ['--song', 'x'], ['--song', 'export'], ['-t=120']]) {
   })
 }
 
+test('a flag given twice exits 2 with one line, before the terminal is asked', (t) => {
+  const result = runBin('-t', '1', '-t', '2')
+  t.is(result.status, 2)
+  t.is(result.stdout, '')
+  t.is(result.stderr.trimEnd().split('\n').length, 1)
+  t.regex(result.stderr, /--tempo/v)
+})
+
+test('an unknown flag exits 2 with one line, before the terminal is asked', (t) => {
+  const result = runBin('--bogus')
+  t.is(result.status, 2)
+  t.is(result.stderr.trimEnd().split('\n').length, 1)
+  t.regex(result.stderr, /--bogus/v)
+})
+
 test('help, version and kits work without a terminal', (t) => {
   t.regex(runBin('--help').stdout, /Usage/v)
   t.is(runBin('--version').status, 0)
