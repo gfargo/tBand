@@ -1,11 +1,6 @@
-import {
-  barSeconds,
-  joinSync,
-  nextBarAt,
-  type SyncChange,
-  type SyncLink,
-} from '@gfargo/tsoundkit/sync'
-import { BEATS_PER_BAR } from '../song/song.js'
+import type { HeaderPart } from '@gfargo/tsoundkit/header'
+import { followSync, SyncFollower, type SyncPort } from '@gfargo/tsoundkit/sync'
+import { BEATS_PER_BAR, MAX_TEMPO, MIN_TEMPO } from '../song/song.js'
 import type { Band } from './band.js'
 
 /**
@@ -13,20 +8,56 @@ The name tBand goes by among the other apps.
 */
 export const SYNC_APP = 'tband'
 
-/**
-What tBand uses of a link to the other apps: `SyncLink` from tSoundKit, or a
-stand-in in the tests.
-*/
-export type SyncPort = Pick<
-  SyncLink,
-  'grid' | 'role' | 'apps' | 'now' | 'setTempo' | 'onChange' | 'close'
->
+export type { SyncPort }
 
 /**
-Join the other apps with the song's tempo. Rejects if it can't link.
+What a `SyncFollower` needs of the band: how it takes the tempo, lines its
+bars up, and says what happened.
 */
-export const joinOthers = async (tempo: number): Promise<SyncPort> =>
-  joinSync({ app: SYNC_APP, tempo, beatsPerBar: BEATS_PER_BAR })
+export const followerOptions = (band: Band) => ({
+  self: SYNC_APP,
+  name: 'tBand',
+  appTempo: () => band.song.tempo,
+  setTempo: (tempo: number) => {
+    band.setTempo(tempo, { remote: true })
+  },
+  range: { min: MIN_TEMPO, max: MAX_TEMPO },
+  // A new grid, or the clocks measured again: line the bars up now.
+  realign: () => {
+    band.looper.realign()
+  },
+  say: (message: string) => {
+    band.say(message)
+  },
+  problem: (message: string) => {
+    band.problem(message, { id: 'sync' })
+  },
+  resolve: () => {
+    band.resolve('sync')
+  },
+  changed: () => {
+    band.changed()
+  },
+})
+
+/**
+Join the other apps for a band, and follow them: the band's sync, or the
+notice to show when the link can't be made (tBand then plays on its own).
+*/
+export const joinBand = async (
+  band: Band
+): Promise<
+  { sync: BandSync; notice?: undefined } | { sync?: undefined; notice: string }
+> => {
+  const { notice, follower } = await followSync({
+    ...followerOptions(band),
+    tempo: band.song.tempo,
+    beatsPerBar: BEATS_PER_BAR,
+  })
+  return follower === undefined
+    ? { notice: notice! }
+    : { sync: new BandSync(band, follower) }
+}
 
 /**
 Seconds of lead on top of the output latency when starting on the next bar:
@@ -37,42 +68,47 @@ const START_LEAD = 0.05
 /**
 Keeps the band in time with tPiano, tDrums, tBass or another tBand
 (`--sync`): its bars start on the shared grid's bars, and a tempo change on
-either side reaches the other.
+either side reaches the other. The tempo, the news and the wording are the
+shared `SyncFollower`'s, the same in every app.
 
 Grid times are seconds on the link's clock. The band counts engine frames,
 heard a little after they're rendered, so times go through the frame the
 player is hearing now: what's heard lines up, whatever the output latency.
 */
 export class BandSync {
-  /**
-  Whether tBand can play at the grid's tempo: one past its 40-240 BPM can't
-  be matched, so its bars stay where they are until the tempo comes back.
-  */
-  inTime = true
-  private readonly stopListening: () => void
-  private apps: string[]
-  private outOfTime: string | undefined
+  readonly follower: SyncFollower
 
+  /**
+  A link to join, or a follower already on one.
+  */
   constructor(
     private readonly band: Band,
-    readonly link: SyncPort
+    link: SyncPort | SyncFollower
   ) {
-    this.apps = [...link.apps]
-    if (link.role === 'follower') {
-      this.follow(link.grid.tempo)
-    }
-
+    this.follower =
+      link instanceof SyncFollower
+        ? link
+        : new SyncFollower(link, followerOptions(band))
     band.onTempo = (tempo) => {
-      link.setTempo(tempo)
+      this.follower.tempoChanged(tempo)
     }
 
     band.looper.barClock = {
       nextBar: () => this.nextBar(),
       nearestBar: (frame) => this.nearestBar(frame),
     }
-    this.stopListening = link.onChange((change) => {
-      this.changed(change)
-    })
+  }
+
+  get link(): SyncPort {
+    return this.follower.link
+  }
+
+  /**
+  Whether tBand can play at the grid's tempo: one past its 40-240 BPM can't
+  be matched, so its bars stay where they are until the tempo comes back.
+  */
+  get inTime(): boolean {
+    return this.follower.inTime
   }
 
   /**
@@ -94,7 +130,7 @@ export class BandSync {
   */
   nextBar(): number {
     const lead = (this.band.output?.latency ?? 0) + START_LEAD
-    return this.frameAt(nextBarAt(this.link.grid, this.link.now, lead))
+    return this.frameAt(this.follower.nextBar(lead))
   }
 
   /**
@@ -103,16 +139,13 @@ export class BandSync {
   match.
   */
   nearestBar(frame: number): number | undefined {
-    const { grid } = this.link
     if (!this.inTime) {
       return undefined
     }
 
-    const unit =
-      grid.beatsPerBar === BEATS_PER_BAR ? barSeconds(grid) : 60 / grid.tempo
-    const time = this.timeOf(frame)
-    const count = Math.round((time - grid.anchor) / unit)
-    return this.frameAt(grid.anchor + count * unit)
+    return this.frameAt(
+      this.follower.nearestLine(this.timeOf(frame), BEATS_PER_BAR)
+    )
   }
 
   /**
@@ -120,124 +153,30 @@ export class BandSync {
   shorter than the shortest.
   */
   status(room: number): string {
-    const choices = syncStatus(this.link, this.inTime)
-    return choices.find((text) => text.length <= room) ?? choices.at(-1)!
-  }
-
-  close(): void {
-    this.stopListening()
-    this.band.onTempo = undefined
-    this.band.looper.barClock = undefined
-    this.link.close()
+    return this.follower.status(room)!
   }
 
   /**
-  Take the grid's tempo without passing it back.
+  The header part: it shortens after the scale has, and drops only when
+  even that doesn't fit. Out of time is a problem, drawn in the error colour
+  and never dropped.
   */
-  private follow(tempo: number): boolean {
-    const before = this.band.song.tempo
-    if (Math.abs(tempo - before) > 1e-6) {
-      this.band.setTempo(tempo, { remote: true })
-    }
-
-    const wasInTime = this.inTime
-    this.inTime = Math.abs(this.band.song.tempo - tempo) < 0.01
-    if (wasInTime && !this.inTime) {
-      this.outOfTime = `The others play at ${round(tempo)} BPM; tBand goes from 40 to 240, so it can't keep in time`
-      this.band.problem(this.outOfTime, { id: 'sync' })
-    } else if (!wasInTime && this.inTime) {
-      this.band.resolve('sync')
-      this.outOfTime = undefined
-    }
-
-    return this.band.song.tempo !== before
+  part(): HeaderPart {
+    return this.follower.part({ drop: SYNC_DROP, shorten: SYNC_SHORTEN })
   }
 
-  private changed({ grid, reason, app }: SyncChange): void {
-    const moved = this.follow(grid.tempo)
-    // A new grid, or the clocks measured again: line the bars up now.
-    this.band.looper.realign()
-    if (reason === 'tempo' && moved && app !== undefined && this.inTime) {
-      this.band.say(`${app} set the tempo to ${round(grid.tempo)}`)
-    } else if (reason === 'leader') {
-      this.band.say('The leader quit, so tBand leads now')
-    } else if (reason === 'apps') {
-      const news = appsNews(this.apps, this.link.apps)
-      if (news !== undefined && this.band.message === undefined) {
-        this.band.say(news)
-      }
-    }
-
-    this.apps = [...this.link.apps]
-    this.band.changed()
+  close(): void {
+    this.band.onTempo = undefined
+    this.band.looper.barClock = undefined
+    this.follower.close()
   }
-}
-
-const round = (tempo: number): number => Math.round(tempo * 10) / 10
-
-/**
-The other apps: every one linked but this one.
-*/
-const others = (apps: readonly string[]): string[] => {
-  const rest = [...apps]
-  const self = rest.indexOf(SYNC_APP)
-  if (self !== -1) {
-    rest.splice(self, 1)
-  }
-
-  return rest
 }
 
 /**
-The sync status, longest first, for the header to pick what fits.
+Where the sync part shortens and drops in the header, among the parts that
+give way when room is short: after the scale shortens (5) and before the
+grid (6) and the click (7) have gone, it takes its short text, and last it
+goes.
 */
-export const syncStatus = (
-  link: Pick<SyncPort, 'role' | 'apps'>,
-  inTime = true
-): string[] => {
-  if (!inTime) {
-    return ['sync: out of time', 'sync: drift']
-  }
-
-  if (link.role === 'leader') {
-    const rest = others(link.apps)
-    return rest.length === 0
-      ? ['sync: leading', 'sync: lead']
-      : [`sync: leading (${rest.join(', ')})`, 'sync: leading', 'sync: lead']
-  }
-
-  // The leader comes first in the list it shares.
-  const leader = link.apps[0]
-  return leader === undefined
-    ? ['sync: following', 'sync: follow']
-    : [`sync: following ${leader}`, 'sync: following', 'sync: follow']
-}
-
-/**
-Who joined or left, from the lists before and after.
-*/
-export const appsNews = (
-  before: readonly string[],
-  after: readonly string[]
-): string | undefined => {
-  const left = [...before]
-  const joined: string[] = []
-  for (const app of after) {
-    const index = left.indexOf(app)
-    if (index === -1) {
-      joined.push(app)
-    } else {
-      left.splice(index, 1)
-    }
-  }
-
-  if (joined.length > 0) {
-    return `${joined.join(', ')} joined in time`
-  }
-
-  if (left.length > 0) {
-    return `${left.join(', ')} left`
-  }
-
-  return undefined
-}
+export const SYNC_SHORTEN = 4
+export const SYNC_DROP = 3

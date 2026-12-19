@@ -68,7 +68,7 @@ export type AppProps = {
   /**
   The link to the other apps, with `--sync`.
   */
-  readonly sync?: Pick<BandSync, 'status'>
+  readonly sync?: Pick<BandSync, 'part'>
   /**
   The send to tFx, unless --no-fx: the header says so while it's linked.
   */
@@ -528,7 +528,7 @@ export default function App({
         sound={soundState(band)}
         fx={fxState}
         wait={band.playWait(HEADER_WAIT_ROOM, frame)}
-        sync={sync === undefined ? undefined : (room) => sync.status(room)}
+        sync={sync === undefined ? undefined : () => sync.part()}
       />
       {state.showHelp ? (
         <Box flexDirection="column" height={height - 3} overflow="hidden">

@@ -10,7 +10,7 @@ import App, {
   soundFooter,
   type AppProps,
 } from '../ui/app.js'
-import { syncStatus } from '../band/sync.js'
+import { syncPart } from '@gfargo/tsoundkit/sync'
 import type { Looper } from '../song/looper.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
@@ -69,10 +69,11 @@ test.serial(
   'with --sync the header says who leads, at every width',
   async (t) => {
     const following = {
-      status: (room: number) =>
-        syncStatus({ role: 'follower', apps: ['tdrums', 'tband'] }).find(
-          (text) => text.length <= room
-        ) ?? 'sync: follow',
+      part: () =>
+        syncPart(
+          { role: 'follower', apps: ['tdrums', 'tband'] },
+          { self: 'tband', drop: 3, shorten: 4 }
+        )!,
     }
     const wide = await show(100, 30, [], following)
     t.regex(
@@ -147,7 +148,9 @@ test.serial(
       nearestBar: () => undefined,
     }
     band.playStop()
-    const { top, unmount } = mount(band, { status: () => 'sync: following' })
+    const { top, unmount } = mount(band, {
+      part: () => ({ text: 'sync: following', drop: 3 }),
+    })
     let [header, loop] = await top()
     t.regex(header!, /tBand {2}starts in 3 beats {2}120 BPM/v)
     t.notRegex(header!, /playing/v)
@@ -187,8 +190,8 @@ test.serial('playing on its own time never counts down', async (t) => {
 })
 
 test.serial('help mentions playing in time only with --sync', async (t) => {
-  const status = () => 'sync: leading'
-  const synced = await show(100, 30, ['?'], { status })
+  const part = () => ({ text: 'sync: leading', drop: 3 })
+  const synced = await show(100, 30, ['?'], { part })
   t.regex(synced.text, /play starts on the next bar/v)
   const plain = await show(100, 30, ['?'])
   t.notRegex(plain.text, /the next bar/v)

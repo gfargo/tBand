@@ -24,7 +24,7 @@ import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { detectTheme } from '@gfargo/tsoundkit/theme'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
-import { BandSync, joinOthers } from './band/sync.js'
+import { joinBand, type BandSync } from './band/sync.js'
 import { CHANNELS, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter, isMidiFile } from './convert/converter.js'
@@ -757,10 +757,11 @@ output.onNotice = (message) => {
 
 let sync: BandSync | undefined
 if (cli.flags.sync) {
-  try {
-    sync = new BandSync(band, await joinOthers(song.tempo))
-  } catch {
-    notices.push("Couldn't sync with the other apps, so tBand plays on its own")
+  const joined = await joinBand(band)
+  if (joined.sync === undefined) {
+    notices.push(joined.notice)
+  } else {
+    sync = joined.sync
   }
 }
 

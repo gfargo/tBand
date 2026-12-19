@@ -2,8 +2,6 @@ import React from 'react'
 import {
   fxPart,
   headerParts as shared,
-  headerWidth,
-  HEADER_GAP,
   soundPart,
   unlessDefault,
   type HeaderPart,
@@ -58,10 +56,10 @@ export type HeaderInfo = {
   */
   readonly fx?: HubState
   /**
-  Who's leading, with `--sync`: the longest of its texts that fits in the
-  room given.
+  Who's leading, with `--sync`: a part with its short text, which is a
+  problem (never dropped) when tBand can't keep in time.
   */
-  readonly sync?: (room: number) => string
+  readonly sync?: () => HeaderPart | undefined
 }
 
 /**
@@ -69,10 +67,10 @@ The header's parts, in order: the app, the looper, the tempo and the key
 always; a sound problem, never left out; then who's leading, the scale,
 the grid and the click, each only when it isn't the usual, which go in
 about the reverse order when the window is narrow; and the tFx link, which
-goes first. The sync text is the longest that fits beside the parts that
-always stay.
+goes first. The sync part shortens before the scale drops, and out of time
+is a problem that stays.
 */
-export const headerParts = (info: HeaderInfo, width: number): HeaderPart[] => {
+export const headerParts = (info: HeaderInfo): HeaderPart[] => {
   const tempo = String(info.tempo)
   const always: HeaderPart[] = [
     { text: 'tBand', bold: true, color: 'cyan' },
@@ -82,18 +80,10 @@ export const headerParts = (info: HeaderInfo, width: number): HeaderPart[] => {
     { text: `${tempo} BPM`, strong: tempo },
   ]
   const sound = info.sound === undefined ? undefined : soundPart(info.sound)
-  const sync = info.sync?.(
-    width -
-      headerWidth([
-        ...always,
-        { text: info.songKey },
-        ...(sound === undefined ? [] : [sound]),
-      ]) -
-      HEADER_GAP.length
-  )
+  const sync = info.sync?.()
   return shared([
     ...always,
-    sync !== undefined && sync !== '' && { text: sync, drop: 3 },
+    sync,
     {
       text: `${info.songKey} ${info.scale}`,
       short: info.songKey,
@@ -119,5 +109,5 @@ export default function Header({
   width,
   ...info
 }: HeaderInfo & { readonly width: number }) {
-  return <HeaderLine parts={headerParts(info, width)} width={width} />
+  return <HeaderLine parts={headerParts(info)} width={width} />
 }
