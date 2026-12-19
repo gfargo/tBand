@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/gfargo/tBand/compare/v0.27.0...v0.28.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.28 (shared help and start-up, fixes) ([#125](https://github.com/gfargo/tBand/issues/125)) ([99ff667](https://github.com/gfargo/tBand/commit/99ff6679c3e4b84b9cb963e3c185d40922ad15fb))
+
 ## [0.27.0](https://github.com/gfargo/tBand/compare/v0.26.0...v0.27.0) (2026-12-19)
 
 
