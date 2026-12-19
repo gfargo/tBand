@@ -18,6 +18,7 @@ import {
   slicesDirectory,
   type LoadedSliceSet,
 } from '@gfargo/tsoundkit/slices'
+import type { AudioWorker } from '@gfargo/tsoundkit/worker'
 import { KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
@@ -140,6 +141,95 @@ const readSet = (
     set: loadSliceSet(folder, sampleRate),
     stamp,
     instruments: new Map(),
+  }
+}
+
+const stampOf = (folder: string): string | undefined => {
+  try {
+    const stats = fs.statSync(path.join(folder, SLICES_FILE))
+    return `${stats.ino}:${stats.mtimeMs}:${stats.size}`
+  } catch {
+    return undefined
+  }
+}
+
+/**
+Where a sound's set is read from, and at what rate, or undefined for a
+sound that plays no set or names one that isn't there.
+*/
+const setPlace = (
+  sound: Sound,
+  sampleRate: number
+): { name: string; folder: string; rate: number } | undefined => {
+  const name = sound.sampleSet
+  if (!isSetName(name)) {
+    return undefined
+  }
+
+  const folder = path.join(slicesDirectory(), name)
+  // Drum sounds are made at the drum synth's rate, like every kit.
+  const rate = sound.kind === 'drums' ? SYNTH_RATE : sampleRate
+  return { name, folder, rate }
+}
+
+/**
+Whether picking `sound` reads nothing: it plays no set, or its set is
+already read as it is now.
+*/
+export const isSetReady = (sound: Sound, sampleRate: number): boolean => {
+  const place = setPlace(sound, sampleRate)
+  if (place === undefined) {
+    return true
+  }
+
+  const stamp = stampOf(place.folder)
+  return (
+    stamp === undefined ||
+    loaded.get(loadedKey(place.name, place.rate))?.stamp === stamp
+  )
+}
+
+/**
+What reads sets off the main thread: tSoundKit's audio worker.
+*/
+export type SetWorker = Pick<AudioWorker, 'run'>
+
+/**
+Read the set `sound` plays on `worker`, so picking it next (`loadSet`)
+reads nothing and the sound never waits on it. A set that can't be read is
+left for `loadSet` to say why. Resolves once it's read, failed or
+cancelled.
+*/
+export const preloadSet = async (
+  sound: Sound,
+  sampleRate: number,
+  worker: SetWorker,
+  signal?: AbortSignal
+): Promise<void> => {
+  const place = setPlace(sound, sampleRate)
+  const stamp = place && stampOf(place.folder)
+  if (place === undefined || stamp === undefined) {
+    return
+  }
+
+  const key = loadedKey(place.name, place.rate)
+  if (loaded.get(key)?.stamp === stamp) {
+    return
+  }
+
+  const read = await worker.run(
+    'loadSliceSet',
+    { folder: place.folder, sampleRate: place.rate },
+    signal === undefined ? {} : { signal }
+  )
+  // Cut again while it was read: loadSet reads it again.
+  if (read.ok && stampOf(place.folder) === stamp) {
+    loaded.set(key, {
+      name: place.name,
+      set: read.value,
+      stamp,
+      instruments: new Map(),
+    })
   }
 }
 

@@ -2,6 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
+import {
+  ownBuffer,
+  type AudioJobs,
+  type WorkerPool,
+} from '@gfargo/tsoundkit/worker'
 import type { Band } from '../band/band.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
@@ -23,7 +28,7 @@ import {
 } from '../song/song.js'
 import type { ConvertControls } from '../ui/controls.js'
 import { keyLabel } from '../ui/keys.js'
-import { analyse } from './analyse.js'
+import { analyse, type Analysis } from './analyse.js'
 import {
   defaultPart,
   midiParts,
@@ -32,6 +37,7 @@ import {
   type MidiPart,
 } from './from-midi.js'
 import { readMidi, type MidiFile } from './midi-file.js'
+import type { jobs as convertJobTable } from './jobs.js'
 import { makeKit, writeKit } from './kit.js'
 import {
   RECORD_RATE,
@@ -80,7 +86,21 @@ export type ConverterOptions = {
   MAX_CONVERTED_BARS and a MIDI file up to MAX_IMPORTED_BARS.
   */
   maxBars?: number
+  /**
+  Reads and listens to recordings off the main thread, so the keys and the
+  sound go on while it works and Esc can stop it: tSoundKit's audio worker
+  with `convertJobs`. Without it the work holds the screen until it's done.
+  */
+  worker?: ConvertWorker
 }
+
+/**
+What the Convert screen runs its work on.
+*/
+export type ConvertWorker = Pick<
+  WorkerPool<Pick<AudioJobs, 'readWav'> & typeof convertJobTable>,
+  'run'
+>
 
 const MICROPHONE = '\u0000microphone'
 const BAR_CHOICES = [1, 2, 4, 8] as const
@@ -142,6 +162,10 @@ export class Converter implements ConvertControls {
   private snap: 'scale' | 'chromatic' = 'scale'
   private status: string | undefined
   private busy = false
+  /**
+  The conversion running on the worker, which Esc cancels.
+  */
+  private working: AbortController | undefined
   private capture: Capture | undefined
   private finishRecording: (() => void) | undefined
   private snapshot: ConvertState = { items: [], status: undefined, busy: false }
@@ -298,6 +322,13 @@ export class Converter implements ConvertControls {
       return
     }
 
+    const name = path.basename(source, path.extname(source))
+    const { worker } = this.options
+    if (worker !== undefined) {
+      void this.readOnWorker(worker, source, name)
+      return
+    }
+
     let audio: Float32Array
     let rate: number
     try {
@@ -311,7 +342,56 @@ export class Converter implements ConvertControls {
       return
     }
 
-    this.process(audio, rate, 0, path.basename(source, path.extname(source)))
+    this.process(audio, rate, 0, name)
+  }
+
+  /**
+  Esc while converting on the worker: stop, and say so. Returns whether
+  there was anything to stop.
+  */
+  cancel = (): boolean => {
+    if (this.working === undefined) {
+      return false
+    }
+
+    this.working.abort()
+    this.working = undefined
+    this.busy = false
+    this.setStatus('Stopped converting')
+    this.emit()
+    return true
+  }
+
+  private async readOnWorker(
+    worker: ConvertWorker,
+    source: string,
+    name: string
+  ): Promise<void> {
+    const working = new AbortController()
+    this.working = working
+    this.busy = true
+    this.setStatus(`Reading ${name}… (Esc stops)`)
+    this.emit()
+    const read = await worker.run(
+      'readWav',
+      { file: source },
+      { signal: working.signal }
+    )
+    if (working.signal.aborted) {
+      return
+    }
+
+    if (!read.ok) {
+      this.working = undefined
+      this.busy = false
+      this.setStatus(`Couldn't read ${path.basename(source)}: ${read.error}`)
+      this.emit()
+      return
+    }
+
+    this.working = undefined
+    this.busy = false
+    this.process(read.value.data, read.value.sampleRate, 0, name)
   }
 
   /**
@@ -337,6 +417,12 @@ export class Converter implements ConvertControls {
     const { track } = band
     const { kind } = band.trackState.sound
     this.busy = true
+    const { worker } = this.options
+    if (worker !== undefined) {
+      void this.listenOnWorker(worker, audio, rate, startTick, name)
+      return
+    }
+
     this.setStatus(`Listening to ${name}…`)
     // Let the screen show the message before the work starts.
     setTimeout(() => {
@@ -356,13 +442,104 @@ export class Converter implements ConvertControls {
     }, 20)
   }
 
+  /**
+  `process` with the listening on the worker: the keys and the sound go on,
+  and Esc stops it. The result goes on the track that was selected when it
+  started.
+  */
+  private async listenOnWorker(
+    worker: ConvertWorker,
+    audio: Float32Array,
+    rate: number,
+    startTick: number,
+    name: string
+  ): Promise<void> {
+    const { band } = this
+    const { track } = band
+    const { kind } = band.trackState.sound
+    const working = new AbortController()
+    this.working = working
+    this.setStatus(`Listening to ${name}… (Esc stops)`)
+    this.emit()
+    const placement = this.placement(startTick)
+    const heard = this.heardOf(audio, rate, kind, placement)
+    const analysed = await worker.run(
+      'analyse',
+      // Only the part listened to is sent.
+      {
+        audio: ownBuffer(heard),
+        rate,
+        what: kind === 'drums' ? 'hits' : 'notes',
+      },
+      { signal: working.signal }
+    )
+    if (working.signal.aborted) {
+      return
+    }
+
+    this.working = undefined
+    try {
+      if (!analysed.ok) {
+        this.setStatus(`Converting failed: ${analysed.error}`)
+      } else if (band.looper.state === 'first') {
+        this.setStatus('Close the loop first, then bring it in')
+      } else {
+        this.setStatus(
+          this.convert(
+            audio,
+            rate,
+            startTick,
+            name,
+            track,
+            kind,
+            analysed.value
+          )
+        )
+      }
+    } catch (error) {
+      this.setStatus(`Converting failed: ${(error as Error).message}`)
+    } finally {
+      this.busy = false
+      this.emit()
+    }
+  }
+
+  private placement(startTick: number): Placement {
+    const { song } = this.band
+    return {
+      startTick,
+      tempo: song.tempo,
+      loopTicks: song.loopTicks,
+      grid: quantizeTicks(song.quantize),
+      ...(this.options.maxBars !== undefined && {
+        maxBars: this.options.maxBars,
+      }),
+    }
+  }
+
+  /**
+  The part of a recording that is listened to. A kit alone places no hits,
+  so it can use all of the recording.
+  */
+  private heardOf(
+    audio: Float32Array,
+    rate: number,
+    kind: TrackKind,
+    placement: Placement
+  ): Float32Array {
+    return kind === 'drums' && this.drumTarget === 'kit'
+      ? audio
+      : fitRecording(audio, rate, placement)
+  }
+
   private convert(
     audio: Float32Array,
     rate: number,
     startTick: number,
     name: string,
     track: number,
-    kind: TrackKind
+    kind: TrackKind,
+    analysed?: Analysis
   ): string {
     const { band } = this
     const { song } = band
@@ -383,7 +560,7 @@ export class Converter implements ConvertControls {
         : fitRecording(audio, rate, placement)
     const cut = heard.length < audio.length
     if (kind === 'drums') {
-      const analysis = analyse(heard, rate, 'hits')
+      const analysis = analysed ?? analyse(heard, rate, 'hits')
       if (analysis.hits.length === 0) {
         return "Didn't hear any hits. Try tapping or beatboxing closer to the mic."
       }
@@ -440,7 +617,7 @@ export class Converter implements ConvertControls {
       return parts.join(' ')
     }
 
-    const analysis = analyse(heard, rate, 'notes')
+    const analysis = analysed ?? analyse(heard, rate, 'notes')
     if (analysis.notes.length === 0) {
       return "Didn't hear any clear notes. Hum or sing one note at a time, close to the mic."
     }

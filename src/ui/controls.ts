@@ -133,6 +133,10 @@ export type ConvertControls = {
   readonly count: () => number
   readonly change: (item: number, direction: 1 | -1) => void
   readonly run: (item: number) => void
+  /**
+  Esc while it works: stop it. Returns whether there was anything to stop.
+  */
+  readonly cancel?: () => boolean
 }
 
 export type ControlsOptions = {
@@ -988,6 +992,8 @@ export class Controls {
               ? 'Silenced; ? lists the problems still standing'
               : 'Silenced'
           )
+        } else if (this.state.view === 'convert' && this.convert?.cancel?.()) {
+          // Stopped the conversion; the screen stays.
         } else {
           band.stopPreview()
           this.set({ view: 'play' })

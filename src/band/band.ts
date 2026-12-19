@@ -30,10 +30,13 @@ import {
 import { drumSounds } from '../sounds/drums.js'
 import {
   freeUnusedSets,
+  isSetReady,
   loadSet,
   loadSongSets,
   noteSamples,
+  preloadSet,
   setPreview,
+  type SetWorker,
 } from '../sounds/sets.js'
 import {
   loadSongSampleKits,
@@ -180,6 +183,15 @@ export class Band {
   How long an ordinary message stays, in milliseconds (0: until the next).
   */
   messageTime: number
+  private readonly worker: SetWorker | undefined
+  /**
+  The set being read for , or . , cancelled by the next press.
+  */
+  private reading: AbortController | undefined
+  /**
+  Where , and . step from while a set is read: the sound on its way.
+  */
+  private steppingTo: { track: number; name: string } | undefined
   output: AudioOutput | undefined
   onChange?: () => void
   /**
@@ -225,11 +237,17 @@ export class Band {
     {
       undoNotes,
       messageTime = MESSAGE_TIME,
+      worker,
     }: {
       /**
       How many recorded notes Backspace can take back (`--undo`).
       */
       undoNotes?: number
+      /**
+      Reads slice sets off the main thread as , and . reach them, so the
+      sound never waits on one. Without it a set is read on the key press.
+      */
+      worker?: SetWorker
       /**
       How long an ordinary message stays, in milliseconds.
       */
@@ -238,6 +256,7 @@ export class Band {
   ) {
     this.song = song
     this.messageTime = messageTime
+    this.worker = worker
     this.engine = new Engine(
       song.tracks.map((track) => track.sound),
       sampleRate,
@@ -709,10 +728,63 @@ export class Band {
   back.
   */
   stepSound(direction: 1 | -1): void {
+    const { worker, track } = this
+    const from =
+      this.steppingTo?.track === track ? this.steppingTo.name : undefined
+    const list = this.sounds()
+    const at = list.findIndex(
+      (sound) => sound.name === (from ?? this.trackState.sound.name)
+    )
+    // The next few, in case the first can't be played.
+    const ahead = Array.from(
+      { length: Math.min(4, list.length - 1) },
+      (_, step) =>
+        list[
+          (((at + direction * (step + 1)) % list.length) + list.length) %
+            list.length
+        ]!
+    )
+    const unread = ahead.filter((sound) => !isSetReady(sound, this.sampleRate))
+    // Only waits when the sound it lands on first has to be read.
+    if (worker === undefined || isSetReady(ahead[0]!, this.sampleRate)) {
+      // A set still being read for an earlier press is passed by.
+      this.reading?.abort()
+      this.reading = undefined
+      this.steppingTo = undefined
+      this.stepSoundNow(direction, from)
+      return
+    }
+
+    // The track keeps its sound until the set is read; pressing again
+    // steps on from the one on its way, and cancels this read.
+    this.reading?.abort()
+    const reading = new AbortController()
+    this.reading = reading
+    this.steppingTo = { track, name: ahead[0]!.name }
+    this.say(`${this.trackLabel(track)}: reading ${ahead[0]!.name}…`)
+    void (async () => {
+      for (const sound of unread) {
+        // eslint-disable-next-line no-await-in-loop -- one set at a time
+        await preloadSet(sound, this.sampleRate, worker, reading.signal)
+      }
+
+      if (reading.signal.aborted) {
+        return
+      }
+
+      this.reading = undefined
+      this.steppingTo = undefined
+      if (this.track === track) {
+        this.stepSoundNow(direction, from)
+      }
+    })()
+  }
+
+  private stepSoundNow(direction: 1 | -1, from?: string): void {
     const { track } = this
     const edited = this.isEdited() ? this.trackState.sound : undefined
     const origin = this.origins[track]
-    this.step(direction)
+    this.step(direction, from)
     const now = this.trackState.sound
     if (edited === undefined || now === edited) {
       return
@@ -749,11 +821,9 @@ export class Band {
     return true
   }
 
-  private step(direction: 1 | -1): void {
+  private step(direction: 1 | -1, from = this.trackState.sound.name): void {
     const list = this.sounds()
-    const current = list.findIndex(
-      (sound) => sound.name === this.trackState.sound.name
-    )
+    const current = list.findIndex((sound) => sound.name === from)
     // A set that can't be played, such as one whose slices are gone, is
     // stepped over, so the next press doesn't land on it again.
     const before = this.trackState.sound

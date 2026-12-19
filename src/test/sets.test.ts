@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
 import { decodeWav } from '@gfargo/tsoundkit/wav'
-import { peakOf, sine, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import {
+  eventually,
+  peakOf,
+  sine,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { Band } from '../band/band.js'
 import { PADS } from '../drums/pads.js'
 import { cloneSound, type Sound, type TrackKind } from '../engine/patch.js'
@@ -144,6 +150,44 @@ test(', and . reach a set like any other sound', (t) => {
   band.stepSound(-1)
   t.is(band.trackState.sound.sampleSet, undefined)
 })
+
+// Alone: the other tests here let go of sets this one is reading.
+test.serial(
+  'with a worker, , and . read a set off the main thread and land on it once read',
+  async (t) => {
+    saveSet('worker-hum', [sine(220, 0.3, RATE)], 'instrument', [57])
+    const worker = createAudioWorker()
+    t.teardown(async () => worker.close())
+    const band = new Band(RATE, undefined, { worker })
+    band.selectTrack(3)
+    const list = band.sounds()
+    const index = list.findIndex((sound) => sound.name === 'Set: worker-hum')
+    const before = list[index - 1]!
+    band.setSound(before)
+    band.stepSound(1)
+    // The track keeps its sound until the set is read.
+    t.is(band.trackState.sound.name, before.name)
+    t.is(band.message, 'Lead: reading Set: worker-hum…')
+    t.true(
+      await eventually(() => band.trackState.sound.sampleSet === 'worker-hum', {
+        ms: 10_000,
+      })
+    )
+    t.is(band.message, 'Lead: Set: worker-hum')
+    // Pressed twice before the first set is read: it steps on from the set
+    // on its way, not from the sound still playing.
+    band.stepSound(-1)
+    t.is(band.trackState.sound.name, before.name)
+    band.stepSound(1)
+    band.stepSound(1)
+    t.true(
+      await eventually(
+        () =>
+          band.trackState.sound.name === list[(index + 1) % list.length]!.name
+      )
+    )
+  }
+)
 
 test(', and . step over a set that can’t be played', (t) => {
   // Newest first: these three lead the lead track's sets.

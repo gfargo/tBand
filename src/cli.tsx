@@ -20,6 +20,7 @@ import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { soundHelpText } from '@gfargo/tsoundkit/help-text'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { Autosaver } from './band/autosave.js'
@@ -28,6 +29,7 @@ import { joinBand, type BandSync } from './band/sync.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter, isMidiFile } from './convert/converter.js'
+import { convertJobs } from './convert/jobs.js'
 import {
   defaultPart,
   MAX_IMPORTED_BARS,
@@ -729,7 +731,15 @@ if (cli.flags.calibrate) {
 }
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'play'
-const band = new Band(SAMPLE_RATE, song, { undoNotes: options.undo })
+// Slice sets and the Convert screen's listening run on a thread of their
+// own, started now so the first , or . doesn't wait for it. runUntilExit
+// stops it on the way out.
+const audioWorker = createAudioWorker({ modules: [convertJobs] })
+audioWorker.warm()
+const band = new Band(SAMPLE_RATE, song, {
+  undoNotes: options.undo,
+  worker: audioWorker,
+})
 band.file = opened?.file
 band.exportFolder = options.exportFolder
 if (options.volume !== undefined) {
@@ -796,6 +806,7 @@ for (const notice of notices) {
 }
 
 const converter = new Converter(band, {
+  worker: audioWorker,
   recorder: findRecorder(options.mic),
   files: cli.flags.convert,
   inputLatency: options.micLatency,

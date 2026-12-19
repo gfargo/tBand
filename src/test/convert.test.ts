@@ -3,13 +3,15 @@ import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
-import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { delay, eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { detectHits } from '../analysis/drums.js'
 import { segmentNotes } from '../analysis/notes.js'
 import { prepare } from '../analysis/prepare.js'
 import { Band } from '../band/band.js'
 import { analyse } from '../convert/analyse.js'
 import { Converter } from '../convert/converter.js'
+import { convertJobs } from '../convert/jobs.js'
 import { makeKit } from '../convert/kit.js'
 import {
   fitRecording,
@@ -211,6 +213,53 @@ test('the Convert screen adds a file as a layer that undo removes', async (t) =>
   t.regex(converter.getState().status ?? '', /Added 4 notes/v)
   band.undo()
   t.is(lead.layers.length, 0)
+  await converter.dispose()
+})
+
+test('on the worker, the Convert screen adds the same notes, and the keys go on meanwhile', async (t) => {
+  const directory = temporaryFolder('tband-wav-')
+  const file = path.join(directory, 'line.wav')
+  fs.writeFileSync(file, encodeWav(hum([60, 63, 67, 70], BEAT), RATE, 1))
+  const worker = createAudioWorker({ modules: [convertJobs] })
+  t.teardown(async () => worker.close())
+  const band = new Band(RATE)
+  band.selectTrack(3)
+  const converter = new Converter(band, { files: [file], directory, worker })
+  converter.run()
+  t.true(converter.getState().busy)
+  t.regex(converter.getState().status ?? '', /Reading line… \(Esc stops\)/v)
+  t.true(await eventually(() => !converter.getState().busy, { ms: 10_000 }))
+  const lead = band.song.tracks[3]!
+  t.is(lead.layers[0]!.events.length, 4)
+  t.regex(converter.getState().status ?? '', /Added 4 notes/v)
+
+  // The same as listening on the main thread.
+  const there = new Band(RATE)
+  there.selectTrack(3)
+  const inline = new Converter(there, { files: [file], directory })
+  inline.run()
+  t.true(await eventually(() => !inline.getState().busy, { ms: 10_000 }))
+  t.deepEqual(there.song.tracks[3]!.layers, band.song.tracks[3]!.layers)
+  await converter.dispose()
+  await inline.dispose()
+})
+
+test('on the worker, Esc stops a conversion and nothing is added', async (t) => {
+  const directory = temporaryFolder('tband-wav-')
+  const file = path.join(directory, 'line.wav')
+  fs.writeFileSync(file, encodeWav(hum([60, 63, 67, 70], BEAT), RATE, 1))
+  const worker = createAudioWorker({ modules: [convertJobs] })
+  t.teardown(async () => worker.close())
+  const band = new Band(RATE)
+  band.selectTrack(3)
+  const converter = new Converter(band, { files: [file], directory, worker })
+  converter.run()
+  t.true(converter.cancel())
+  t.false(converter.getState().busy)
+  t.is(converter.getState().status, 'Stopped converting')
+  await delay(500)
+  t.is(band.song.tracks[3]!.layers.length, 0)
+  t.false(converter.cancel())
   await converter.dispose()
 })
 
