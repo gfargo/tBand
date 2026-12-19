@@ -184,7 +184,7 @@ test('too few taps are said plainly, nothing is saved, and R tries again', async
   t.true(
     await eventually(() => shown.app.frame().includes('Nothing was saved'))
   )
-  t.regex(shown.app.frame(), /R tries again {2}Enter plays without it/v)
+  t.regex(shown.app.frame(), /R tries again {2}Enter plays {2}Esc goes on/v)
   t.is(readLatency(shown.file), undefined)
   await shown.app.press('r')
   t.true(await eventually(() => shown.checks.length === 2))
