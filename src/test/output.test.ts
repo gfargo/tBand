@@ -10,12 +10,7 @@ import {
   type Sink,
   type Timers,
 } from '@gfargo/tsoundkit/stream'
-import {
-  openOutput,
-  outputNameProblem,
-  silentOutput,
-  StreamOutput,
-} from '../audio/output.js'
+import { openOutput, AppOutput, outputNameProblem } from '../audio/output.js'
 
 const RATE = 1000
 const LEAD = 0.04
@@ -77,7 +72,7 @@ const streamOutput = () => {
   let time = 0
   const { timers, tick } = fakeTimers()
   const renderer = new FakeRenderer()
-  const output = new StreamOutput(
+  const output = new AppOutput(
     new AudioStream({
       name: 'test',
       sink: neverFull,
@@ -88,7 +83,8 @@ const streamOutput = () => {
       limiter: false,
       clock: () => time,
       timers,
-    })
+    }),
+    'stream'
   )
   const advance = (seconds: number) => {
     const end = time + seconds
@@ -140,11 +136,15 @@ test('reads the progress SoX and ffplay print', (t) => {
   t.true(ffplay?.args(44_100, 2).includes('-stats'))
 })
 
-test('a silent output keeps the engine on the clock', (t) => {
+test('a silent output keeps the engine on the clock', async (t) => {
   let time = 0
   const { timers, tick } = fakeTimers()
   const renderer = new FakeRenderer()
-  const output = silentOutput(renderer, { clock: () => time, timers })
+  const { output } = await openOutput(renderer, {
+    prefer: 'none',
+    clock: () => time,
+    timers,
+  })
   t.is(output.kind, 'silent')
   t.is(output.name, 'off')
   while (time < 0.5) {
@@ -155,28 +155,6 @@ test('a silent output keeps the engine on the clock', (t) => {
   t.true(renderer.frame >= 0.5 * 44_100)
   t.true(Math.abs(output.heardFrame() - 0.5 * 44_100) <= 1)
   output.close()
-})
-
-test('a player that took over is news, and no sound at all is a problem', (t) => {
-  const { output } = streamOutput()
-  const notices: string[] = []
-  const problems: string[] = []
-  output.onNotice = (message) => {
-    notices.push(message)
-  }
-
-  output.onProblem = (message) => {
-    problems.push(message)
-  }
-
-  output.playerChanged('sox', 'pacat stopped, so sound moved to sox')
-  t.deepEqual(notices, ['pacat stopped, so sound moved to sox'])
-  t.deepEqual(problems, [])
-  t.is(output.name, 'test')
-  output.playerChanged(undefined, 'no sound')
-  t.deepEqual(problems, ['no sound'])
-  t.is(output.name, 'off')
-  t.is(output.kind, 'stream')
 })
 
 test('--output names are checked against the players tBand knows', (t) => {
@@ -318,7 +296,7 @@ test('closing mid-song fades the sound to silence instead of cutting it', (t) =>
     sinkLatency: 0,
     limiter: false,
   })
-  const output = new StreamOutput(stream)
+  const output = new AppOutput(stream, 'stream')
   time = 0.2
   stream.pump()
   output.close()

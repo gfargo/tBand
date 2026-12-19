@@ -19,13 +19,12 @@ import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
-import { FxSend } from '@gfargo/tsoundkit/fx-link'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { detectTheme } from '@gfargo/tsoundkit/theme'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { joinBand, type BandSync } from './band/sync.js'
-import { CHANNELS, openOutput, SAMPLE_RATE } from './audio/output.js'
+import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter, isMidiFile } from './convert/converter.js'
 import {
@@ -682,7 +681,7 @@ if (cli.flags.calibrate) {
   const { calibrateLatency } = await import('./ui/calibrate.js')
   const outcome = await calibrateLatency(settingsFile(), {
     prefer: options.output,
-    streamCommand: options.stream,
+    stream: options.stream,
   })
   if (outcome.quit) {
     process.exit(0)
@@ -723,24 +722,14 @@ band.onQuantize = (quantize) => {
 const autosaver = new Autosaver(band)
 // While tFx is running, a copy of the whole mix goes to it. The sound that
 // plays here stays untouched, and with --no-fx nothing is wrapped at all.
-const fxSend = cli.flags.fx
-  ? new FxSend(band.engine, {
-      app: 'tband',
-      sampleRate: SAMPLE_RATE,
-      channels: CHANNELS,
-    })
-  : undefined
-const { output, problems } = await openOutput(fxSend ?? band.engine, {
+const { output, problems } = await openOutput(band.engine, {
+  fx: cli.flags.fx && { app: 'tband' },
   prefer: options.output,
-  streamCommand: options.stream,
+  stream: options.stream,
   latency,
   playerBuffer: options.playerBuffer,
 })
 band.output = output
-band.soundOff = options.output === 'none'
-if (fxSend) {
-  fxSend.heardFrame = () => output.heardFrame()
-}
 
 if (problems.length > 0 && output.kind !== 'stream') {
   notices.push(`No sound: ${problems.join('; ')}`)
@@ -799,7 +788,7 @@ const app = render(
     converter={converter}
     initialView={initialView}
     sync={sync}
-    fx={fxSend}
+    fx={output.fxSend}
     frameRate={frameRate}
     // With no choice kept, the roll shows below the keys when it fits.
     initialRoll={(options.roll as RollSetting | undefined) ?? 'below'}
@@ -823,7 +812,6 @@ const saveAndStop = (): boolean => {
   autosaver.stop()
   band.looper.stop()
   sync?.close()
-  fxSend?.close()
   output.close()
   if (!hasNotes(band.song)) {
     return true

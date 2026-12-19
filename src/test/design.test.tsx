@@ -100,6 +100,14 @@ test('a sound problem is never dropped, and the tFx link drops first', (t) => {
   t.regex(headerText(off, 118), /sound: off/v)
   t.regex(headerText(off, MIN_COLUMNS - 2), /sound: off|no sound/v)
   t.regex(headerText({ ...info, sound: { noPlayer: true } }, 80), /no player/v)
+  t.regex(
+    headerText({ ...info, sound: { failed: true } }, 80),
+    /sound: failed/v
+  )
+  t.regex(
+    headerText({ ...info, sound: { failed: true } }, MIN_COLUMNS - 2),
+    /failed/v
+  )
   const linked = {
     ...info,
     fx: { type: 'state', strip: 'tband', look: 'Dub', delay: 0 } as const,

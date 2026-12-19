@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test, { type ExecutionContext } from 'ava'
 import type { Renderer } from '@gfargo/tsoundkit/stream'
+import { soundState } from '../ui/app.js'
 import { openOutput } from '../audio/output.js'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-players-'))
@@ -98,7 +99,7 @@ const open = async (
 ) => {
   const engine = new Engine()
   const { output, problems } = await openOutput(engine, {
-    streamCommand,
+    stream: streamCommand,
     settleMs,
     latency,
   })
@@ -133,6 +134,8 @@ test('a player that stops is started again, and tBand says so', async (t) => {
   t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
   t.deepEqual(told, [])
   t.true(bytesRead(file) > 0)
+  // A player that works shows nothing unusual in the header.
+  t.deepEqual(soundState({ output }), { player: name })
   output.close()
 })
 
@@ -164,6 +167,8 @@ test('when no player will start again, tBand says so and keeps time', async (t) 
     `${name} stopped (SIGTERM) and no other player started, so there's no sound`,
   ])
   t.is(output.name, 'off')
+  // The header says the player gave up, and which one it was.
+  t.deepEqual(soundState({ output }), { failed: true, player: name })
   const { frame } = engine
   await sleep(100)
   t.true(engine.frame > frame)
@@ -174,7 +179,11 @@ test('a player that fails to start gives its reason, and tBand stays silent', as
   // Far longer than sh takes to fail, however busy the machine.
   const { engine, output, problems } = await open(t, command('fails'), 3000)
   t.is(output.kind, 'silent')
-  t.deepEqual(problems, [`${name}: Failed to open the audio device`])
+  t.deepEqual(problems, [
+    `${name} didn't start: Failed to open the audio device`,
+  ])
+  // None started: the header says failed, not "no player".
+  t.deepEqual(soundState({ output }), { failed: true })
   const { frame } = engine
   await sleep(100)
   t.true(engine.frame > frame)

@@ -16,7 +16,7 @@ import {
   streamClock,
   type CalibrationOutcome,
 } from '../ui/calibrate.js'
-import type { StreamOutput } from '../audio/output.js'
+import type { AppOutput } from '../audio/output.js'
 import { Keys, Screen } from './terminal.js'
 
 /**
@@ -132,7 +132,7 @@ test('problems read as short lines', (t) => {
 
 test('a stream clock schedules each click on its frame', (t) => {
   const engine = new Engine([], 44_100, drumSounds)
-  const output = { sentTime: () => 1.25 } as unknown as StreamOutput
+  const output = { sentTime: () => 1.25 } as unknown as AppOutput
   const clock = streamClock(engine, output)
   t.is(clock.now(), 1.25)
   clock.click(2, true)
