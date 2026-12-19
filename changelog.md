@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.0](https://github.com/gfargo/tBand/compare/v0.24.1...v0.25.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* key rebinding, playerBuffer and shared flags (tSoundKit 0.24) ([#120](https://github.com/gfargo/tBand/issues/120)) ([de7ed6c](https://github.com/gfargo/tBand/commit/de7ed6c55fff1a3f08033c7b287bc1442ced429e))
+
+
+### 🐞 Bug Fixes
+
+* read MIDI with tSoundKit's decodeMidi, so big files are refused, and stamp exports in local time ([#118](https://github.com/gfargo/tBand/issues/118)) ([808cd47](https://github.com/gfargo/tBand/commit/808cd47a99c0fa4b56a3a21bdff48ebbd136cef7))
+
 ## [0.24.1](https://github.com/gfargo/tBand/compare/v0.24.0...v0.24.1) (2026-12-18)
 
 
