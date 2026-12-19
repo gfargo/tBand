@@ -1,18 +1,14 @@
 import React from 'react'
+import { appHelp, type AppHelp } from '@gfargo/tsoundkit/app-help'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
-import {
-  HelpScreen,
-  helpFooterText,
-  layoutHelp,
-  KEY_RELEASE_TEXT,
-} from '@gfargo/tsoundkit/ink'
+import { HelpScreen } from '@gfargo/tsoundkit/ink'
 import {
   currentLayout,
   keyAt,
   LAYOUT_ROWS,
   type Layout,
 } from '../band/layout.js'
-import { keysFor, layoutKey, layoutShiftKey } from './keys.js'
+import { BAND_KEYS, keysFor, layoutKey, layoutShiftKey } from './keys.js'
 import { ink } from './theme.js'
 
 /**
@@ -156,41 +152,40 @@ export type HelpProps = {
   readonly problems?: readonly string[]
 }
 
-const notesFor = (
-  synced: boolean | undefined,
-  mode: InputMode,
-  problems: readonly string[] = []
-): string[] => [
-  ...problems,
-  ...(synced ? [SYNC_NOTE] : []),
-  KEY_RELEASE_TEXT[mode],
-]
-
 /**
-How many pages the help takes at this size.
+The help at this size, from tSoundKit's `appHelp`: its pages, what to give
+`HelpScreen` on a page, and the footer while it is open.
 */
-export const helpPages = ({
+export const helpOf = ({
   width,
   height,
   mode,
   synced,
   quantize,
   problems,
-}: HelpProps): number =>
-  layoutHelp(helpSections(quantize), {
+}: HelpProps): AppHelp =>
+  appHelp({
+    sections: helpSections(quantize),
     width,
     height,
-    notes: notesFor(synced, mode, problems),
-  }).pages.length
+    problems,
+    notes: synced ? [SYNC_NOTE] : [],
+    keyRelease: mode,
+    keyColor: ink('cyan'),
+    keys: BAND_KEYS,
+  })
 
-const NONE: readonly string[] = []
+/**
+How many pages the help takes at this size.
+*/
+export const helpPages = (props: HelpProps): number => helpOf(props).pages
 
 /**
 The footer while the help is open: the keys that turn its pages, when it
 has more than one, and the keys that close it.
 */
 export const helpFooter = (props: HelpProps, width: number): string =>
-  helpFooterText(helpPages(props), width)
+  helpOf(props).footer(width)
 
 /**
 Every key, in as many columns as fit, on as many pages as the height needs.
@@ -199,26 +194,5 @@ one) and keep every other key but the ones that close it from acting
 behind it. It opens on the first page each time.
 */
 export default function Help(props: HelpProps & { readonly page?: number }) {
-  const {
-    width,
-    height,
-    mode,
-    synced,
-    quantize,
-    problems = NONE,
-    page = 0,
-  } = props
-  const pages = helpPages(props)
-  return (
-    <HelpScreen
-      sections={helpSections(quantize)}
-      width={width}
-      height={height}
-      notes={[...problems, ...(synced ? [SYNC_NOTE] : [])]}
-      keyRelease={mode}
-      keyColor={ink('cyan')}
-      page={Math.max(0, Math.min(page, pages - 1))}
-      isActive={false}
-    />
-  )
+  return <HelpScreen {...helpOf(props).screen(props.page ?? 0)} />
 }

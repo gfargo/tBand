@@ -2,7 +2,9 @@ import React from 'react'
 import {
   fxPart,
   headerParts as shared,
+  playPart,
   soundPart,
+  tempoPart,
   unlessDefault,
   type HeaderPart,
   type HubState,
@@ -18,11 +20,11 @@ export {
 } from '@gfargo/tsoundkit/header'
 
 const STATE: Record<LooperState, HeaderPart> = {
-  stopped: { text: '■ stopped' },
+  stopped: playPart({ playing: false }),
   // The loop line says what arming waits for.
   armed: { text: '◌ armed', bold: true, color: 'wait' },
   first: { text: '● REC', bold: true, color: 'record' },
-  playing: { text: '▶ playing', bold: true, color: 'playing' },
+  playing: playPart({ playing: true }),
   overdub: { text: '● OVERDUB', bold: true, color: 'record' },
 }
 
@@ -71,13 +73,12 @@ goes first. The sync part shortens before the scale drops, and out of time
 is a problem that stays.
 */
 export const headerParts = (info: HeaderInfo): HeaderPart[] => {
-  const tempo = String(info.tempo)
   const always: HeaderPart[] = [
     { text: 'tBand', bold: true, color: 'cyan' },
     info.wait === undefined
       ? STATE[info.state]
       : { text: info.wait, bold: true, color: 'wait' },
-    { text: `${tempo} BPM`, strong: tempo },
+    tempoPart(info.tempo),
   ]
   const sound = info.sound === undefined ? undefined : soundPart(info.sound)
   const sync = info.sync?.()

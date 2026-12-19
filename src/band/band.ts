@@ -182,7 +182,6 @@ export class Band {
   messageTime: number
   output: AudioOutput | undefined
   onChange?: () => void
-  private readonly waitingNews: string[] = []
   /**
   Called when the tempo changes here (a key, a tap, a song opened), not when
   another app changed it: with `--sync`, it goes to the other apps.
@@ -254,8 +253,7 @@ export class Band {
         this.message === this.sceneWaitText &&
         this.looper.nextScene === undefined
       ) {
-        this.message = undefined
-        this.sayNews()
+        this.say(undefined)
       }
 
       this.changed()
@@ -355,6 +353,14 @@ export class Band {
     clearTimeout(this.messageTimer)
     this.messageTimer = undefined
     this.message = message
+    // The shared board holds what's on the line, so news waits behind it.
+    if (message === undefined) {
+      this.shown.clearNotice()
+      this.sayNews()
+    } else {
+      this.shown.notice(message, { lasting: true })
+    }
+
     if (message !== undefined && !stay && this.messageTime > 0) {
       this.messageTimer = setTimeout(() => {
         this.messageTimer = undefined
@@ -362,9 +368,7 @@ export class Band {
           return
         }
 
-        this.message = undefined
-        this.sayNews()
-        this.changed()
+        this.say(undefined)
       }, this.messageTime)
       // A message waiting to clear never keeps tBand from quitting.
       this.messageTimer.unref()
@@ -382,14 +386,21 @@ export class Band {
     if (this.message === undefined) {
       this.say(message)
     } else {
-      this.waitingNews.push(message)
+      this.shown.notice(message, { wait: true })
     }
   }
 
+  /**
+  What `say` shows, and the news waiting for it to clear: the shared
+  `MessageBoard` keeps the queue (`notice(…, {wait: true})`) and the line
+  itself stays tBand's own.
+  */
+  private readonly shown = new MessageBoard()
+
   private sayNews(): void {
-    const next = this.waitingNews.shift()
-    if (next !== undefined) {
-      this.say(next)
+    const next = this.shown.current()
+    if (next?.kind === 'notice') {
+      this.say(next.text)
     }
   }
 
@@ -1910,7 +1921,7 @@ export class Band {
       this.say(`Wrote ${path.basename(file)}`)
       return file
     } catch (error) {
-      this.say(nothingSavedText(error, { file: path.basename(file) }))
+      this.say(nothingSavedText(error))
       return undefined
     } finally {
       this.bouncing = false

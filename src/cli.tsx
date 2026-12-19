@@ -20,7 +20,8 @@ import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
-import { detectTheme } from '@gfargo/tsoundkit/theme'
+import { soundHelpText } from '@gfargo/tsoundkit/help-text'
+import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { joinBand, type BandSync } from './band/sync.js'
@@ -101,7 +102,7 @@ import {
 } from './song/song.js'
 import type { RollSetting } from './ui/roll-layout.js'
 import { VIEWS } from './ui/views.js'
-import { setTheme, THEME_SETTINGS, type ThemeSetting } from './ui/theme.js'
+import { THEME_SETTINGS } from './ui/theme.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
 const cli = readFlags(
@@ -186,12 +187,11 @@ const cli = readFlags(
 
   Colors
     tBand reads the terminal's background and picks dark or light colours;
-    set "theme": "light" or "dark" in the settings file to choose. Set NO_COLOR to draw without colors. The playhead, lit keys
-    and the chosen item then show in reverse video instead.
+    set "theme": "light" or "dark" in the settings file to choose. Set
+    NO_COLOR to draw without colors. The playhead, lit keys and the chosen
+    item then show in reverse video instead.
 
-  Sound
-    tBand makes its own audio and streams it to a player on your PATH:
-    pacat or aplay on Linux, SoX (play) or ffmpeg anywhere.
+${soundHelpText('tBand')}
 `,
       {
         importMeta: import.meta,
@@ -673,8 +673,9 @@ checkTerminal(LAUNCH)
 
 // Ink, React and the screens load only now, to play: the commands above
 // print and quit without them, so they start in a fraction of the time.
-const [{ render }, { default: React }, { default: App, RENDER_OPTIONS }] =
-  await Promise.all([import('ink'), import('react'), import('./ui/app.js')])
+const [{ renderApp }, { default: React }, { default: App }] = await Promise.all(
+  [import('@gfargo/tsoundkit/start'), import('react'), import('./ui/app.js')]
+)
 
 let { latency } = options
 if (cli.flags.calibrate) {
@@ -768,21 +769,10 @@ const converter = new Converter(band, {
 
 // The colours: the theme setting, or on auto (the default) the terminal's
 // background, asked before Ink takes the terminal.
-setTheme(
-  await detectTheme({
-    setting: (options.theme as ThemeSetting | undefined) ?? 'auto',
-  })
-)
-
-// Ink asks the terminal about key-release support as soon as it starts,
-// before its input hook switches the terminal to raw mode. Switching early
-// keeps the terminal's answer from being echoed onto the screen.
-if (process.stdin.isTTY) {
-  process.stdin.setRawMode(true)
-}
+await applyTheme(options.theme)
 
 const frameRate = options.frameRate ?? DEFAULT_FRAME_RATE
-const app = render(
+const app = renderApp(
   <App
     band={band}
     converter={converter}
@@ -800,7 +790,8 @@ const app = render(
       }
     }}
   />,
-  { ...RENDER_OPTIONS, maxFps: frameRate }
+  // Ink quits on Ctrl+C.
+  { exitOnCtrlC: true, maxFps: frameRate }
 )
 
 /**
