@@ -379,7 +379,7 @@ yarn build    # compile to dist
 yarn dev      # recompile on change
 yarn test     # build, then run the tests
 yarn lint     # prettier and xo
-yarn screenshots  # retake the readme's screenshots (needs tmux; ffmpeg for the GIFs)
+yarn screenshots  # retake the readme's screenshots with tsoundkit-shots, from the scenes in scripts/scenes.mjs (needs tmux; ffmpeg for the GIFs)
 ```
 
 - `src/engine` is the synth: voices, the four track channels, effects and the frame-exact scheduler.
