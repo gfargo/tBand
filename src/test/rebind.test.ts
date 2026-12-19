@@ -1,15 +1,14 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import { inkKey, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { currentLayout, setLayout } from '../band/layout.js'
 import { readSettings } from '../settings.js'
 import { playFooter } from '../ui/app.js'
 import { helpSections } from '../ui/help.js'
 import { appKeysFor, BAND_KEYS, keyLabel, sharedAction } from '../ui/keys.js'
-import { inkKey } from './terminal.js'
 
 // One test file, so one process: the key map is changed here and nowhere
 // else. The layout goes first, as at start-up, and the keys are checked
@@ -62,7 +61,7 @@ test('a bound key works in a non-default layout and shows in the footer and help
 })
 
 test('the settings file keeps keys and playerBuffer, and a bad one is skipped', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const folder = temporaryFolder('tband-')
   const file = path.join(folder, 'settings.json')
   fs.writeFileSync(
     file,

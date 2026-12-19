@@ -3,6 +3,7 @@ import { syncPart } from '@gfargo/tsoundkit/sync'
 import { Box, render } from 'ink'
 import { render as renderTest } from 'ink-testing-library'
 import React from 'react'
+import { delay, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { BAR_TICKS, type RecordedEvent } from '../song/song.js'
 import App, { layersFooter, loopHints, MIN_COLUMNS } from '../ui/app.js'
@@ -17,12 +18,6 @@ import Header, {
 } from '../ui/header.js'
 import Keyboard, { fitLabels } from '../ui/keyboard.js'
 import { RATE } from './helpers.js'
-import { Keys, Screen } from './terminal.js'
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const show = async (
   band: Band,
@@ -30,8 +25,8 @@ const show = async (
   rows: number,
   keys: string[] = []
 ) => {
-  const screen = new Screen(columns, rows)
-  const input = new Keys()
+  const screen = new FakeScreen(columns, rows)
+  const input = new FakeKeys()
   const app = render(<App band={band} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
     stdin: input as unknown as NodeJS.ReadStream,
@@ -40,11 +35,11 @@ const show = async (
     exitOnCtrlC: false,
     patchConsole: false,
   })
-  await wait(50)
+  await delay(50)
   for (const key of keys) {
     input.press(key)
     // eslint-disable-next-line no-await-in-loop
-    await wait(30)
+    await delay(30)
   }
 
   const text = screen.last

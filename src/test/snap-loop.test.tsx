@@ -1,10 +1,10 @@
 import test from 'ava'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import type { EngineEvent } from '../engine/engine.js'
 import { BAR_TICKS, PPQ } from '../song/song.js'
 import { Controls } from '../ui/controls.js'
 import { advance, RATE, tap } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 const newBand = (undoNotes?: number) => {
   const band = new Band(

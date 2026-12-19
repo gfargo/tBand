@@ -1,18 +1,17 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import {
   appsNews,
   retempo,
   syncWords,
-  type SyncChange,
   type SyncGrid,
 } from '@gfargo/tsoundkit/sync'
+import { FakeSyncLink, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import type { AudioOutput } from '../audio/output.js'
 import { Autosaver } from '../band/autosave.js'
 import { Band } from '../band/band.js'
-import { BandSync, type SyncPort } from '../band/sync.js'
+import { BandSync } from '../band/sync.js'
 import type { EngineEvent } from '../engine/engine.js'
 import {
   loadSong,
@@ -27,55 +26,6 @@ A clock the test moves by hand, shared by the link and the output.
 */
 class Clock {
   time = 10
-}
-
-class FakeLink implements SyncPort {
-  sentTempos: number[] = []
-  closed = false
-  private readonly listeners = new Set<(change: SyncChange) => void>()
-
-  constructor(
-    private readonly clock: Clock,
-    public grid: SyncGrid,
-    public role: 'leader' | 'follower' = 'follower',
-    public apps: string[] = ['tdrums', 'tband']
-  ) {}
-
-  get now(): number {
-    return this.clock.time
-  }
-
-  setTempo(tempo: number): void {
-    this.sentTempos.push(tempo)
-    if (this.role !== 'leader') {
-      return
-    }
-
-    // A leader changes the grid itself, and hears its own change back.
-    this.grid = retempo(this.grid, tempo, this.now)
-    this.emit({ grid: this.grid, reason: 'tempo', app: 'tband' })
-  }
-
-  onChange(listener: (change: SyncChange) => void): () => void {
-    this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
-  }
-
-  close(): void {
-    this.closed = true
-  }
-
-  /**
-  Another app changes something.
-  */
-  emit(change: SyncChange): void {
-    this.grid = change.grid
-    for (const listener of this.listeners) {
-      listener(change)
-    }
-  }
 }
 
 /**
@@ -123,7 +73,7 @@ class FakeOutput implements AudioOutput {
 
 type Setup = {
   band: Band
-  link: FakeLink
+  link: FakeSyncLink
   output: FakeOutput
   clock: Clock
   sync: BandSync
@@ -143,12 +93,13 @@ const setUp = (
   tempo = 96
 ): Setup => {
   const clock = new Clock()
-  const link = new FakeLink(
-    clock,
-    { tempo: 120, beatsPerBar: 4, anchor: 3.3, ...grid },
+  const link = new FakeSyncLink({
+    grid: { anchor: 3.3, ...grid },
     role,
-    role === 'leader' ? ['tband'] : ['tdrums', 'tband']
-  )
+    apps: role === 'leader' ? ['tband'] : ['tdrums', 'tband'],
+    self: 'tband',
+    now: () => clock.time,
+  })
   const band = new Band(RATE, { ...newSong(), tempo })
   const output = new FakeOutput(clock)
   band.output = output
@@ -206,13 +157,13 @@ test('following takes the grid tempo, without sending it back', (t) => {
   const { band, link } = setUp({ tempo: 117.3 })
   t.is(band.song.tempo, 117.3)
   t.is(band.engine.tempo, 117.3)
-  t.deepEqual(link.sentTempos, [])
+  t.deepEqual(link.tempos, [])
 })
 
 test('leading keeps the song tempo', (t) => {
   const { band, link } = setUp({ tempo: 96 }, 'leader')
   t.is(band.song.tempo, 96)
-  t.deepEqual(link.sentTempos, [])
+  t.deepEqual(link.tempos, [])
 })
 
 test('play starts on the next grid bar, as heard through the output', (t) => {
@@ -296,26 +247,26 @@ test('recording from nothing starts the loop on a grid bar', (t) => {
 test('a local tempo change goes to the other apps', (t) => {
   const { band, link } = setUp()
   band.setTempo(110)
-  t.deepEqual(link.sentTempos, [110])
+  t.deepEqual(link.tempos, [110])
   band.setTempo(band.song.tempo + 5)
-  t.deepEqual(link.sentTempos, [110, 115])
+  t.deepEqual(link.tempos, [110, 115])
 })
 
 test('a leader hears its own change back without passing it on again', (t) => {
   const { band, link } = setUp({ tempo: 96 }, 'leader')
   band.setTempo(100)
-  t.deepEqual(link.sentTempos, [100])
+  t.deepEqual(link.tempos, [100])
   t.is(band.song.tempo, 100)
   t.is(link.grid.tempo, 100)
 })
 
 test('opening a song with its own tempo passes it on', (t) => {
   const { band, link } = setUp()
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'x.json')
   saveSong({ ...newSong(), tempo: 88 }, file)
   band.load(file)
-  t.deepEqual(link.sentTempos, [88])
+  t.deepEqual(link.tempos, [88])
   fs.rmSync(directory, { recursive: true })
 })
 
@@ -330,7 +281,7 @@ test('a tempo from another app applies without going back, on the beat', (t) => 
   link.emit({ grid, reason: 'tempo', app: 'tdrums' })
   t.is(band.song.tempo, 132)
   t.is(band.engine.tempo, 132)
-  t.deepEqual(link.sentTempos, [])
+  t.deepEqual(link.tempos, [])
   t.regex(band.message ?? '', /tdrums set the tempo to 132/v)
   const from = clock.time + 0.3
   setup.run(4)
@@ -348,7 +299,7 @@ test('a tempo from another app applies without going back, on the beat', (t) => 
 
 test('a tempo from another app is saved like any other', async (t) => {
   const { band, link, clock } = setUp()
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   band.file = path.join(directory, 'jam.json')
   const autosaver = new Autosaver(band, { delay: 10 })
   band.looper.addLayer(0, [kick(0)], 384)
@@ -376,7 +327,7 @@ test('a tempo past what tBand plays leaves its bars alone and says so', (t) => {
   })
   t.is(band.song.tempo, 240)
   t.false(sync.inTime)
-  t.deepEqual(link.sentTempos, [])
+  t.deepEqual(link.tempos, [])
   t.is(sync.nearestBar(band.engine.frame), undefined)
   t.regex(band.shownProblem() ?? '', /can't keep in time/v)
   t.is(sync.status(40), 'sync: out of time')
@@ -432,7 +383,7 @@ test('closing leaves the link and stops listening', (t) => {
   sync.close()
   t.true(link.closed)
   band.setTempo(130)
-  t.deepEqual(link.sentTempos, [])
+  t.deepEqual(link.tempos, [])
   t.is(band.looper.barClock, undefined)
 })
 

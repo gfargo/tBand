@@ -2,6 +2,7 @@ import test from 'ava'
 import { syncPart } from '@gfargo/tsoundkit/sync'
 import { render } from 'ink'
 import React from 'react'
+import { delay, inkKey, FakeKeys, FakeScreen } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import App, {
   MIN_COLUMNS,
@@ -17,12 +18,6 @@ import { HELP_SECTIONS } from '../ui/help.js'
 import { PADS } from '../drums/pads.js'
 import { BAR_TICKS } from '../song/song.js'
 import { advance, RATE } from './helpers.js'
-import { inkKey, Keys, Screen } from './terminal.js'
-
-const wait = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const show = async (
   columns: number,
@@ -30,8 +25,8 @@ const show = async (
   keys: string[] = [],
   sync?: AppProps['sync']
 ) => {
-  const screen = new Screen(columns, rows)
-  const input = new Keys()
+  const screen = new FakeScreen(columns, rows)
+  const input = new FakeKeys()
   const band = new Band(RATE)
   const app = render(<App band={band} sync={sync} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
@@ -41,12 +36,12 @@ const show = async (
     exitOnCtrlC: false,
     patchConsole: false,
   })
-  await wait(50)
+  await delay(50)
   for (const key of keys) {
     input.press(key)
     // Keys go in one at a time, each after the screen has caught up.
     // eslint-disable-next-line no-await-in-loop
-    await wait(30)
+    await delay(30)
   }
 
   const text = screen.last
@@ -101,10 +96,10 @@ test.serial(
 Draw the app for a band set up by the test, until `unmount`.
 */
 const mount = (band: Band, sync?: AppProps['sync']) => {
-  const screen = new Screen(100, 30)
+  const screen = new FakeScreen(100, 30)
   const app = render(<App band={band} sync={sync} />, {
     stdout: screen as unknown as NodeJS.WriteStream,
-    stdin: new Keys() as unknown as NodeJS.ReadStream,
+    stdin: new FakeKeys() as unknown as NodeJS.ReadStream,
     stderr: screen as unknown as NodeJS.WriteStream,
     debug: true,
     exitOnCtrlC: false,
@@ -115,7 +110,7 @@ const mount = (band: Band, sync?: AppProps['sync']) => {
     The header and the loop line, once the screen has caught up.
     */
     async top() {
-      await wait(100)
+      await delay(100)
       return lines(screen.last).slice(0, 2)
     },
     unmount() {
@@ -420,7 +415,7 @@ test.serial('a clear question stays until the next key', async (t) => {
   const controls = new Controls({ band })
   controls.handleInput('\\', inkKey())
   t.regex(band.message ?? '', /again to clear the drums track/v)
-  await wait(60)
+  await delay(60)
   t.regex(band.message ?? '', /again to clear the drums track/v)
   t.is(controls.getState().confirm, 'track')
   // Another key drops the clear, and its question with it.
@@ -475,8 +470,8 @@ test.serial(
 test.serial(
   'a long song name stays on its line on the Song screen',
   async (t) => {
-    const screen = new Screen(60, 20)
-    const input = new Keys()
+    const screen = new FakeScreen(60, 20)
+    const input = new FakeKeys()
     const band = new Band(RATE)
     band.song.name =
       'A very long song name that goes on and on past the edge of the window'
@@ -488,7 +483,7 @@ test.serial(
       exitOnCtrlC: false,
       patchConsole: false,
     })
-    await wait(50)
+    await delay(50)
     const shown = lines(screen.last)
     app.unmount()
     const title = shown.findIndex((line) => line.includes('Song A very long'))
@@ -500,8 +495,8 @@ test.serial(
 test.serial(
   'a problem shows with ! until Esc, and is kept for the help',
   async (t) => {
-    const screen = new Screen(80, 24)
-    const input = new Keys()
+    const screen = new FakeScreen(80, 24)
+    const input = new FakeKeys()
     const band = new Band(RATE)
     band.problem('No sound: install SoX', { id: 'sound' })
     const app = render(<App band={band} />, {
@@ -512,10 +507,10 @@ test.serial(
       exitOnCtrlC: false,
       patchConsole: false,
     })
-    await wait(50)
+    await delay(50)
     t.regex(screen.last, /^ ! No sound: install SoX/mv)
     input.press('\u{1B}')
-    await wait(80)
+    await delay(80)
     t.notRegex(screen.last, /! No sound/v)
     app.unmount()
     // The help's notes list it still.

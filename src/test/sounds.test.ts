@@ -1,9 +1,9 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { writeKit } from '../convert/kit.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
@@ -94,7 +94,7 @@ test('values in a song that can’t be used come from the library sound', (t) =>
 })
 
 test('a song with a bad value still plays', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-sound-'))
+  const directory = temporaryFolder('tband-sound-')
   const file = path.join(directory, 'broken.json')
   fs.writeFileSync(file, brokenSong())
   const band = new Band(RATE)
@@ -113,7 +113,7 @@ test('a song with a bad value still plays', (t) => {
 })
 
 test('a saved kit with bad values loads with the library’s', (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-kits-'))
+  const home = temporaryFolder('tband-kits-')
   const previous = process.env['XDG_CONFIG_HOME']
   process.env['XDG_CONFIG_HOME'] = home
   try {
@@ -152,7 +152,7 @@ test('a saved kit with bad values loads with the library’s', (t) => {
 A folder with a kick.wav in it, for a --samples kit.
 */
 const sampleFolder = (): string => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-samples-'))
+  const directory = temporaryFolder('tband-samples-')
   const kick = Float32Array.from({ length: 2000 }, (_, index) =>
     Math.sin(index / 9)
   )
@@ -225,7 +225,7 @@ test('a song made with --samples plays its own kit when opened again', (t) => {
 })
 
 test('a --samples file too long or not a WAV is skipped with a reason', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-samples-'))
+  const directory = temporaryFolder('tband-samples-')
   try {
     // 21 seconds at 8 kHz: past the 20 a one-shot may last.
     fs.writeFileSync(

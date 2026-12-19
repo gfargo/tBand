@@ -1,9 +1,9 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { readSettings } from '../settings.js'
 import {
@@ -17,8 +17,6 @@ import {
 import { SONG_ITEMS } from '../ui/song-items.js'
 import Help from '../ui/help.js'
 import { advance, RATE, tap } from './helpers.js'
-
-const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
 
 const recordTwoHits = (band: Band) => {
   band.setTempo(120)
@@ -111,7 +109,7 @@ test('a saved song keeps its own grid; one that names none takes the default', (
 })
 
 test('a song opened in the app without a grid takes the kept one', (t) => {
-  const directory = temporary()
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'old.json')
   saveSong(newSong(), file)
   const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<
@@ -130,7 +128,7 @@ test('a song opened in the app without a grid takes the kept one', (t) => {
 })
 
 test('the settings file keeps a grid, and one tBand cannot use is skipped', (t) => {
-  const file = path.join(temporary(), 'settings.json')
+  const file = path.join(temporaryFolder('tband-'), 'settings.json')
   fs.writeFileSync(file, JSON.stringify({ quantize: '1/32', tempo: 100 }))
   t.deepEqual(readSettings(file).values, { quantize: '1/32', tempo: 100 })
 

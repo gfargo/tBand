@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { keyLabels, playForKey } from '../band/layout.js'
 import { songToMidi } from '../song/export.js'
@@ -72,7 +72,7 @@ test('songs survive a save and a load', (t) => {
   t.is(parsed.tracks[0]!.layers[0]!.events.length, 2)
   // Pass numbers belong to a session, so a loaded song plays everything.
   t.is(parsed.tracks[0]!.layers[0]!.events[0]!.cycle, -1)
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'song.json')
   saveSong(song, file)
   t.is(loadSong(file).tracks[1]!.layers[0]!.events[0]!.notes![0], 36)
@@ -172,7 +172,7 @@ test('MIDI export leaves out muted tracks, and the rest while one is soloed', (t
 })
 
 test('a MIDI export from the Song screen never writes over another file', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const band = new Band(44_100, recorded())
   const file = path.join(directory, 'take.mid')
   t.is(band.exportMidi(file), file)
@@ -183,9 +183,7 @@ test('a MIDI export from the Song screen never writes over another file', (t) =>
 
 test('a new jam never takes the name of a saved song', (t) => {
   const before = process.env['XDG_CONFIG_HOME']
-  process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'tband-')
-  )
+  process.env['XDG_CONFIG_HOME'] = temporaryFolder('tband-')
   try {
     const now = new Date(2026, 11, 12, 4, 45, 7)
     const first = jamName(now)
@@ -206,9 +204,7 @@ test('a new jam never takes the name of a saved song', (t) => {
 
 test('opening another song saves the one being played first', (t) => {
   const before = process.env['XDG_CONFIG_HOME']
-  process.env['XDG_CONFIG_HOME'] = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'tband-')
-  )
+  process.env['XDG_CONFIG_HOME'] = temporaryFolder('tband-')
   try {
     saveSong({ ...recorded(), name: 'Other' }, songFile('Other'))
     const band = new Band(44_100, { ...recorded(), name: 'Jam A' })
@@ -237,7 +233,7 @@ test('songs named in another script get files of their own', (t) => {
 })
 
 test('a save that fails leaves the old song whole', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'song.json')
   saveSong(recorded(), file)
   const before = fs.readFileSync(file, 'utf8')

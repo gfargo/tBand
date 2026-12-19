@@ -4,13 +4,13 @@ import {
   unexpectedKeyDifferences,
 } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import { BAR_TICKS } from '../song/song.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { APP_KEYS, BAND_KEYS, sharedAction } from '../ui/keys.js'
 import { RATE } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 test("tBand's keys differ from the shared ones only as tSoundKit lists", (t) => {
   const unexpected = unexpectedKeyDifferences('tband', BAND_KEYS, APP_KEYS)

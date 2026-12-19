@@ -1,12 +1,12 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test, { type ExecutionContext } from 'ava'
 import type { Renderer } from '@gfargo/tsoundkit/stream'
+import { delay, eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { soundState } from '../ui/app.js'
 import { openOutput } from '../audio/output.js'
 
-const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-players-'))
+const directory = temporaryFolder('tband-players-')
 
 /**
 Fake players, small sh scripts: they read raw audio on stdin like the real
@@ -63,23 +63,6 @@ class Engine implements Renderer {
   }
 }
 
-const sleep = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-/**
-Wait until `done` is true or `ms` pass: on a busy machine the players take a
-while to start.
-*/
-const until = async (done: () => boolean, ms: number) => {
-  const deadline = Date.now() + ms
-  while (!done() && Date.now() < deadline) {
-    // eslint-disable-next-line no-await-in-loop
-    await sleep(25)
-  }
-}
-
 const bytesRead = (file: string) => {
   try {
     return fs.statSync(file).size
@@ -130,7 +113,9 @@ test('a player that stops is started again, and tBand says so', async (t) => {
   t.is(output.kind, 'stream')
   t.is(output.name, name)
   t.deepEqual(problems, [])
-  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
+  await eventually(() => notices.length > 0 && bytesRead(file) > 0, {
+    ms: 5000,
+  })
   t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
   t.deepEqual(told, [])
   t.true(bytesRead(file) > 0)
@@ -150,7 +135,9 @@ test('--latency holds for a player that is started again', async (t) => {
   const { latency } = output
   // The lead plus the override, not the 0.05 a --stream player gets.
   t.true(latency > 0.25 && latency < 0.3, String(latency))
-  await until(() => notices.length > 0 && bytesRead(file) > 0, 5000)
+  await eventually(() => notices.length > 0 && bytesRead(file) > 0, {
+    ms: 5000,
+  })
   t.deepEqual(notices, [`${name} stopped (SIGTERM) and started again`])
   t.is(output.latency, latency)
   output.close()
@@ -161,7 +148,7 @@ test('when no player will start again, tBand says so and keeps time', async (t) 
     t,
     command('once', marker('none'), '0.8')
   )
-  await until(() => told.length > 0, 5000)
+  await eventually(() => told.length > 0, { ms: 5000 })
   t.deepEqual(notices, [])
   t.deepEqual(told, [
     `${name} stopped (SIGTERM) and no other player started, so there's no sound`,
@@ -170,7 +157,7 @@ test('when no player will start again, tBand says so and keeps time', async (t) 
   // The header says the player gave up, and which one it was.
   t.deepEqual(soundState({ output }), { failed: true, player: name })
   const { frame } = engine
-  await sleep(100)
+  await delay(100)
   t.true(engine.frame > frame)
   output.close()
 })
@@ -185,7 +172,7 @@ test('a player that fails to start gives its reason, and tBand stays silent', as
   // None started: the header says failed, not "no player".
   t.deepEqual(soundState({ output }), { failed: true })
   const { frame } = engine
-  await sleep(100)
+  await delay(100)
   t.true(engine.frame > frame)
 })
 

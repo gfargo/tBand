@@ -1,19 +1,11 @@
 import test from 'ava'
+import { peakOf } from '@gfargo/tsoundkit/testing'
 import { Engine } from '../engine/engine.js'
 import { TrackChannel } from '../engine/track.js'
 import { TRACK_KINDS } from '../engine/patch.js'
 import { drumSounds } from '../sounds/drums.js'
 import { LIBRARY } from '../sounds/library.js'
 import { RATE } from './helpers.js'
-
-const peak = (audio: Float32Array) => {
-  let max = 0
-  for (const value of audio) {
-    max = Math.max(max, Math.abs(value))
-  }
-
-  return max
-}
 
 for (const kind of TRACK_KINDS) {
   test(`every ${kind} kit makes clean sound`, (t) => {
@@ -45,7 +37,7 @@ for (const kind of TRACK_KINDS) {
         audio.some((value) => Number.isNaN(value)),
         sound.name
       )
-      const level = peak(audio)
+      const level = peakOf(audio)
       t.true(level > 0.02, `${sound.name} is silent`)
       t.true(level <= 1, `${sound.name} clips`)
     }
@@ -171,7 +163,7 @@ test('a whole band played hard stays under full scale', (t) => {
   }
 
   const audio = engine.render(RATE)
-  const loudest = peak(audio)
+  const loudest = peakOf(audio)
   t.true(loudest <= 0.9, String(loudest))
   t.true(loudest > 0.5, String(loudest))
 })

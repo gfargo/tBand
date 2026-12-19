@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import process from 'node:process'
 import path from 'node:path'
 import test from 'ava'
+import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import {
   hasNotes,
@@ -21,7 +21,7 @@ test('a new jam saves to the songs folder', (t) => {
 })
 
 test('a song opened from a file saves back to that file', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'x.json')
   saveSong({ ...newSong(), name: 'Here', tempo: 97 }, file)
 
@@ -34,11 +34,6 @@ test('a song opened from a file saves back to that file', (t) => {
   fs.rmSync(directory, { recursive: true })
 })
 
-const pause = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 test('a message clears itself, but not a newer one', async (t) => {
   const band = new Band(RATE, newSong(), { messageTime: 60 })
   let changes = 0
@@ -47,12 +42,12 @@ test('a message clears itself, but not a newer one', async (t) => {
   })
   band.say('Silenced')
   t.is(band.message, 'Silenced')
-  await pause(40)
+  await delay(40)
   band.say('Tempo 120')
-  await pause(40)
+  await delay(40)
   // The first message's time is up, and the newer one is still there.
   t.is(band.message, 'Tempo 120')
-  await pause(60)
+  await delay(60)
   t.is(band.message, undefined)
   t.is(changes, 3)
 })
@@ -60,10 +55,10 @@ test('a message clears itself, but not a newer one', async (t) => {
 test('a message that stays waits for the next one', async (t) => {
   const band = new Band(RATE, newSong(), { messageTime: 30 })
   band.say('No sound: nothing to play it', { stay: true })
-  await pause(80)
+  await delay(80)
   t.is(band.message, 'No sound: nothing to play it')
   band.say('Tempo 120')
-  await pause(80)
+  await delay(80)
   t.is(band.message, undefined)
 })
 
@@ -126,7 +121,7 @@ test("tapped tempos stay in tBand's range", (t) => {
 A band with its own song file and another song saved beside it.
 */
 const bandWithAnother = () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const other = path.join(directory, 'other.json')
   saveSong({ ...newSong(), name: 'Other' }, other)
   const band = new Band(RATE, { ...newSong(), name: 'Take' })
@@ -211,7 +206,7 @@ test('a problem stays until Esc, behind newer messages, and the help keeps it', 
 })
 
 test('a bounce never writes over a WAV that is there, and says so', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tband-'))
+  const directory = temporaryFolder('tband-')
   const file = path.join(directory, 'loop.wav')
   fs.writeFileSync(file, 'mine')
   const band = new Band(RATE)

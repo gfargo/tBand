@@ -1,5 +1,6 @@
 import test from 'ava'
 import { keyClashes, SHARED_KEYS } from '@gfargo/tsoundkit/keymap'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import {
   keyAt,
@@ -15,7 +16,6 @@ import { Controls } from '../ui/controls.js'
 import { helpSections } from '../ui/help.js'
 import { appKeysFor, BAND_KEYS } from '../ui/keys.js'
 import { RATE } from './helpers.js'
-import { inkKey } from './terminal.js'
 
 /**
 Play with a layout for one test, and go back to QWERTY after.
