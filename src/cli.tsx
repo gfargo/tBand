@@ -10,7 +10,11 @@ import {
   rangeCheck,
 } from '@gfargo/tsoundkit/settings'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
-import { writeNewFile } from '@gfargo/tsoundkit/midi'
+import {
+  exportTarget,
+  writeExportFile,
+  type ExportTarget,
+} from '@gfargo/tsoundkit/export-file'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -492,25 +496,25 @@ switch (command) {
     // A file named on the command line is written over, as asked. One named
     // after the song keeps a file already there: the new one gets a number
     // on the end instead, as an export from the app does.
-    const base = fileSlug(song.name, 'untitled')
-    let file = path.resolve(
-      rest[0] ?? path.join(options.exportFolder ?? '', `${base}.wav`)
-    )
+    const target = exportTarget({
+      named: rest[0],
+      // A file named here is written over, as asked.
+      force: true,
+      folder: options.exportFolder,
+      name: fileSlug(song.name, 'untitled'),
+      stamp: false,
+    })
+    const { file } = target as ExportTarget
     const midi = extension === '.mid'
     const passes = passesFlag ?? (midi ? 1 : 2)
     try {
       const bytes = midi
         ? songToMidi(song, passes)
         : encodeWav(bounceSong(song, SAMPLE_RATE, passes), SAMPLE_RATE, 2)
-      if (rest[0] === undefined) {
-        // As the export from the app does: the exportFolder setting, made if
-        // it isn't there yet, else the folder you're in.
-        const folder = path.resolve(options.exportFolder ?? process.cwd())
-        fs.mkdirSync(folder, { recursive: true })
-        file = writeNewFile(folder, base, '.wav', bytes)
-      } else {
-        fs.writeFileSync(file, bytes)
-      }
+      // With no file named, as the export from the app does: the
+      // exportFolder setting, made if it isn't there yet, else the folder
+      // you're in.
+      writeExportFile(target as ExportTarget, bytes)
     } catch (error) {
       fail(`Couldn't write ${file}: ${(error as Error).message}`)
     }

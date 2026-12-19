@@ -105,7 +105,7 @@ test('saving as you go writes the whole song and leaves no stray file', (t) => {
   autosaver.stop()
 })
 
-test('a save that fails says so, stays said and stops saving', async (t) => {
+test('a save that fails says so until a save works, and keeps trying', async (t) => {
   const directory = temporary()
   // A file where the folder should be, so nothing can be written.
   const blocked = path.join(directory, 'blocked')
@@ -117,14 +117,14 @@ test('a save that fails says so, stays said and stops saving', async (t) => {
   await wait(40)
   await autosaver.settled()
   t.regex(band.shownProblem() ?? '', /^Couldn't save: /v)
-  // Once the folder could be made, nothing more is tried.
+  // Once the folder can be made, the next change is saved and the problem goes.
   fs.rmSync(blocked)
   band.setTempo(130)
   await wait(40)
   await autosaver.settled()
-  t.false(fs.existsSync(band.file))
-  t.is(autosaver.saves, 0)
-  t.regex(band.shownProblem() ?? '', /^Couldn't save: /v)
+  t.true(fs.existsSync(band.file))
+  t.is(autosaver.saves, 1)
+  t.notRegex(band.shownProblem() ?? '', /^Couldn't save: /v)
   autosaver.stop()
 })
 

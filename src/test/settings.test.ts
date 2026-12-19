@@ -152,7 +152,7 @@ test('volumes and the export folder are read and checked', (t) => {
     values: { volume: 0.5, clickVolume: 0, exportFolder: folder },
     problems: [],
   })
-  write(file, { volume: 1.5, clickVolume: -1, exportFolder: 'exports' })
+  write(file, { volume: 1.5, clickVolume: -1, exportFolder: ' ' })
   const { values, problems } = readSettings(file, 'linux')
   t.deepEqual(values, {})
   t.deepEqual(
@@ -160,8 +160,19 @@ test('volumes and the export folder are read and checked', (t) => {
     [
       '"volume" in FILE must be a number from 0 to 1, so it was skipped',
       '"clickVolume" in FILE must be a number from 0 to 1, so it was skipped',
-      '"exportFolder" in FILE must be a full path, starting from the top of the disk, so it was skipped',
+      '"exportFolder" in FILE is empty, so it was skipped',
     ]
+  )
+  // ~ and a path relative to the settings file are taken, as in every app.
+  write(file, { exportFolder: '~/Music' })
+  t.is(
+    readSettings(file, 'linux').values.exportFolder,
+    path.join(os.homedir(), 'Music')
+  )
+  write(file, { exportFolder: 'exports' })
+  t.is(
+    readSettings(file, 'linux').values.exportFolder,
+    path.join(path.dirname(file), 'exports')
   )
 })
 
