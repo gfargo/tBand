@@ -430,7 +430,23 @@ test('a file that can’t be read says why', (t) => {
     message: 'The file ends in the middle of a track',
   })
   t.throws(() => readMidi(smf(96, [0x00, 0x3c, 0x40])), {
-    message: "The file's events don't make sense",
+    message: /^The file's events don't make sense/v,
+  })
+})
+
+test('a file that is too big, or has too many notes, is refused', (t) => {
+  const big = new Uint8Array(17 * 1024 * 1024)
+  big.set(smf(96, [0x00, 0xff, 0x2f, 0x00]))
+  t.throws(() => readMidi(big), { message: /too big to read as MIDI/v })
+  // Over a million note-ons, each a tick apart, in running status.
+  const notes = Array.from({ length: 1_000_001 }, (_, index) => [
+    0x01,
+    ...(index === 0 ? [0x90] : []),
+    index % 128,
+    0x40,
+  ]).flat()
+  t.throws(() => readMidi(smf(96, notes)), {
+    message: /more than 1,000,000 notes/v,
   })
 })
 

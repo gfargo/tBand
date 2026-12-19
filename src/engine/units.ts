@@ -2,6 +2,7 @@
 Real-time building blocks: envelopes, oscillators, filters, LFOs and
 effects. Each one processes a sample at a time and keeps its own state.
 */
+import { blep } from '@gfargo/tsoundkit/synth'
 import type { Envelope, FilterMode, LfoWave, Wave } from './patch.js'
 
 const TAU = Math.PI * 2
@@ -114,24 +115,6 @@ export class Adsr {
   }
 }
 
-/**
-PolyBLEP correction: rounds off the jump in a saw or square so it doesn't
-alias into a harsh fizz.
-*/
-const polyBlep = (phase: number, increment: number): number => {
-  if (phase < increment) {
-    const t = phase / increment
-    return t + t - t * t - 1
-  }
-
-  if (phase > 1 - increment) {
-    const t = (phase - 1) / increment
-    return t * t + t + t + 1
-  }
-
-  return 0
-}
-
 export class Osc {
   phase = 0
   private triangle = 0
@@ -163,7 +146,7 @@ export class Osc {
       }
 
       case 'saw': {
-        value = 2 * phase - 1 - polyBlep(phase, increment)
+        value = 2 * phase - 1 - blep(phase, increment)
         break
       }
 
@@ -171,20 +154,20 @@ export class Osc {
       case 'pulse': {
         const width = wave === 'square' ? 0.5 : pulseWidth
         value = phase < width ? 1 : -1
-        value += polyBlep(phase, increment)
+        value += blep(phase, increment)
         let shifted = phase + 1 - width
         shifted -= Math.floor(shifted)
-        value -= polyBlep(shifted, increment)
+        value -= blep(shifted, increment)
         break
       }
 
       case 'triangle': {
         // Integrate a band-limited square: no harsh corners.
         let square = phase < 0.5 ? 1 : -1
-        square += polyBlep(phase, increment)
+        square += blep(phase, increment)
         let shifted = phase + 0.5
         shifted -= Math.floor(shifted)
-        square -= polyBlep(shifted, increment)
+        square -= blep(shifted, increment)
         this.triangle = increment * 4 * square + (1 - increment) * this.triangle
         value = this.triangle
         break

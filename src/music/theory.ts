@@ -2,6 +2,7 @@
 Keys, scales and chords. Everything here works in MIDI note numbers
 (60 = middle C) and pitch classes (0 = C ... 11 = B).
 */
+import { NOTE_NAMES } from '@gfargo/tsoundkit/instrument'
 
 export type Mode = 'major' | 'minor'
 
@@ -100,20 +101,6 @@ export const degreeOf = (note: number, key: Key): number => {
   return DIATONIC[key.mode].indexOf(pitchClass)
 }
 
-const SHARP_NAMES = [
-  'C',
-  'C#',
-  'D',
-  'D#',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'G#',
-  'A',
-  'A#',
-  'B',
-] as const
 const FLAT_NAMES = [
   'C',
   'Db',
@@ -141,7 +128,7 @@ export const usesFlats = (key: Key): boolean => {
 }
 
 export const pitchName = (pitchClass: number, flats: boolean): string =>
-  (flats ? FLAT_NAMES : SHARP_NAMES)[((pitchClass % 12) + 12) % 12]!
+  (flats ? FLAT_NAMES : NOTE_NAMES)[((pitchClass % 12) + 12) % 12]!
 
 export const noteName = (note: number, flats = false): string =>
   `${pitchName(note, flats)}${Math.floor(note / 12) - 1}`
@@ -163,7 +150,7 @@ export const parseKey = (text: string): Key | undefined => {
 
   const { groups } = match
   const letter = groups['letter']!.toUpperCase()
-  let root = SHARP_NAMES.indexOf(letter as (typeof SHARP_NAMES)[number])
+  let root = NOTE_NAMES.indexOf(letter as (typeof NOTE_NAMES)[number])
   const { accidental } = groups
   if (accidental === '#' || accidental === '♯') {
     root += 1
