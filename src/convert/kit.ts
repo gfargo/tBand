@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeFileAtomic } from '@gfargo/tsoundkit/autosave'
+import { loadSample } from '@gfargo/tsoundkit/drums'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { DrumHit } from '../analysis/drums.js'
 import { PADS, type PadId } from '../drums/pads.js'
@@ -115,7 +117,8 @@ export const makeKit = (
 }
 
 /**
-Write a made kit as a folder of WAVs named the way `--samples` expects.
+Write a made kit as a folder of WAVs named the way `--samples` expects,
+each in one step, so a kit stopped part way never leaves half a file.
 */
 export const writeKit = (
   kit: MadeKit,
@@ -131,9 +134,85 @@ export const writeKit = (
     }
 
     const file = path.join(directory, `${pad.aliases[0]}.wav`)
-    fs.writeFileSync(file, encodeWav(sample, rate, 1))
+    writeFileAtomic(file, encodeWav(sample, rate, 1))
     written.push(file)
   }
 
   return written
+}
+
+export type KitInput = {
+  hits: readonly DrumHit[]
+  audio: Float32Array
+  rate: number
+  analysisRate: number
+  /**
+  The kit's folder of WAVs.
+  */
+  directory: string
+  /**
+  The kit's own file, and what goes in it, written once its WAVs are, so
+  the kit list never names a kit whose sounds aren't there yet.
+  */
+  file: string
+  text: string
+}
+
+export type BuiltKit = {
+  /**
+  The pad each hit plays in the new kit, in hit order.
+  */
+  pads: PadId[]
+  /**
+  The pads that got a sample, in pad order.
+  */
+  made: PadId[]
+  /**
+  Each made pad's sound as a drum pad plays it, read back from its WAV as
+  `--samples` reads a kit.
+  */
+  sounds: Partial<Record<PadId, Float32Array>>
+  /**
+  The WAVs that couldn't be read back.
+  */
+  problems: string[]
+}
+
+/**
+Make a kit from a recording's hits, write it, and read it back ready to
+play: everything the "kit" target does but putting it on the track. The
+Convert screen runs it on the worker thread (the `makeKit` job), so the
+keys and the sound go on while the files are written.
+*/
+export const buildKit = ({
+  hits,
+  audio,
+  rate,
+  analysisRate,
+  directory,
+  file,
+  text,
+}: KitInput): BuiltKit => {
+  const kit = makeKit(hits, audio, rate, analysisRate)
+  writeKit(kit, directory, rate)
+  writeFileAtomic(file, text)
+  const made: PadId[] = []
+  const sounds: Partial<Record<PadId, Float32Array>> = {}
+  const problems: string[] = []
+  for (const pad of PADS) {
+    const sample = kit.samples[pad.id]
+    if (sample === undefined) {
+      continue
+    }
+
+    made.push(pad.id)
+    const name = `${pad.aliases[0]}.wav`
+    try {
+      sounds[pad.id] = loadSample(path.join(directory, name))
+    } catch (error) {
+      problems.push(`${name}: ${(error as Error).message}`)
+    }
+  }
+
+  return { pads: kit.pads, made, sounds, problems }
 }

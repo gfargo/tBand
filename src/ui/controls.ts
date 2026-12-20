@@ -104,9 +104,9 @@ export type ControlsState = {
   */
   readonly pad: PadId
   /**
-  A clear or a delete waiting for a second press.
+  A clear, a delete or a quit waiting for a second press.
   */
-  readonly confirm: 'track' | 'all' | 'layer' | 'scene' | undefined
+  readonly confirm: 'track' | 'all' | 'layer' | 'scene' | 'quit' | undefined
   /**
   The list of saved songs, while it's open on the Song screen.
   */
@@ -137,7 +137,19 @@ export type ConvertControls = {
   Esc while it works: stop it. Returns whether there was anything to stop.
   */
   readonly cancel?: () => boolean
+  /**
+  What quitting now would lose: a take being recorded, or a conversion
+  under way. Ctrl+C asks first while it says either.
+  */
+  readonly activity?: () => 'recording' | 'converting' | undefined
 }
+
+/**
+What Ctrl+C says while the Convert screen is recording or converting: one
+more Ctrl+C quits, and anything else keeps working.
+*/
+export const quitQuestion = (activity: 'recording' | 'converting'): string =>
+  `${activity === 'recording' ? 'Recording' : 'Converting'}. Ctrl+C again quits`
 
 export type ControlsOptions = {
   readonly band: Band
@@ -408,6 +420,10 @@ export class Controls {
       input,
       key.delete ? { ...key, shift: true } : key
     )
+    if (sharedAction(press) === 'quit') {
+      return 'quit'
+    }
+
     if (press.ctrl || press.meta) {
       return undefined
     }
@@ -1016,7 +1032,7 @@ export class Controls {
       }
 
       case 'quit': {
-        this.onQuit?.()
+        this.quit(press.type)
         break
       }
     }
@@ -1073,6 +1089,29 @@ export class Controls {
       () => {
         band.deleteLayer(index)
         this.set({ layer: Math.min(index, this.newestLayer()) })
+      },
+      type
+    )
+  }
+
+  /**
+  Ctrl+C: quit at once, unless the Convert screen is recording or
+  converting, which quitting would drop. Then ask first, as tSampler does
+  with a take it hasn't saved: a second Ctrl+C quits, and any other key, or
+  three seconds, takes the question back and the work goes on.
+  */
+  private quit(type: KeyPress['type']): void {
+    const activity = this.convert?.activity?.()
+    if (activity === undefined) {
+      this.onQuit?.()
+      return
+    }
+
+    this.ask(
+      'quit',
+      quitQuestion(activity),
+      () => {
+        this.onQuit?.()
       },
       type
     )

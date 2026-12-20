@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
-import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { delay, eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { detectHits } from '../analysis/drums.js'
@@ -10,9 +10,9 @@ import { segmentNotes } from '../analysis/notes.js'
 import { prepare } from '../analysis/prepare.js'
 import { Band } from '../band/band.js'
 import { analyse } from '../convert/analyse.js'
-import { Converter } from '../convert/converter.js'
+import { Converter, type ConvertWorker } from '../convert/converter.js'
 import { convertJobs } from '../convert/jobs.js'
-import { makeKit } from '../convert/kit.js'
+import { buildKit, makeKit } from '../convert/kit.js'
 import {
   fitRecording,
   hitsToEvents,
@@ -23,6 +23,8 @@ import {
 import { KITS } from '../drums/kits.js'
 import type { PadId } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
+import { drumSounds } from '../sounds/drums.js'
+import { kitsDirectory } from '../sounds/user-kits.js'
 import { BAR_TICKS } from '../song/song.js'
 import { hum, RATE } from './helpers.js'
 
@@ -303,6 +305,153 @@ test('the Convert screen makes a drum kit you can pick', async (t) => {
   t.is(band.song.tracks[0]!.sound.name, 'box kit')
   t.true(band.sounds().some((sound) => sound.name === 'box kit'))
   t.is(band.song.tracks[0]!.layers[0]!.events.length, 5)
+  await converter.dispose()
+})
+
+/**
+A worker that runs every job on the real one and notes its name, so a test
+can tell what ran off the main thread.
+*/
+const watched = (worker: ConvertWorker) => {
+  const jobs: string[] = []
+  const run: ConvertWorker['run'] = async (job, input, options) => {
+    jobs.push(job)
+    return worker.run(job, input, options)
+  }
+
+  const spy: ConvertWorker = { run }
+  return { jobs, worker: spy }
+}
+
+test.serial(
+  'on the worker, the kit is made, written and read back off the main thread',
+  async (t) => {
+    const directory = temporaryFolder('tband-wav-')
+    const file = path.join(directory, 'tap.wav')
+    fs.writeFileSync(file, encodeWav(drumLoop('K...S...h...K.S.'), RATE, 1))
+    const real = createAudioWorker({ modules: [convertJobs] })
+    t.teardown(async () => real.close())
+    const { jobs, worker } = watched(real)
+    const band = new Band(RATE)
+    const converter = new Converter(band, { files: [file], directory, worker })
+    // Turn into: a new kit alone.
+    converter.change(1, 1)
+    const said: string[] = []
+    converter.subscribe(() => {
+      const { status, busy } = converter.getState()
+      if (busy && status !== undefined && said.at(-1) !== status) {
+        said.push(status)
+      }
+    })
+    converter.run()
+    t.true(await eventually(() => !converter.getState().busy, { ms: 10_000 }))
+    t.deepEqual(jobs, ['readWav', 'analyse', 'makeKit'])
+    // A short status while it writes, and the keys go on meanwhile.
+    t.true(
+      said.some((status) =>
+        status.includes('Writing the kit "tap kit"… (Esc stops)')
+      )
+    )
+    t.regex(converter.getState().status ?? '', /Made the kit "tap kit"/v)
+    t.is(band.song.tracks[0]!.sound.name, 'tap kit')
+    t.true(band.sounds().some((sound) => sound.name === 'tap kit'))
+    const folder = path.join(kitsDirectory('drums'), 'tap-kit')
+    t.true(fs.existsSync(path.join(folder, 'kick.wav')))
+    const kitFile = path.join(kitsDirectory('drums'), 'tap-kit.json')
+    t.true(fs.existsSync(kitFile))
+    // No temporary files left from writing each WAV in one step.
+    const files = fs.readdirSync(folder)
+    t.deepEqual(
+      files.filter((name) => !name.endsWith('.wav')),
+      []
+    )
+
+    // The kit plays what was read back on the worker: the same as making it
+    // here, from the same file.
+    const audio = decodeWav(fs.readFileSync(file)).data
+    const there = temporaryFolder('tband-kit-')
+    const analysed = analyse(audio, RATE, 'hits')
+    const here = buildKit({
+      hits: analysed.hits,
+      audio,
+      rate: RATE,
+      analysisRate: analysed.analysisRate,
+      directory: there,
+      file: path.join(there, 'kit.json'),
+      text: '{}',
+    })
+    const plain = { tune: 0, decay: 1, level: 1, pan: 0 }
+    t.true(here.made.length > 2)
+    for (const pad of here.made) {
+      t.deepEqual(drumSounds('tap kit', pad, plain), here.sounds[pad])
+    }
+
+    await converter.dispose()
+  }
+)
+
+test.serial('on the worker, Esc stops a kit as it is written', async (t) => {
+  const directory = temporaryFolder('tband-wav-')
+  const file = path.join(directory, 'stop.wav')
+  fs.writeFileSync(file, encodeWav(drumLoop('K...S...h...K.S.'), RATE, 1))
+  const real = createAudioWorker({ modules: [convertJobs] })
+  t.teardown(async () => real.close())
+  // The kit's job waits until it's cancelled.
+  const run: ConvertWorker['run'] = async (job, input, options) => {
+    if (job !== 'makeKit') {
+      return real.run(job, input, options)
+    }
+
+    return new Promise((resolve) => {
+      options?.signal?.addEventListener('abort', () => {
+        resolve({ ok: false, reason: 'cancelled', error: 'cancelled' })
+      })
+    })
+  }
+
+  const worker: ConvertWorker = { run }
+  const band = new Band(RATE)
+  const before = band.song.tracks[0]!.sound.name
+  const converter = new Converter(band, { files: [file], directory, worker })
+  converter.change(1, 1)
+  converter.run()
+  t.true(
+    await eventually(
+      () => (converter.getState().status ?? '').includes('Writing the kit'),
+      { ms: 10_000 }
+    )
+  )
+  t.true(converter.getState().busy)
+  t.is(converter.activity(), 'converting')
+  t.true(converter.cancel())
+  await delay(50)
+  t.false(converter.getState().busy)
+  t.is(converter.getState().status, 'Stopped converting')
+  t.is(converter.activity(), undefined)
+  t.is(band.song.tracks[0]!.sound.name, before)
+  await converter.dispose()
+})
+
+test('the Convert screen says what quitting would lose', async (t) => {
+  const band = new Band(RATE)
+  band.song.metronome = false
+  const converter = new Converter(band, {
+    recorder: {
+      name: 'fake',
+      command: process.execPath,
+      args: [
+        '-e',
+        'setInterval(() => process.stdout.write(Buffer.alloc(4410)), 50)',
+      ],
+    },
+    directory: temporaryFolder('tband-mic-'),
+  })
+  t.is(converter.activity(), undefined)
+  converter.run()
+  t.is(converter.activity(), 'recording')
+  // Enter again stops it before the take starts.
+  converter.run()
+  t.true(await eventually(() => converter.activity() === undefined))
   await converter.dispose()
 })
 

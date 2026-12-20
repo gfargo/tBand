@@ -7,9 +7,12 @@ import {
 import {
   isSetName,
   listSampleSets,
-  loadedSetPreview,
+  peakOf,
+  previewClip,
+  setGain,
   setText,
   type SampleSetInfo,
+  type SetLevel,
 } from '@gfargo/tsoundkit/sample-sets'
 import {
   isSliceSet,
@@ -104,7 +107,21 @@ type LoadedSet = {
   An instrument for each way of playing it, made when first played.
   */
   instruments: Map<string, SampledInstrument>
+  /**
+  What its preview is turned up or down by (see setPreview): given back by
+  the worker job that read it, or worked out the first time it's
+  previewed, and kept, so stepping past it again doesn't go through every
+  slice. Undefined until then; NaN for a set too quiet to level.
+  */
+  gain?: number
 }
+
+/**
+How tBand levels a set's preview: not at all, as it plays a set as it was
+recorded. With a level, the preview would be turned to it from the set's
+loudest slice, as tSoundKit's loadedSetPreview does.
+*/
+export const PREVIEW_LEVEL: SetLevel = {}
 
 /**
 Sets loaded, by name and sample rate.
@@ -217,20 +234,28 @@ export const preloadSet = async (
     return
   }
 
+  // The thread reads it as tBand plays it, not levelled, and gives back the
+  // gain that level means, so the preview never measures it here.
   const read = await worker.run(
     'loadSliceSet',
     { folder: place.folder, sampleRate: place.rate },
     signal === undefined ? {} : { signal }
   )
   // Cut again while it was read: loadSet reads it again.
-  if (read.ok && stampOf(place.folder) === stamp) {
-    loaded.set(key, {
-      name: place.name,
-      set: read.value,
-      stamp,
-      instruments: new Map(),
-    })
+  if (!read.ok || stampOf(place.folder) !== stamp) {
+    return
   }
+
+  const { gain, ...set } = read.value
+  loaded.set(key, {
+    name: place.name,
+    set,
+    stamp,
+    instruments: new Map(),
+    // The job's gain is what it turned the slices by: 1, as it was asked
+    // for no level. Levelled for the preview the same way, it is kept.
+    ...(PREVIEW_LEVEL.level === undefined && { gain }),
+  })
 }
 
 export type SetLoad = {
@@ -386,6 +411,30 @@ export const noteSamples: NoteSamples = Object.assign(
 )
 
 /**
+What a loaded set's preview is turned up or down by, worked out once and
+kept with the set. With no level (tBand's PREVIEW_LEVEL) that is 1, and no
+slice is gone through; with one, it comes from the loudest slice. NaN for a
+set too quiet to level, which has no preview.
+*/
+const previewGain = (entry: LoadedSet): number => {
+  if (entry.gain === undefined) {
+    try {
+      entry.gain =
+        PREVIEW_LEVEL.level === undefined
+          ? 1
+          : setGain(
+              peakOf(entry.set.slices.map(({ sound }) => sound)),
+              PREVIEW_LEVEL
+            )
+    } catch {
+      entry.gain = NaN
+    }
+  }
+
+  return entry.gain
+}
+
+/**
 A taste of the set a sound plays, for hearing a set as , and . land on
 it: tSoundKit's preview, the one every app's set picker plays. That is its
 first slice as it was cut (on an instrument set, at its own note, not
@@ -393,6 +442,11 @@ pitched), at most two seconds, with a short fade when it's cut short, and
 not turned up or down, as tBand plays a set as it was recorded. It comes
 from the sets already loaded, so it never reads the folder, and is
 undefined when the set isn't loaded.
+
+It is what tSoundKit's loadedSetPreview gives, sample for sample, without
+going through every slice of the set for its level each time: the level is
+kept with the set (see previewGain), so only the first slice's two seconds
+are copied as , and . pass it.
 */
 export const setPreview = (
   sound: Sound,
@@ -404,9 +458,13 @@ export const setPreview = (
 
   const rate = sound.kind === 'drums' ? SYNTH_RATE : sampleRate
   const entry = loaded.get(loadedKey(sound.sampleSet, rate))
-  return entry === undefined
-    ? undefined
-    : loadedSetPreview(entry.set, { sampleRate: rate })
+  const first = entry?.set.slices[0]?.sound
+  if (entry === undefined || first === undefined || first.length === 0) {
+    return undefined
+  }
+
+  const gain = previewGain(entry)
+  return Number.isNaN(gain) ? undefined : previewClip(first, rate, { gain })
 }
 
 /**
