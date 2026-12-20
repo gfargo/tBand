@@ -160,6 +160,25 @@ test('while the loop plays, the next scene starts on the next bar, from its top'
   band.looper.stop()
 })
 
+test('a scene waiting for its bar is a lasting notice: it never fades, and goes once the scene starts, even from under a problem', (t) => {
+  const band = twoScenes()
+  band.looper.play()
+  advance(band, 0.5)
+  band.goToScene(1)
+  // Lasting: the board has no fade due for it.
+  t.is(band.messages.nextChange(), undefined)
+  // News waits behind it.
+  band.news('tpiano joined in time')
+  t.is(band.message, 'Scene 2 starts on the next bar')
+  band.problem('No sound: the player stopped', { id: 'sound' })
+  advance(band, 3.4)
+  t.is(band.looper.nextScene, undefined)
+  band.resolve('sound')
+  // The wait came down while the problem showed; the news has its turn.
+  t.is(band.message, 'tpiano joined in time')
+  band.looper.stop()
+})
+
 test('the scene change waits for the bar, not the end of a longer loop', (t) => {
   const band = oneScene()
   band.song.loopTicks = BAR_TICKS * 4

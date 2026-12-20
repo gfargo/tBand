@@ -3,7 +3,7 @@ import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { isDeepStrictEqual } from 'node:util'
 import { writeNewFile } from '@gfargo/tsoundkit/midi'
-import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { MessageBoard, NOTICE_MS } from '@gfargo/tsoundkit/messages'
 import { homeShort } from '@gfargo/tsoundkit/text'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
@@ -113,9 +113,10 @@ const sceneText = (scene: Scene): string =>
 
 export const DEFAULT_VELOCITY = 0.8
 /**
-How long an ordinary message stays on screen, in milliseconds.
+How long an ordinary message stays on screen, in milliseconds: the shared
+`MessageBoard`'s, the same in every app.
 */
-export const MESSAGE_TIME = 4000
+export const MESSAGE_TIME = NOTICE_MS
 export const ACCENT_VELOCITY = 1
 
 /**
@@ -178,11 +179,18 @@ export class Band {
   there, so a song opened from ./x.json stays in ./x.json.
   */
   file: string | undefined
-  message: string | undefined
+  /**
+  The message line: tSoundKit's shared board, as every app has. Notices
+  fade after `messageTime`, problems stay with "!" until Esc or until they
+  come right, and news given with `wait` queues behind the notice showing.
+  The screen draws it with `useMessages`; `say`, `news` and `problem` are
+  the band's words for it.
+  */
+  readonly messages: MessageBoard
   /**
   How long an ordinary message stays, in milliseconds (0: until the next).
   */
-  messageTime: number
+  readonly messageTime: number
   private readonly worker: SetWorker | undefined
   /**
   The set being read for , or . , cancelled by the next press.
@@ -218,7 +226,16 @@ export class Band {
   private readonly loadWatchers = new Set<() => void>()
   private previousChord: number[] | undefined
   private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
-  private messageTimer: ReturnType<typeof setTimeout> | undefined
+  /**
+  Wakes the band's watchers when the notice fades, as the board fades it
+  lazily.
+  */
+  private fadeTimer: ReturnType<typeof setTimeout> | undefined
+  /**
+  The last notice `say` put up, while the board may still hold it, so
+  `unsay` can take it down even from under a newer problem.
+  */
+  private lastSaid: string | undefined
   private readonly keyChanges = new UndoHistory<KeyChange>(DEFAULT_UNDO_STEPS)
   private readonly sceneEdits = new UndoHistory<SceneEdit>(DEFAULT_UNDO_STEPS)
   /**
@@ -256,6 +273,13 @@ export class Band {
   ) {
     this.song = song
     this.messageTime = messageTime
+    this.messages = new MessageBoard({
+      noticeMs: messageTime > 0 ? messageTime : Infinity,
+    })
+    this.messages.subscribe(() => {
+      this.watchFade()
+      this.changed()
+    })
     this.worker = worker
     this.engine = new Engine(
       song.tracks.map((track) => track.sound),
@@ -268,11 +292,11 @@ export class Band {
     this.looper.onChange = () => {
       // Once the scene that waited has started, its word has done its job.
       if (
-        this.message !== undefined &&
-        this.message === this.sceneWaitText &&
+        this.sceneWaitText !== undefined &&
         this.looper.nextScene === undefined
       ) {
-        this.say(undefined)
+        this.unsay(this.sceneWaitText)
+        this.sceneWaitText = undefined
       }
 
       this.changed()
@@ -363,37 +387,45 @@ export class Band {
   }
 
   /**
-  Show a message under the panel. It clears itself after `messageTime`,
-  unless a newer one took its place; with `stay`, it stays until the next
-  one, for news that holds until something changes (no sound, a bounce
-  under way, a clear waiting for its second press).
+  The notice on the message line now, or nothing: none up, it has faded,
+  or a newer problem shows over it.
+  */
+  get message(): string | undefined {
+    const shown = this.messages.current()
+    return shown?.kind === 'notice' ? shown.text : undefined
+  }
+
+  /**
+  Show a message under the panel, a notice on the shared board. It fades
+  after `messageTime`, unless a newer one took its place; with `stay`, it
+  is a lasting notice that stays until the next one, for news that holds
+  until something changes (no sound, a bounce under way, a clear waiting
+  for its second press). `undefined` takes the notice down now.
   */
   say(message: string | undefined, { stay = false } = {}): void {
-    clearTimeout(this.messageTimer)
-    this.messageTimer = undefined
-    this.message = message
-    // The shared board holds what's on the line, so news waits behind it.
+    this.lastSaid = message
     if (message === undefined) {
-      this.shown.clearNotice()
-      this.sayNews()
+      this.messages.clearNotice()
     } else {
-      this.shown.notice(message, { lasting: true })
+      this.messages.notice(message, { lasting: stay })
     }
+  }
 
-    if (message !== undefined && !stay && this.messageTime > 0) {
-      this.messageTimer = setTimeout(() => {
-        this.messageTimer = undefined
-        if (this.message !== message) {
-          return
-        }
-
-        this.say(undefined)
-      }, this.messageTime)
-      // A message waiting to clear never keeps tBand from quitting.
-      this.messageTimer.unref()
+  /**
+  Take `message` down if it is still the notice up, and leave a newer one
+  alone: a question whose second press won't come, a word whose moment has
+  passed.
+  */
+  unsay(message: string): void {
+    const shown = this.messages.current()
+    const up =
+      shown?.kind === 'notice'
+        ? shown.text === message
+        : // Under a problem: still the one `say` put up last.
+          this.lastSaid === message
+    if (up) {
+      this.say(undefined)
     }
-
-    this.changed()
   }
 
   /**
@@ -402,77 +434,72 @@ export class Band {
   player is reading.
   */
   news(message: string): void {
-    if (this.message === undefined) {
-      this.say(message)
-    } else {
-      this.shown.notice(message, { wait: true })
-    }
+    this.messages.notice(message, { wait: true })
   }
 
   /**
-  What `say` shows, and the news waiting for it to clear: the shared
-  `MessageBoard` keeps the queue (`notice(…, {wait: true})`) and the line
-  itself stays tBand's own.
+  Wake the watchers a moment after the notice fades, so they draw it gone
+  (and the news waiting for it) without a frame of their own.
   */
-  private readonly shown = new MessageBoard()
-
-  private sayNews(): void {
-    const next = this.shown.current()
-    if (next?.kind === 'notice') {
-      this.say(next.text)
+  private watchFade(): void {
+    clearTimeout(this.fadeTimer)
+    this.fadeTimer = undefined
+    const due = this.messages.nextChange()
+    if (due === undefined) {
+      return
     }
+
+    this.fadeTimer = setTimeout(() => {
+      this.fadeTimer = undefined
+      this.watchFade()
+      this.changed()
+    }, due + 1)
+    // A message waiting to clear never keeps tBand from quitting.
+    this.fadeTimer.unref()
   }
 
   /**
   Something wrong that stays until Esc hides it or it comes right (`id`):
   no sound, a song that can't be saved, a settings file that can't be
-  read. It shows with "!" whenever no newer message is up, and the help
+  read. It shows with "!" until a newer message is given, and the help
   lists the ones still standing.
   */
   problem(text: string, { id = text }: { id?: string } = {}): void {
-    this.problems.problem(text, { id })
-    this.changed()
+    this.messages.problem(text, { id })
   }
 
   /**
   The problem `id` has come right.
   */
   resolve(id: string): void {
-    this.problems.resolve(id)
-    this.changed()
+    this.messages.resolve(id)
   }
 
   /**
-  Esc: hide the problems showing. Returns whether there were any.
+  Esc: hide the problems showing. Returns whether there were any. A notice
+  showing stays: Esc says "Silenced" over it.
   */
   dismissProblems(): boolean {
-    const hidden = this.problems.dismiss()
-    if (hidden) {
-      this.changed()
-    }
-
-    return hidden
+    return (
+      this.messages.problems.some(({ dismissed }) => !dismissed) &&
+      this.messages.dismiss()
+    )
   }
 
   /**
   The problems still standing, for the help: "! No sound: …".
   */
   recallProblems(): string[] {
-    return this.problems.recall()
+    return this.messages.recall()
   }
 
   /**
-  The problem the message line shows when no message is up.
+  The problem the message line shows, when no newer message is up.
   */
   shownProblem(): string | undefined {
-    const shown = this.problems.current()
+    const shown = this.messages.current()
     return shown?.kind === 'problem' ? shown.text : undefined
   }
-
-  /**
-  Problems, kept apart from the passing messages `say` shows.
-  */
-  private readonly problems = new MessageBoard()
 
   get trackState() {
     return this.song.tracks[this.track]!
@@ -1407,8 +1434,9 @@ export class Band {
       }
 
       case 'next-bar': {
+        // Lasting, and counting down on the line, until the scene starts.
         this.sceneWaitText = `${name} starts on the next bar`
-        this.say(this.sceneWaitText)
+        this.say(this.sceneWaitText, { stay: true })
         break
       }
 
@@ -1440,15 +1468,16 @@ export class Band {
   beats", the way play waiting for the other apps' bar does.
   */
   messageAt(room = Infinity, heard = this.heard()): string | undefined {
+    const { message } = this
     const { nextScene } = this.looper
     const startsAt = this.looper.sceneStartsAt()
     if (
       nextScene === undefined ||
       startsAt === undefined ||
-      this.message === undefined ||
-      this.message !== this.sceneWaitText
+      message === undefined ||
+      message !== this.sceneWaitText
     ) {
-      return this.message
+      return message
     }
 
     const name = `Scene ${nextScene + 1}`
@@ -1458,7 +1487,7 @@ export class Band {
       tempo: this.song.tempo,
       room: room - name.length - 1,
     })
-    return wait === undefined ? this.message : `${name} ${wait}`
+    return wait === undefined ? message : `${name} ${wait}`
   }
 
   /**

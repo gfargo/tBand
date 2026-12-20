@@ -26,18 +26,9 @@ export const followerOptions = (band: Band) => ({
   realign() {
     band.looper.realign()
   },
-  say(message: string) {
-    band.say(message)
-  },
-  news(message: string) {
-    band.news(message)
-  },
-  problem(message: string) {
-    band.problem(message, { id: 'sync' })
-  },
-  resolve() {
-    band.resolve('sync')
-  },
+  // The band's message board: tempo news is a notice, who joined or left
+  // waits its turn, and being out of time is the problem "sync".
+  messages: band.messages,
   changed() {
     band.changed()
   },

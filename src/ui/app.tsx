@@ -12,6 +12,7 @@ import {
   MessageLine,
   Text,
   useFxState,
+  useMessages,
 } from '@gfargo/tsoundkit/ink'
 import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { SetPicker } from '@gfargo/tsoundkit/set-picker'
@@ -562,9 +563,10 @@ export default function App({
 }
 
 /**
-The message line: the newest message, a question waiting for its second
-press in the wait colour; or, with none up, a problem still standing, with
-"!", until Esc hides it.
+The message line, from the band's shared `MessageBoard`: the newer of the
+notice (a question waiting for its second press in the wait colour, a scene
+counting down to its bar) and the newest problem standing, with "!", until
+Esc hides it.
 */
 function MessageText({
   band,
@@ -577,13 +579,12 @@ function MessageText({
   readonly width: number
   readonly frame: number
 }) {
-  const message = band.messageAt(width, frame)
-  const problem = message === undefined ? band.shownProblem() : undefined
-  if (problem !== undefined) {
-    return (
-      <MessageLine message={{ kind: 'problem', text: problem }} width={width} />
-    )
+  const shown = useMessages(band.messages)
+  if (shown?.kind === 'problem') {
+    return <MessageLine message={shown} width={width} />
   }
+
+  const message = band.messageAt(width, frame)
 
   return (
     <Text
