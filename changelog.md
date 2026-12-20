@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.4](https://github.com/gfargo/tBand/compare/v0.30.3...v0.30.4) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* list bound keys in --help, and quit through tSoundKit's endProcess ([#139](https://github.com/gfargo/tBand/issues/139)) ([1616072](https://github.com/gfargo/tBand/commit/16160726d73bf962dae3c5c9671a2d6c9d359ace))
+
 ## [0.30.3](https://github.com/gfargo/tBand/compare/v0.30.2...v0.30.3) (2026-12-20)
 
 
