@@ -90,7 +90,8 @@ type Setup = {
 const setUp = (
   grid: Partial<SyncGrid> = {},
   role: 'leader' | 'follower' = 'follower',
-  tempo = 96
+  tempo = 96,
+  messageTime?: number
 ): Setup => {
   const clock = new Clock()
   const link = new FakeSyncLink({
@@ -100,7 +101,7 @@ const setUp = (
     self: 'tband',
     now: () => clock.time,
   })
-  const band = new Band(RATE, { ...newSong(), tempo })
+  const band = new Band(RATE, { ...newSong(), tempo }, { messageTime })
   const output = new FakeOutput(clock)
   band.output = output
   const played: Setup['played'] = []
@@ -440,8 +441,8 @@ test('news of apps joining and leaving', (t) => {
 })
 
 test('another app joining shows in a message, and news waits for the one showing', async (t) => {
-  const { band, link } = setUp({}, 'leader')
-  band.messageTime = 300
+  // The board's fade time is set as the band is made.
+  const { band, link } = setUp({}, 'leader', 96, 300)
   link.apps = ['tband', 'tpiano']
   link.emit({ grid: link.grid, reason: 'apps' })
   t.is(band.message, 'tpiano joined in time')

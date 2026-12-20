@@ -268,9 +268,7 @@ export class Controls {
   private readonly confirm = new ConfirmTwice({
     onCancel: ({ message }) => {
       this.set({ confirm: undefined })
-      if (this.band.message === message) {
-        this.band.say(undefined)
-      }
+      this.band.unsay(message)
     },
   })
 
@@ -646,8 +644,8 @@ export class Controls {
     } else if (naming !== undefined && text !== naming) {
       this.set({ naming: text })
       // A name that couldn't be used: its word goes once the name changes.
-      if (this.band.message === this.confirmText) {
-        this.band.say(undefined)
+      if (this.confirmText !== undefined) {
+        this.band.unsay(this.confirmText)
       }
     }
   }

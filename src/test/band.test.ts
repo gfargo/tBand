@@ -196,13 +196,51 @@ test('a problem stays until Esc, behind newer messages, and the help keeps it', 
   band.problem('No sound: nothing to play it', { id: 'sound' })
   t.is(band.shownProblem(), 'No sound: nothing to play it')
   band.say('Bass: Round Sub')
-  // The message shows over it; the problem is still there for after.
+  // The newer message shows over it; the problem is still there for after.
+  t.is(band.message, 'Bass: Round Sub')
+  t.is(band.shownProblem(), undefined)
+  band.say(undefined)
   t.is(band.shownProblem(), 'No sound: nothing to play it')
+  // A problem newer than the message shows over it in turn.
+  band.say('Bass: Round Sub')
+  band.problem('No sound: the player stopped', { id: 'sound' })
+  t.is(band.message, undefined)
+  t.is(band.shownProblem(), 'No sound: the player stopped')
+  t.true(band.dismissProblems())
+  // Esc hid the problem; the message under it shows again.
+  t.is(band.message, 'Bass: Round Sub')
+  t.false(band.dismissProblems())
+  t.deepEqual(band.recallProblems(), ['! No sound: the player stopped'])
+  band.resolve('sound')
+  t.deepEqual(band.recallProblems(), [])
+})
+
+test('Esc with no problem up leaves the message showing', (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 60 })
+  band.say('Tempo 120')
+  t.false(band.dismissProblems())
+  t.is(band.message, 'Tempo 120')
+})
+
+test('a problem given again after Esc shows again', (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 0 })
+  band.problem('No sound: nothing to play it', { id: 'sound' })
   t.true(band.dismissProblems())
   t.is(band.shownProblem(), undefined)
   t.deepEqual(band.recallProblems(), ['! No sound: nothing to play it'])
-  band.resolve('sound')
-  t.deepEqual(band.recallProblems(), [])
+  band.problem('No sound: nothing to play it', { id: 'sound' })
+  t.is(band.shownProblem(), 'No sound: nothing to play it')
+})
+
+test('unsay takes down only the word it names', (t) => {
+  const band = new Band(RATE, newSong(), { messageTime: 30 })
+  band.say('Tempo 120')
+  t.is(band.message, 'Tempo 120')
+  band.unsay('Saved')
+  // Only the word it names comes down.
+  t.is(band.message, 'Tempo 120')
+  band.unsay('Tempo 120')
+  t.is(band.message, undefined)
 })
 
 test('a bounce never writes over a WAV that is there, and says so', async (t) => {
