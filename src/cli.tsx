@@ -9,7 +9,11 @@ import {
   mergeOptions,
   rangeCheck,
 } from '@gfargo/tsoundkit/settings'
-import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
+import {
+  actionKeyLabel,
+  applyKeysSetting,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
 import {
   exportTarget,
   writeExportFile,
@@ -21,7 +25,7 @@ import meow from 'meow'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
-import { soundHelpText } from '@gfargo/tsoundkit/help-text'
+import { boundKeysHelp, soundHelpText } from '@gfargo/tsoundkit/help-text'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
@@ -108,10 +112,22 @@ import { VIEWS } from './ui/views.js'
 import { THEME_SETTINGS } from './ui/theme.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- The help shows the {rate} and {channels} placeholders that --stream takes. */
-const cli = readFlags(
-  () =>
-    meow(
-      `
+/**
+A shared action's keys, as the keys setting left them, for the help: the
+first, or with \`separator\` all of them.
+*/
+const keysOf = (action: SharedAction, separator?: string): string =>
+  actionKeyLabel(BAND_KEYS, action, {
+    first: separator === undefined,
+    separator,
+  })
+
+/**
+The --help text. Built only for --help, once the keys setting is applied,
+so it lists the keys as the user bound them.
+*/
+const helpText = (): string =>
+  `
   Usage
     $ tband                           Play
     $ tband export [file.wav|.mid]    Write a saved song (--song) to a file;
@@ -167,24 +183,25 @@ const cli = readFlags(
   Settings
     Options you use every time can go in ${settingsFile()}
     as JSON: output, stream, latency, micLatency, mic, undo, volume,
-    clickVolume, exportFolder (where 9 and tband export with no file
+    clickVolume, exportFolder (where ${keysOf('exportMidi')} and tband export with no file
     named save), convertBars (as --bars), frameRate (how
     many times a second the screen redraws, 5-60, default 25; lower it for
     a slow terminal), roll (below, beside or off: where the piano roll
     goes; ~ changes it and it's kept), layout (${LAYOUTS.join(', ')}), theme (${THEME_SETTINGS.join(', ')}; auto reads the terminal's background),
     playerBuffer (1-4: more sound buffered for a player that crackles),
     keys (move a shared key, such as {"record": "Ctrl+R"}; the readme lists
-    them), and the tempo, key, scale, quantize, swing and drumsKit, bassKit,
-    chordsKit and leadKit a new song starts with. Flags win over the file.
-    The grid you pick with 8 is kept there for the next new song.
+    them, and this help follows them), and the tempo, key, scale, quantize,
+    swing and drumsKit, bassKit, chordsKit and leadKit a new song starts
+    with. Flags win over the file. The grid you pick with ${keysOf('quantize')} is kept there
+    for the next new song.
 
   Keys
     Play the selected track on Z-M, A-J and Q-U, or the keys in the same
-    places with the layout setting (qwertz, azerty or dvorak; ? shows
-    them). Enter records, Space plays, 1-4 pick a track, Tab changes
+    places with the layout setting (qwertz, azerty or dvorak; ${keysOf('help')} shows
+    them). ${keysOf('record')} records, ${keysOf('playStop')} plays, 1-4 pick a track, Tab changes
     screen (Play, Sound, Song, Convert, Layers, Scenes; Shift+Tab goes
-    back), 9 exports the scene as MIDI and WAV, \` picks a sample set,
-    ~ puts the track's piano roll below or beside the keys, ? or / shows
+    back), ${keysOf('exportMidi')} exports the scene as MIDI and WAV, ${keysOf('sampleSets')} picks a sample set,
+    ~ puts the track's piano roll below or beside the keys, ${keysOf('help', ' or ')} shows
     every key, Ctrl+Z suspends to the shell. Once you record
     something, your song saves as you go and when you quit.
 
@@ -195,13 +212,26 @@ const cli = readFlags(
     item then show in reverse video instead.
 
 ${soundHelpText('tBand')}
-`,
-      {
-        importMeta: import.meta,
-        flags: FLAGS,
-      }
-    ),
-  LAUNCH
+`
+
+// The help checks the keys setting against tBand's own keys on a US
+// keyboard, as its Keys paragraph names them.
+const helpKeys = {
+  file: settingsFile(),
+  own: appKeysFor(currentLayout()),
+  app: 'tBand',
+}
+
+const cli = readFlags(
+  (_argv, help = '') =>
+    meow(help, {
+      importMeta: import.meta,
+      flags: FLAGS,
+    }),
+  {
+    ...LAUNCH,
+    help: boundKeysHelp(BAND_KEYS, helpKeys, helpText),
+  }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation */
 
