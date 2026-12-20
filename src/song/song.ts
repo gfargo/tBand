@@ -498,17 +498,14 @@ const parseLayers = (saved: unknown[]): Layer[] =>
   }))
 
 /**
-Read a saved song, keeping what makes sense and filling in the rest, so a
-hand-edited file loads as far as it can. A song's own grid wins over
-`defaults`.
+Read a saved song's own settings: its name, tempo, key, scale, loop and
+grid, and the switches.
 */
-export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
-  const data: unknown = JSON.parse(text)
-  if (!isObject(data) || data['app'] !== 'tband') {
-    throw new Error("This isn't a tBand song")
-  }
-
-  const song = newSong()
+const readSettings = (
+  song: Song,
+  data: Record<string, unknown>,
+  defaults: SongDefaults
+): void => {
   if (typeof data['name'] === 'string') {
     song.name = data['name']
   }
@@ -556,45 +553,57 @@ export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
   if (typeof data['followKey'] === 'boolean') {
     song.followKey = data['followKey']
   }
+}
 
-  const { tracks } = data
-  if (Array.isArray(tracks)) {
-    for (const [index, kind] of TRACK_KINDS.entries()) {
-      const saved: unknown = tracks[index]
-      if (!isObject(saved)) {
-        continue
-      }
-
-      const track = song.tracks[index]!
-      const { sound } = saved
-      if (isObject(sound) && sound['kind'] === kind) {
-        // Fill any setting a newer or older version left out, and any that
-        // can't be used.
-        track.sound = sanitizeSound(
-          sound,
-          LIBRARY[kind].find((item) => item.name === sound['name']) ??
-            LIBRARY[kind][0]!
-        )
-      }
-
-      for (const field of ['tone', 'space'] as const) {
-        if (typeof saved[field] === 'number') {
-          track[field] = Math.min(1, Math.max(0, saved[field]))
-        }
-      }
-
-      if (typeof saved['octave'] === 'number') {
-        track.octave = Math.min(2, Math.max(-2, Math.round(saved['octave'])))
-      }
-
-      track.muted = saved['muted'] === true
-      track.soloed = saved['soloed'] === true
-      if (Array.isArray(saved['layers'])) {
-        track.layers = parseLayers(saved['layers'])
-      }
-    }
+/**
+Read what a saved song says of each track: its sound, macros, octave, mute
+and layers.
+*/
+const readTracks = (song: Song, tracks: unknown): void => {
+  if (!Array.isArray(tracks)) {
+    return
   }
 
+  for (const [index, kind] of TRACK_KINDS.entries()) {
+    const saved: unknown = tracks[index]
+    if (!isObject(saved)) {
+      continue
+    }
+
+    const track = song.tracks[index]!
+    const { sound } = saved
+    if (isObject(sound) && sound['kind'] === kind) {
+      // Fill any setting a newer or older version left out, and any that
+      // can't be used.
+      track.sound = sanitizeSound(
+        sound,
+        LIBRARY[kind].find((item) => item.name === sound['name']) ??
+          LIBRARY[kind][0]!
+      )
+    }
+
+    for (const field of ['tone', 'space'] as const) {
+      if (typeof saved[field] === 'number') {
+        track[field] = Math.min(1, Math.max(0, saved[field]))
+      }
+    }
+
+    if (typeof saved['octave'] === 'number') {
+      track.octave = Math.min(2, Math.max(-2, Math.round(saved['octave'])))
+    }
+
+    track.muted = saved['muted'] === true
+    track.soloed = saved['soloed'] === true
+    if (Array.isArray(saved['layers'])) {
+      track.layers = parseLayers(saved['layers'])
+    }
+  }
+}
+
+/**
+Read a saved song's scenes, or make one of the tracks as they stand.
+*/
+const readScenes = (song: Song, data: Record<string, unknown>): void => {
   song.scenes = [
     {
       loopTicks: song.loopTicks,
@@ -603,38 +612,58 @@ export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
   ]
   song.scene = 0
   const { scenes } = data
-  if (Array.isArray(scenes)) {
-    const read = scenes
-      .filter(isObject)
-      .slice(0, MAX_SCENES)
-      .map((scene) => ({
-        loopTicks:
-          typeof scene['loopTicks'] === 'number' && scene['loopTicks'] >= 0
-            ? Math.round(scene['loopTicks'])
-            : 0,
-        layers: TRACK_KINDS.map((_, index) => {
-          const layers: unknown = Array.isArray(scene['layers'])
-            ? (scene['layers'] as unknown[])[index]
-            : undefined
-          return Array.isArray(layers) ? parseLayers(layers) : []
-        }),
-      }))
-    if (read.length > 0) {
-      const index =
-        typeof data['scene'] === 'number'
-          ? Math.min(read.length - 1, Math.max(0, Math.round(data['scene'])))
-          : 0
-      // The scenes hold the playing one too; the tracks' copy of it is for
-      // older versions.
-      song.scenes = read
-      song.scene = index
-      song.loopTicks = read[index]!.loopTicks
-      for (const [track, state] of song.tracks.entries()) {
-        state.layers = read[index]!.layers[track] ?? []
-      }
-    }
+  if (!Array.isArray(scenes)) {
+    return
   }
 
+  const read = scenes
+    .filter(isObject)
+    .slice(0, MAX_SCENES)
+    .map((scene) => ({
+      loopTicks:
+        typeof scene['loopTicks'] === 'number' && scene['loopTicks'] >= 0
+          ? Math.round(scene['loopTicks'])
+          : 0,
+      layers: TRACK_KINDS.map((_, index) => {
+        const layers: unknown = Array.isArray(scene['layers'])
+          ? (scene['layers'] as unknown[])[index]
+          : undefined
+        return Array.isArray(layers) ? parseLayers(layers) : []
+      }),
+    }))
+  if (read.length === 0) {
+    return
+  }
+
+  const index =
+    typeof data['scene'] === 'number'
+      ? Math.min(read.length - 1, Math.max(0, Math.round(data['scene'])))
+      : 0
+  // The scenes hold the playing one too; the tracks' copy of it is for
+  // older versions.
+  song.scenes = read
+  song.scene = index
+  song.loopTicks = read[index]!.loopTicks
+  for (const [track, state] of song.tracks.entries()) {
+    state.layers = read[index]!.layers[track] ?? []
+  }
+}
+
+/**
+Read a saved song, keeping what makes sense and filling in the rest, so a
+hand-edited file loads as far as it can. A song's own grid wins over
+`defaults`.
+*/
+export const parseSong = (text: string, defaults: SongDefaults = {}): Song => {
+  const data: unknown = JSON.parse(text)
+  if (!isObject(data) || data['app'] !== 'tband') {
+    throw new Error("This isn't a tBand song")
+  }
+
+  const song = newSong()
+  readSettings(song, data, defaults)
+  readTracks(song, data['tracks'])
+  readScenes(song, data)
   return song
 }
 

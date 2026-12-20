@@ -61,6 +61,20 @@ const firstDip = (
   return -1
 }
 
+/**
+How loud `window` samples of `data` are from `start`: their root mean
+square.
+*/
+const levelOf = (data: Float32Array, start: number, window: number): number => {
+  let energy = 0
+  for (let index = 0; index < window; index++) {
+    const sample = data[start + index] ?? 0
+    energy += sample * sample
+  }
+
+  return Math.sqrt(energy / window)
+}
+
 export const trackPitch = (
   data: Float32Array,
   rate: number,
@@ -81,13 +95,7 @@ export const trackPitch = (
     start + window <= Math.max(window, data.length);
     start += hop
   ) {
-    let energy = 0
-    for (let index = 0; index < window; index++) {
-      const sample = data[start + index] ?? 0
-      energy += sample * sample
-    }
-
-    const level = Math.sqrt(energy / window)
+    const level = levelOf(data, start, window)
     const time = (start + window / 2) / rate
     if (level < 1e-3) {
       frames.push({ time, pitch: undefined, clarity: 0, level })

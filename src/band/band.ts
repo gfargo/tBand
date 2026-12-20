@@ -2,24 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { isDeepStrictEqual } from 'node:util'
-import { writeNewFile } from '@gfargo/tsoundkit/midi'
 import { MessageBoard, NOTICE_MS } from '@gfargo/tsoundkit/messages'
-import { homeShort } from '@gfargo/tsoundkit/text'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { DEFAULT_UNDO_STEPS, UndoHistory } from '@gfargo/tsoundkit/undo'
-import {
-  exportProgressText,
-  exportWav,
-  nothingSavedText,
-  wavLengthProblem,
-} from '@gfargo/tsoundkit/wav-export'
 import type { AudioOutput } from '../audio/output.js'
 import { PADS, type PadId } from '../drums/pads.js'
 import { Engine } from '../engine/engine.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
-import { heldSample } from '../engine/track.js'
 import {
   keyName,
   moveToKey,
@@ -43,10 +34,8 @@ import {
   saveUserKit,
   soundsFor,
 } from '../sounds/user-kits.js'
-import { bounceSeconds, bounceSlices, songToMidi } from '../song/export.js'
 import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
 import {
-  allScenes,
   clampSwing,
   copyScene,
   MAX_SCENES,
@@ -70,7 +59,9 @@ import {
   type Scene,
   type Song,
 } from '../song/song.js'
+import { bounceWav, exportMidi, exportScene } from './export.js'
 import { keyAt, playForKey, type Played } from './layout.js'
+import { notesToWarm, warmNotes } from './warm.js'
 
 type HeldKey = {
   track: number
@@ -123,17 +114,6 @@ export const ACCENT_VELOCITY = 1
 The instrument as the screen sees it: four tracks, the looper and every
 action a key can take. The screen only draws; this does the work.
 */
-/**
-How many notes of a slice set are made ready at a time, between other work.
-*/
-const WARM_NOTES = 2
-
-/**
-The most notes made ready for each track: as many as a set's instrument
-keeps.
-*/
-const WARM_MOST = 64
-
 /**
 A clear Backspace can take back: the layers it cleared, from which scene,
 and for | the loop length.
@@ -558,9 +538,7 @@ export class Band {
       })
       recording = this.looper.noteStart(
         track,
-        undefined,
-        played.pad,
-        velocity,
+        { pad: played.pad, velocity },
         heard
       )
     } else {
@@ -591,9 +569,7 @@ export class Band {
 
       recording = this.looper.noteStart(
         track,
-        played.notes,
-        undefined,
-        velocity,
+        { notes: played.notes, velocity },
         heard
       )
       this.held.set(lower, { track, played, recording, onFrames })
@@ -966,51 +942,7 @@ export class Band {
   */
   private warmSets(): void {
     const warmUp = ++this.warmUps
-    const scenes = allScenes(this.song)
-    const notes: Array<{ index: number; sound: Sound; note: number }> = []
-    for (const [index, { sound }] of this.song.tracks.entries()) {
-      if (sound.kind === 'drums' || sound.sampleSet === undefined) {
-        continue
-      }
-
-      const played = new Set<number>()
-      for (const scene of scenes) {
-        for (const layer of scene.layers[index] ?? []) {
-          for (const event of layer.events) {
-            for (const note of event.notes ?? []) {
-              played.add(note)
-            }
-          }
-        }
-      }
-
-      for (const note of [...played].slice(0, WARM_MOST)) {
-        notes.push({ index, sound, note })
-      }
-    }
-
-    const step = () => {
-      if (warmUp !== this.warmUps) {
-        return
-      }
-
-      for (const { index, sound, note } of notes.splice(0, WARM_NOTES)) {
-        const source = this.engine.tracks[index]?.noteSamples
-        if (source === undefined || this.song.tracks[index]?.sound !== sound) {
-          continue
-        }
-
-        heldSample(source, sound, note, this.sampleRate)
-      }
-
-      if (notes.length > 0) {
-        setImmediate(step)
-      }
-    }
-
-    if (notes.length > 0) {
-      setImmediate(step)
-    }
+    warmNotes(notesToWarm(this.song), this, () => warmUp === this.warmUps)
   }
 
   /**
@@ -1929,16 +1861,7 @@ export class Band {
   gets a number on the end instead.
   */
   exportMidi(file: string, passes = 1): string {
-    const directory = path.dirname(file)
-    fs.mkdirSync(directory, { recursive: true })
-    const written = writeNewFile(
-      directory,
-      path.basename(file, '.mid'),
-      '.mid',
-      songToMidi(this.song, passes)
-    )
-    this.say(`Wrote ${path.basename(written)}`)
-    return written
+    return exportMidi(this, file, passes)
   }
 
   /**
@@ -1947,34 +1870,7 @@ export class Band {
   number on the end, for both.
   */
   async exportScene(base: string): Promise<void> {
-    if (this.song.loopTicks === 0) {
-      this.say('Record a loop first, then 9 exports it')
-      return
-    }
-
-    if (this.bouncing) {
-      this.say('Already exporting')
-      return
-    }
-
-    let midi: string
-    try {
-      midi = this.exportMidi(`${base}.mid`)
-    } catch (error) {
-      this.say(`Couldn't export: ${(error as Error).message}`)
-      return
-    }
-
-    const wav = await this.bounceWav(`${midi.slice(0, -'.mid'.length)}.wav`)
-    if (wav === undefined) {
-      return
-    }
-
-    const scene =
-      this.song.scenes.length > 1 ? `scene ${this.song.scene + 1} as ` : ''
-    this.say(
-      `Exported ${scene}${path.basename(midi)} and .wav to ${homeShort(path.dirname(midi))}`
-    )
+    return exportScene(this, base)
   }
 
   /**
@@ -1987,44 +1883,7 @@ export class Band {
   and the screen keeps moving while it works.
   */
   async bounceWav(file: string, passes = 2): Promise<string | undefined> {
-    if (this.bouncing) {
-      this.say('Already bouncing')
-      return undefined
-    }
-
-    const tooLong = wavLengthProblem(bounceSeconds(this.song, passes))
-    if (tooLong !== undefined) {
-      this.say(nothingSavedText(tooLong))
-      return undefined
-    }
-
-    this.bouncing = true
-    try {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      // Written in slices and atomically: a crash never leaves half a file.
-      await exportWav(
-        file,
-        bounceSlices(this.song, this.sampleRate, { passes }),
-        {
-          sampleRate: this.sampleRate,
-          seconds: bounceSeconds(this.song, passes),
-          // A file that's there is never written over.
-          replace: false,
-          onProgress: (fraction) => {
-            this.say(exportProgressText(path.basename(file), fraction), {
-              stay: true,
-            })
-          },
-        }
-      )
-      this.say(`Wrote ${path.basename(file)}`)
-      return file
-    } catch (error) {
-      this.say(nothingSavedText(error))
-      return undefined
-    } finally {
-      this.bouncing = false
-    }
+    return bounceWav(this, file, passes)
   }
 
   /**

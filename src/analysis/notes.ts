@@ -65,6 +65,37 @@ const smooth = (frames: readonly PitchFrame[]): Array<number | undefined> =>
   })
 
 /**
+Whether the frames that moved away from a note have stayed together (within
+`jump` semitones) for long enough to be a new note.
+*/
+const hasSettled = (
+  moved: ReadonlyArray<{ pitch: number }>,
+  jump: number
+): boolean =>
+  moved.length >= MOVE_FRAMES &&
+  Math.abs(
+    Math.max(...moved.map((each) => each.pitch)) -
+      Math.min(...moved.map((each) => each.pitch))
+  ) <= jump
+
+/**
+Whether the level at `index` jumps up from three frames before it, as a new
+note struck on the same pitch does.
+*/
+const jumpsUp = (
+  frames: readonly PitchFrame[],
+  index: number,
+  gate: number
+): boolean => {
+  const { level } = frames[index]!
+  return (
+    index >= 3 &&
+    level > 2.2 * (frames[index - 3]?.level ?? level) &&
+    level > gate * 3
+  )
+}
+
+/**
 Cut a pitch track into notes: a run of pitched frames is one note until the
 pitch moves by more than `jump` semitones, the sound stops, or the level
 jumps again (a new note on the same pitch).
@@ -87,15 +118,19 @@ export const segmentNotes = (
     level: number
     time: number
   }> = []
-  const keepMoved = () => {
+  // Add frames to the note under way.
+  const absorb = (items: typeof moved) => {
     if (current) {
-      for (const each of moved) {
+      for (const each of items) {
         current.pitches.push(each.pitch)
         current.peak = Math.max(current.peak, each.level)
         current.last = each.time
       }
     }
+  }
 
+  const keepMoved = () => {
+    absorb(moved)
     moved.length = 0
   }
 
@@ -135,11 +170,7 @@ export const segmentNotes = (
     }
 
     gap = 0
-    const reattack =
-      current !== undefined &&
-      index >= 3 &&
-      frame.level > 2.2 * (frames[index - 3]?.level ?? frame.level) &&
-      frame.level > gate * 3
+    const reattack = current !== undefined && jumpsUp(frames, index, gate)
     // A real voice wavers, so the pitch has to stay away for a few frames
     // before it counts as a new note.
     if (current && Math.abs(pitch - median(current.pitches.slice(-8))) > jump) {
@@ -149,13 +180,9 @@ export const segmentNotes = (
         level: frame.level,
         time: frame.time,
       })
-      const settledAway =
-        moved.length >= MOVE_FRAMES &&
-        Math.abs(
-          Math.max(...moved.map((each) => each.pitch)) -
-            Math.min(...moved.map((each) => each.pitch))
-        ) <= jump
-      if (!settledAway && moved.length < MOVE_FRAMES) {
+      const settledAway = hasSettled(moved, jump)
+      // Too few frames to say yet (they can't have settled either).
+      if (moved.length < MOVE_FRAMES) {
         continue
       }
 
@@ -171,11 +198,7 @@ export const segmentNotes = (
           last: frame.time,
         }
       } else {
-        for (const each of run) {
-          current.pitches.push(each.pitch)
-          current.peak = Math.max(current.peak, each.level)
-          current.last = each.time
-        }
+        absorb(run)
       }
 
       continue

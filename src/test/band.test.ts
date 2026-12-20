@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import process from 'node:process'
 import path from 'node:path'
 import test from 'ava'
-import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { delay, eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { Band } from '../band/band.js'
 import {
   hasNotes,
@@ -13,7 +13,7 @@ import {
   songFile,
   trackEvents,
 } from '../song/song.js'
-import { advance, RATE, tap as tapKey } from './helpers.js'
+import { advance, bandOnFakeTime, RATE, tap as tapKey } from './helpers.js'
 
 test('a new jam saves to the songs folder', (t) => {
   const band = new Band(RATE, { ...newSong(), name: 'Morning' })
@@ -35,21 +35,22 @@ test('a song opened from a file saves back to that file', (t) => {
 })
 
 test('a message clears itself, but not a newer one', async (t) => {
-  const band = new Band(RATE, newSong(), { messageTime: 60 })
+  const { band, time } = bandOnFakeTime(newSong(), { messageTime: 60 })
   let changes = 0
   band.watch(() => {
     changes++
   })
   band.say('Silenced')
   t.is(band.message, 'Silenced')
-  await delay(40)
+  time.advance(0.04)
   band.say('Tempo 120')
-  await delay(40)
+  time.advance(0.04)
   // The first message's time is up, and the newer one is still there.
   t.is(band.message, 'Tempo 120')
-  await delay(60)
+  time.advance(0.06)
   t.is(band.message, undefined)
-  t.is(changes, 3)
+  // The watchers wake as the last one fades, to draw it gone.
+  t.true(await eventually(() => changes === 3))
 })
 
 test('a message that stays waits for the next one', async (t) => {

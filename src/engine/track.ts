@@ -138,6 +138,14 @@ const lfoIncrement = (lfo: Lfo, tempo: number, sampleRate: number) => {
 }
 
 /**
+The buffers a track adds to: the output, and the send to the reverb.
+*/
+export type RenderBuffers = {
+  out: [Float32Array, Float32Array]
+  send: [Float32Array, Float32Array]
+}
+
+/**
 One of the four tracks: its voices, LFOs and effects chain. Sound changes
 take effect on the next control block, so they can move while a loop
 plays.
@@ -216,16 +224,20 @@ export class TrackChannel {
   */
   noteSamples: NoteSamples = noNoteSamples
 
+  /**
+  Tone and space macros, 0..1 with 0.5 = neutral.
+  */
+  public tone: number
+  public space: number
+
   constructor(
     sound: Sound,
     private readonly sampleRate: number,
     private readonly drumSounds: DrumSounds,
-    /**
-    Tone and space macros, 0..1 with 0.5 = neutral.
-    */
-    public tone = 0.5,
-    public space = 0.5
+    { tone = 0.5, space = 0.5 }: { tone?: number; space?: number } = {}
   ) {
+    this.tone = tone
+    this.space = space
     this.sound = sound
     this.filter = [new Svf(sampleRate), new Svf(sampleRate)]
     this.chorus = new Chorus(sampleRate)
@@ -313,7 +325,12 @@ export class TrackChannel {
     const gain = info.level * tweak.level * (0.25 + 0.75 * velocity ** 1.4)
     const pan = Math.max(-1, Math.min(1, info.pan + tweak.pan))
     this.sampleVoices.push(
-      new SampleVoice(this.padSound(pad), gain, pan, info.chokeGroup, pad)
+      new SampleVoice(this.padSound(pad), {
+        gain,
+        pan,
+        chokeGroup: info.chokeGroup,
+        pad,
+      })
     )
     const ringing = this.sampleVoices.filter((voice) => !voice.isFading)
     if (ringing.length > POLYPHONY.drums) {
@@ -380,14 +397,12 @@ export class TrackChannel {
     const gain = SAMPLE_LEVEL * (1 - sensitivity * (1 - velocity))
     this.noteVoices.push({
       note,
-      voice: new SampleVoice(
-        held.sound,
+      voice: new SampleVoice(held.sound, {
         gain,
-        0,
-        undefined,
-        String(note),
-        held.loopFrom
-      ),
+        pan: 0,
+        pad: String(note),
+        ...(held.loopFrom !== undefined && { loopFrom: held.loopFrom }),
+      }),
       held: true,
     })
     const ringing = this.noteVoices.filter(({ voice }) => !voice.isFading)
@@ -488,13 +503,11 @@ export class TrackChannel {
     // The first slice of a set of hits plays on the first pad.
     const pad = this.sound.kind === 'drums' ? PADS[0] : undefined
     this.previewVoices.push(
-      new SampleVoice(
-        sound,
-        pad === undefined ? SAMPLE_LEVEL : pad.level,
-        pad?.pan ?? 0,
-        undefined,
-        'preview'
-      )
+      new SampleVoice(sound, {
+        gain: pad === undefined ? SAMPLE_LEVEL : pad.level,
+        pan: pad?.pan ?? 0,
+        pad: 'preview',
+      })
     )
   }
 
@@ -637,15 +650,40 @@ export class TrackChannel {
   }
 
   /**
+  Add `size` frames of every voice to the dry buffers, from `start`: the
+  drum hits on a drum track, the synth voices on a synth one.
+  */
+  private renderVoices(start: number, size: number): void {
+    const { dryLeft, dryRight, sound, modulation } = this
+    if (sound.kind === 'drums') {
+      for (const voice of this.sampleVoices) {
+        voice.render(dryLeft, dryRight, start, size)
+      }
+    } else if (sound.synth) {
+      for (const voice of this.synthVoices) {
+        if (voice.active) {
+          voice.render(
+            dryLeft,
+            dryRight,
+            start,
+            size,
+            sound.synth,
+            sound.matrix,
+            modulation
+          )
+        }
+      }
+    }
+  }
+
+  /**
   Render `count` frames of this track and add them to the output and the
   reverb send buffers, starting at `offset`. Returns false while the track
   rests and adds nothing.
   */
   render(
-    out: [Float32Array, Float32Array],
-    send: [Float32Array, Float32Array],
-    offset: number,
-    count: number,
+    { out, send }: RenderBuffers,
+    { offset, count }: { offset: number; count: number },
     tempo: number,
     audible: boolean
   ): boolean {
@@ -676,25 +714,7 @@ export class TrackChannel {
 
       applyMatrix(sums, sound.matrix, modulation, undefined)
 
-      if (sound.kind === 'drums') {
-        for (const voice of this.sampleVoices) {
-          voice.render(dryLeft, dryRight, start, size)
-        }
-      } else if (sound.synth) {
-        for (const voice of this.synthVoices) {
-          if (voice.active) {
-            voice.render(
-              dryLeft,
-              dryRight,
-              start,
-              size,
-              sound.synth,
-              sound.matrix,
-              modulation
-            )
-          }
-        }
-      }
+      this.renderVoices(start, size)
 
       // Notes from a slice set, which can ring on just after the track
       // goes back to its synth.

@@ -163,6 +163,22 @@ const PAD_WORD: Partial<Record<PadId, string>> = {
 }
 
 /**
+Audio to listen to: the recording, its rate, where in the loop its first
+sample falls, and the name to call it.
+*/
+type Listened = {
+  audio: Float32Array
+  rate: number
+  startTick: number
+  name: string
+}
+
+/**
+The track a conversion goes on, and the kind of sound it plays.
+*/
+type Target = { track: number; kind: TrackKind }
+
+/**
 The Convert screen: pick a WAV file or the microphone, and turn what it
 hears into notes, chords, a beat or a drum kit for the selected track; or
 pick a MIDI file and bring its notes onto the track.
@@ -443,14 +459,14 @@ export class Converter implements ConvertControls {
     this.busy = true
     const { worker } = this.options
     if (worker !== undefined) {
-      void this.listenOnWorker(worker, audio, rate, startTick, name)
+      void this.listenOnWorker(worker, { audio, rate, startTick, name })
       return
     }
 
     this.setStatus(`Listening to ${name}…`)
     // Let the screen show the message before the work starts.
     setTimeout(() => {
-      void this.listenHere(audio, rate, startTick, name, track, kind)
+      void this.listenHere({ audio, rate, startTick, name }, { track, kind })
     }, 20)
   }
 
@@ -458,20 +474,13 @@ export class Converter implements ConvertControls {
   `process` without a worker: all of it here, holding the screen until it's
   done.
   */
-  private async listenHere(
-    audio: Float32Array,
-    rate: number,
-    startTick: number,
-    name: string,
-    track: number,
-    kind: TrackKind
-  ): Promise<void> {
+  private async listenHere(listened: Listened, target: Target): Promise<void> {
     try {
       this.setStatus(
         // A first take started meanwhile has no loop length yet to fit.
         this.band.looper.state === 'first'
           ? 'Close the loop first, then bring it in'
-          : await this.convert(audio, rate, startTick, name, track, kind)
+          : await this.convert(listened, target)
       )
     } catch (error) {
       this.setStatus(`Converting failed: ${(error as Error).message}`)
@@ -488,11 +497,9 @@ export class Converter implements ConvertControls {
   */
   private async listenOnWorker(
     worker: ConvertWorker,
-    audio: Float32Array,
-    rate: number,
-    startTick: number,
-    name: string
+    listened: Listened
   ): Promise<void> {
+    const { audio, rate, startTick, name } = listened
     const { band } = this
     const { track } = band
     const { kind } = band.trackState.sound
@@ -525,14 +532,12 @@ export class Converter implements ConvertControls {
         // A kit is written and read back on the worker too, and Esc can
         // still stop it, so the work isn't over yet.
         const result = await this.convert(
-          audio,
-          rate,
-          startTick,
-          name,
-          track,
-          kind,
-          analysed.value,
-          { worker, signal: working.signal }
+          listened,
+          { track, kind },
+          {
+            analysed: analysed.value,
+            onWorker: { worker, signal: working.signal },
+          }
         )
         if (working.signal.aborted) {
           return
@@ -584,14 +589,15 @@ export class Converter implements ConvertControls {
   }
 
   private async convert(
-    audio: Float32Array,
-    rate: number,
-    startTick: number,
-    name: string,
-    track: number,
-    kind: TrackKind,
-    analysed?: Analysis,
-    onWorker?: { worker: ConvertWorker; signal: AbortSignal }
+    { audio, rate, startTick, name }: Listened,
+    { track, kind }: Target,
+    {
+      analysed,
+      onWorker,
+    }: {
+      analysed?: Analysis
+      onWorker?: { worker: ConvertWorker; signal: AbortSignal }
+    } = {}
   ): Promise<string> {
     const { band } = this
     const { song } = band
