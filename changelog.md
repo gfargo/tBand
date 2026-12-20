@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.2](https://github.com/gfargo/tBand/compare/v0.30.1...v0.30.2) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* keep set previews and kit writes off the main thread, and ask before quitting a conversion ([#135](https://github.com/gfargo/tBand/issues/135)) ([1994536](https://github.com/gfargo/tBand/commit/199453643d6670123c1108e228ce7e16ca8731e0))
+
 ## [0.30.1](https://github.com/gfargo/tBand/compare/v0.30.0...v0.30.1) (2026-12-20)
 
 
