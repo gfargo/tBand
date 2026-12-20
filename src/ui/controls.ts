@@ -480,9 +480,14 @@ export class Controls {
 
   private setsKey(press: KeyPress): void {
     const picker = this.picker!
+    // Ctrl+C quits and Ctrl+Z suspends from here too, on the press only:
+    // their release and auto-repeat mustn't quit or suspend again.
     if (press.ctrl && (press.char === 'c' || press.char === 'z')) {
-      picker.close()
-      this.command(press)
+      if (press.type === undefined || press.type === 'press') {
+        picker.close()
+        this.command(press)
+      }
+
       return
     }
 
@@ -537,6 +542,11 @@ export class Controls {
     const press = normalizeKey(input, key)
     if (press.type === 'release') {
       this.handle(press)
+      return
+    }
+
+    // A held key's auto-repeat doesn't close the help again, or quit twice.
+    if (press.type === 'repeat') {
       return
     }
 

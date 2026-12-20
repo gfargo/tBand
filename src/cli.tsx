@@ -836,8 +836,9 @@ const app = renderApp(
       }
     }}
   />,
-  // Ink quits on Ctrl+C.
-  { exitOnCtrlC: true, maxFps: frameRate }
+  // Ctrl+C is tBand's own quit key, as in the other apps: it ends the app,
+  // and runUntilExit saves the song on the way out.
+  { maxFps: frameRate }
 )
 
 /**
