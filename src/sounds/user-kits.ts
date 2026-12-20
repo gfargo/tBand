@@ -13,20 +13,34 @@ export const kitsDirectory = (kind: TrackKind): string =>
 const slug = (name: string): string => fileSlug(name, 'kit')
 
 /**
+Where a kit of the user's is kept, and what goes in its file.
+*/
+export const userKitFile = (sound: Sound): string =>
+  path.join(kitsDirectory(sound.kind), `${slug(sound.name)}.json`)
+
+export const userKitText = (sound: Sound): string =>
+  JSON.stringify({ app: 'tband', ...sound, user: true }, undefined, 1)
+
+/**
 Save a track's sound as a kit of its own, so it shows up in the list next
 time.
 */
 export const saveUserKit = (sound: Sound): string => {
-  const directory = kitsDirectory(sound.kind)
-  const file = path.join(directory, `${slug(sound.name)}.json`)
-  writeFileAtomic(
-    file,
-    JSON.stringify({ app: 'tband', ...sound, user: true }, undefined, 1)
-  )
+  const file = userKitFile(sound)
+  writeFileAtomic(file, userKitText(sound))
   return file
 }
 
 const loadedFolders = new Set<string>()
+
+/**
+Note that a kit's folder of WAVs is loaded already, as the Convert screen's
+kit is once its worker job reads it back, so the kit list doesn't read it
+all again on the main thread.
+*/
+export const markSamplesLoaded = (directory: string): void => {
+  loadedFolders.add(directory)
+}
 
 /**
 A drum kit made from samples keeps its WAVs in a folder: the one it was

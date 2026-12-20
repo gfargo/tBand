@@ -17,9 +17,16 @@ import {
   type Key,
   type ScaleMode,
 } from '../music/theory.js'
+import { KITS } from '../drums/kits.js'
+import { kitSounds } from '../drums/sounds.js'
 import { LIBRARY } from '../sounds/library.js'
-import { loadDrumFolder } from '../sounds/drums.js'
-import { kitsDirectory, saveUserKit } from '../sounds/user-kits.js'
+import { addSampleSet } from '../sounds/drums.js'
+import {
+  kitsDirectory,
+  markSamplesLoaded,
+  userKitFile,
+  userKitText,
+} from '../sounds/user-kits.js'
 import {
   BAR_TICKS,
   configDirectory,
@@ -38,7 +45,7 @@ import {
 } from './from-midi.js'
 import { readMidi, type MidiFile } from './midi-file.js'
 import type { jobs as convertJobTable } from './jobs.js'
-import { makeKit, writeKit } from './kit.js'
+import { buildKit, type BuiltKit, type KitInput } from './kit.js'
 import {
   RECORD_RATE,
   startCapture,
@@ -65,6 +72,11 @@ export type ConvertState = {
   status: string | undefined
   busy: boolean
 }
+
+/**
+What the Convert screen is doing that quitting would lose.
+*/
+export type ConvertActivity = 'recording' | 'converting'
 
 export type ConverterOptions = {
   recorder?: RecorderCommand
@@ -221,6 +233,18 @@ export class Converter implements ConvertControls {
   }
 
   count = (): number => this.items().length
+
+  /**
+  What quitting now would lose: a take being recorded (or counted in), or
+  a recording or file being turned into notes, hits or a kit. Undefined
+  when nothing is under way.
+  */
+  activity = (): ConvertActivity | undefined =>
+    this.capture === undefined
+      ? this.busy
+        ? 'converting'
+        : undefined
+      : 'recording'
 
   change = (item: number, direction: 1 | -1): void => {
     if (this.busy) {
@@ -426,20 +450,35 @@ export class Converter implements ConvertControls {
     this.setStatus(`Listening to ${name}…`)
     // Let the screen show the message before the work starts.
     setTimeout(() => {
-      try {
-        this.setStatus(
-          // A first take started meanwhile has no loop length yet to fit.
-          band.looper.state === 'first'
-            ? 'Close the loop first, then bring it in'
-            : this.convert(audio, rate, startTick, name, track, kind)
-        )
-      } catch (error) {
-        this.setStatus(`Converting failed: ${(error as Error).message}`)
-      } finally {
-        this.busy = false
-        this.emit()
-      }
+      void this.listenHere(audio, rate, startTick, name, track, kind)
     }, 20)
+  }
+
+  /**
+  `process` without a worker: all of it here, holding the screen until it's
+  done.
+  */
+  private async listenHere(
+    audio: Float32Array,
+    rate: number,
+    startTick: number,
+    name: string,
+    track: number,
+    kind: TrackKind
+  ): Promise<void> {
+    try {
+      this.setStatus(
+        // A first take started meanwhile has no loop length yet to fit.
+        this.band.looper.state === 'first'
+          ? 'Close the loop first, then bring it in'
+          : await this.convert(audio, rate, startTick, name, track, kind)
+      )
+    } catch (error) {
+      this.setStatus(`Converting failed: ${(error as Error).message}`)
+    } finally {
+      this.busy = false
+      this.emit()
+    }
   }
 
   /**
@@ -477,30 +516,42 @@ export class Converter implements ConvertControls {
       return
     }
 
-    this.working = undefined
     try {
       if (!analysed.ok) {
         this.setStatus(`Converting failed: ${analysed.error}`)
       } else if (band.looper.state === 'first') {
         this.setStatus('Close the loop first, then bring it in')
       } else {
-        this.setStatus(
-          this.convert(
-            audio,
-            rate,
-            startTick,
-            name,
-            track,
-            kind,
-            analysed.value
-          )
+        // A kit is written and read back on the worker too, and Esc can
+        // still stop it, so the work isn't over yet.
+        const result = await this.convert(
+          audio,
+          rate,
+          startTick,
+          name,
+          track,
+          kind,
+          analysed.value,
+          { worker, signal: working.signal }
         )
+        if (working.signal.aborted) {
+          return
+        }
+
+        this.setStatus(result)
       }
     } catch (error) {
+      if (working.signal.aborted) {
+        return
+      }
+
       this.setStatus(`Converting failed: ${(error as Error).message}`)
     } finally {
-      this.busy = false
-      this.emit()
+      if (this.working === working) {
+        this.working = undefined
+        this.busy = false
+        this.emit()
+      }
     }
   }
 
@@ -532,15 +583,16 @@ export class Converter implements ConvertControls {
       : fitRecording(audio, rate, placement)
   }
 
-  private convert(
+  private async convert(
     audio: Float32Array,
     rate: number,
     startTick: number,
     name: string,
     track: number,
     kind: TrackKind,
-    analysed?: Analysis
-  ): string {
+    analysed?: Analysis,
+    onWorker?: { worker: ConvertWorker; signal: AbortSignal }
+  ): Promise<string> {
     const { band } = this
     const { song } = band
     const placement: Placement = {
@@ -575,11 +627,8 @@ export class Converter implements ConvertControls {
       const found = `Found ${[...counts].map(([word, count]) => plural(count, word)).join(', ')}.`
       const parts: string[] = [found]
       if (this.drumTarget !== 'beat') {
-        const kit = makeKit(hits, audio, rate, analysis.analysisRate)
         const kitName = this.uniqueKitName(`${name} kit`)
         const directory = path.join(kitsDirectory('drums'), slug(kitName))
-        writeKit(kit, directory, rate)
-        loadDrumFolder(directory, kitName)
         const sound: Sound = {
           ...cloneSound(LIBRARY.drums[0]!),
           name: kitName,
@@ -588,15 +637,54 @@ export class Converter implements ConvertControls {
           pads: {},
           user: true,
         }
-        saveUserKit(sound)
+        const input: KitInput = {
+          hits,
+          audio,
+          rate,
+          analysisRate: analysis.analysisRate,
+          directory,
+          file: userKitFile(sound),
+          text: userKitText(sound),
+        }
+        let kit: BuiltKit
+        if (onWorker === undefined) {
+          kit = buildKit(input)
+        } else {
+          this.setStatus(`${found} Writing the kit "${kitName}"… (Esc stops)`)
+          this.emit()
+          // Nothing here needs the recording after this, so it is moved to
+          // the thread rather than copied.
+          const sent = { ...input, audio: ownBuffer(audio) }
+          const built = await onWorker.worker.run('makeKit', sent, {
+            signal: onWorker.signal,
+            transfer: [sent.audio.buffer as ArrayBuffer],
+          })
+          if (!built.ok) {
+            // Stopped with Esc: cancel has said so.
+            return built.reason === 'cancelled'
+              ? 'Stopped converting'
+              : `Couldn't make the kit: ${built.error}`
+          }
+
+          kit = built.value
+        }
+
+        // The kit plays its WAVs as they were read back on the worker, and
+        // the first built-in kit on the pads it has no hit for, as a folder
+        // loaded with --samples does; the kit list won't read it again.
+        addSampleSet({
+          name: kitName,
+          sounds: { ...kitSounds(KITS[0]!).sounds, ...kit.sounds },
+        })
+        markSamplesLoaded(directory)
         band.selectTrack(track)
         band.setSound(sound)
         hits = hits.map((hit, index) => ({
           ...hit,
           pad: kit.pads[index] ?? hit.pad,
         }))
-        const pads = PADS.filter((pad) => kit.samples[pad.id]).map((pad) =>
-          pad.name.toLowerCase()
+        const pads = PADS.filter((pad) => kit.made.includes(pad.id)).map(
+          (pad) => pad.name.toLowerCase()
         )
         parts.push(`Made the kit "${kitName}" (${pads.join(', ')}).`)
       }
