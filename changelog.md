@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.3](https://github.com/gfargo/tBand/compare/v0.30.2...v0.30.3) (2026-12-20)
+
+
+### 📦 Code Refactoring
+
+* clear lint warnings ([#137](https://github.com/gfargo/tBand/issues/137)) ([f2d6dfe](https://github.com/gfargo/tBand/commit/f2d6dfe633efa592d6c81833ed268387b77d870a))
+
 ## [0.30.2](https://github.com/gfargo/tBand/compare/v0.30.1...v0.30.2) (2026-12-20)
 
 
