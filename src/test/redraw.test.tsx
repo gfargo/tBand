@@ -10,6 +10,11 @@ import App from '../ui/app.js'
 import type { RollSetting } from '../ui/roll-layout.js'
 import { advance, RATE } from './helpers.js'
 
+/**
+About how long Ink holds a frame back to draw the latest one, in ms.
+*/
+const FRAME_HELD = 33
+
 const ESCAPE = '\u{1B}'
 const BELL = '\u{7}'
 
@@ -25,10 +30,12 @@ Wait until the terminal has been written to and then left alone for a moment
 not make.
 */
 const settle = async (terminal: Terminal, quiet = 30, limit = 3000) => {
-  const started = Date.now()
   let last = -1
   let still = 0
-  while (Date.now() - started < limit) {
+  // Counted in the waits asked for, not by the clock: on a busy machine
+  // every timer is late, and a deadline on the clock would run out before
+  // the screen has had its turn.
+  for (let waited = 0; waited < limit; waited += 10) {
     // eslint-disable-next-line no-await-in-loop
     await delay(10)
     if (terminal.written > 0 && terminal.written === last) {
@@ -252,8 +259,12 @@ const play = async (
     for (let frame = 0; frame < 20; frame++) {
       advance(band, 0.05)
       band.changed()
+      // One frame at a time: wait until this one has been drawn, and the
+      // screen is quiet for longer than Ink holds a frame back, before the
+      // next change. A busy machine then can't fold two frames into one and
+      // write less than the other way of drawing would.
       // eslint-disable-next-line no-await-in-loop
-      await delay(45)
+      await settle(terminal, FRAME_HELD * 2)
     }
 
     const written = terminal.written - before

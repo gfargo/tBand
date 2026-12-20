@@ -1,6 +1,28 @@
-import { type Band } from '../band/band.js'
+import { FakeTime } from '@gfargo/tsoundkit/testing'
+import { Band } from '../band/band.js'
+import { type Song } from '../song/song.js'
 
 export const RATE = 44_100
+
+/**
+A band whose messages time themselves by a clock the test moves (`time`,
+in seconds), so how long a message has been up never depends on how busy
+the machine is. The band's message board reads the clock `Date.now` is at
+the moment it is made, so only that moment is faked.
+*/
+export const bandOnFakeTime = (
+  song?: Song,
+  options?: ConstructorParameters<typeof Band>[2]
+): { band: Band; time: FakeTime } => {
+  const time = new FakeTime()
+  const real = Date.now
+  Date.now = () => Math.round(time.time * 1000)
+  try {
+    return { band: new Band(RATE, song, options), time }
+  } finally {
+    Date.now = real
+  }
+}
 
 /**
 Run the engine forward, in small blocks as the sound card would ask.
