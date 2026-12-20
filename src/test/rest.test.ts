@@ -104,7 +104,7 @@ const bypassedMidKick = (seconds: number, rests: boolean) => {
       buffer.fill(0)
     }
 
-    channel.render(out, send, 0, 512, 100, true)
+    channel.render({ out, send }, { offset: 0, count: 512 }, 100, true)
     return out[0]
   }
 

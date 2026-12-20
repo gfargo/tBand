@@ -669,9 +669,15 @@ export class Looper {
   */
   noteStart(
     track: number,
-    notes: number[] | undefined,
-    pad: RecordedEvent['pad'],
-    velocity: number,
+    {
+      notes,
+      pad,
+      velocity,
+    }: {
+      notes?: number[] | undefined
+      pad?: RecordedEvent['pad']
+      velocity: number
+    },
     heard: number
   ): HeldRecording | undefined {
     if (this.state === 'armed') {
@@ -1405,9 +1411,7 @@ export class Looper {
           this.scheduleEvent(
             index,
             event,
-            fromTick,
-            toTick,
-            loop,
+            { fromTick, toTick, loop },
             track.sound.strum ?? 0
           )
         }
@@ -1456,9 +1460,11 @@ export class Looper {
   private scheduleEvent(
     track: number,
     event: RecordedEvent,
-    fromTick: number,
-    toTick: number,
-    loop: number,
+    {
+      fromTick,
+      toTick,
+      loop,
+    }: { fromTick: number; toTick: number; loop: number },
     strum: number
   ): void {
     // With swing, a note plays later than its tick: it is scheduled in the

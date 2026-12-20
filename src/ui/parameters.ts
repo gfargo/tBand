@@ -123,9 +123,15 @@ const numeric = (
   id: string,
   group: string,
   label: string,
-  read: (sound: Sound) => number,
-  write: (sound: Sound, value: number) => void,
-  spec: NumberSpec
+  {
+    read,
+    write,
+    spec,
+  }: {
+    read: (sound: Sound) => number
+    write: (sound: Sound, value: number) => void
+    spec: NumberSpec
+  }
 ): Parameter => ({
   id,
   group,
@@ -155,9 +161,15 @@ const choice = <T extends string>(
   id: string,
   group: string,
   label: string,
-  options: readonly T[],
-  read: (sound: Sound) => T,
-  write: (sound: Sound, value: T) => void
+  {
+    options,
+    read,
+    write,
+  }: {
+    options: readonly T[]
+    read: (sound: Sound) => T
+    write: (sound: Sound, value: T) => void
+  }
 ): Parameter => ({
   id,
   group,
@@ -185,8 +197,13 @@ const toggle = (
   id: string,
   group: string,
   label: string,
-  read: (sound: Sound) => boolean,
-  write: (sound: Sound, value: boolean) => void
+  {
+    read,
+    write,
+  }: {
+    read: (sound: Sound) => boolean
+    write: (sound: Sound, value: boolean) => void
+  }
 ): Parameter => ({
   id,
   group,
@@ -221,46 +238,34 @@ const CUTOFF: NumberSpec = {
 const oscillatorParameters = (which: 'osc1' | 'osc2', label: string) => {
   const osc = (sound: Sound): Oscillator => synth(sound)[which]
   return [
-    choice(
-      `${which}.wave`,
-      label,
-      'Wave',
-      WAVES,
-      (s) => osc(s).wave,
-      (s, v) => {
+    choice(`${which}.wave`, label, 'Wave', {
+      options: WAVES,
+      read: (s) => osc(s).wave,
+      write(s, v) {
         osc(s).wave = v
-      }
-    ),
-    numeric(
-      `${which}.semitones`,
-      label,
-      'Pitch',
-      (s) => osc(s).semitones,
-      (s, v) => {
+      },
+    }),
+    numeric(`${which}.semitones`, label, 'Pitch', {
+      read: (s) => osc(s).semitones,
+      write(s, v) {
         osc(s).semitones = v
       },
-      { min: -24, max: 24, step: 1, unit: 'st', digits: 0 }
-    ),
-    numeric(
-      `${which}.detune`,
-      label,
-      'Detune',
-      (s) => osc(s).detune,
-      (s, v) => {
+      spec: { min: -24, max: 24, step: 1, unit: 'st', digits: 0 },
+    }),
+    numeric(`${which}.detune`, label, 'Detune', {
+      read: (s) => osc(s).detune,
+      write(s, v) {
         osc(s).detune = v
       },
-      { min: -50, max: 50, step: 1, unit: 'ct', digits: 0 }
-    ),
-    numeric(
-      `${which}.level`,
-      label,
-      'Level',
-      (s) => osc(s).level,
-      (s, v) => {
+      spec: { min: -50, max: 50, step: 1, unit: 'ct', digits: 0 },
+    }),
+    numeric(`${which}.level`, label, 'Level', {
+      read: (s) => osc(s).level,
+      write(s, v) {
         osc(s).level = v
       },
-      LEVEL
-    ),
+      spec: LEVEL,
+    }),
   ]
 }
 
@@ -270,29 +275,23 @@ const envelopeParameters = (
 ) => {
   const envelope = (sound: Sound): Envelope => synth(sound)[which]
   const time = (stage: 'attack' | 'decay' | 'release', name: string) =>
-    numeric(
-      `${which}.${stage}`,
-      label,
-      name,
-      (s) => envelope(s)[stage],
-      (s, v) => {
+    numeric(`${which}.${stage}`, label, name, {
+      read: (s) => envelope(s)[stage],
+      write(s, v) {
         envelope(s)[stage] = v
       },
-      { ...TIME, min: 0.001 }
-    )
+      spec: { ...TIME, min: 0.001 },
+    })
   return [
     time('attack', 'Attack'),
     time('decay', 'Decay'),
-    numeric(
-      `${which}.sustain`,
-      label,
-      'Sustain',
-      (s) => envelope(s).sustain,
-      (s, v) => {
+    numeric(`${which}.sustain`, label, 'Sustain', {
+      read: (s) => envelope(s).sustain,
+      write(s, v) {
         envelope(s).sustain = v
       },
-      LEVEL
-    ),
+      spec: LEVEL,
+    }),
     time('release', 'Release'),
   ]
 }
@@ -301,36 +300,27 @@ const lfoParameters = (which: 'lfo1' | 'lfo2', label: string) => {
   const lfo = (sound: Sound): Lfo => sound[which]
   const rates = ['free', ...SYNC_DIVISIONS] as const
   return [
-    choice(
-      `${which}.wave`,
-      label,
-      'Wave',
-      LFO_WAVES,
-      (s) => lfo(s).wave,
-      (s, v) => {
+    choice(`${which}.wave`, label, 'Wave', {
+      options: LFO_WAVES,
+      read: (s) => lfo(s).wave,
+      write(s, v) {
         lfo(s).wave = v
-      }
-    ),
-    choice(
-      `${which}.sync`,
-      label,
-      'Sync',
-      rates,
-      (s) => lfo(s).sync ?? 'free',
-      (s, v) => {
+      },
+    }),
+    choice(`${which}.sync`, label, 'Sync', {
+      options: rates,
+      read: (s) => lfo(s).sync ?? 'free',
+      write(s, v) {
         lfo(s).sync = v === 'free' ? undefined : v
-      }
-    ),
-    numeric(
-      `${which}.rate`,
-      label,
-      'Rate',
-      (s) => lfo(s).rate,
-      (s, v) => {
+      },
+    }),
+    numeric(`${which}.rate`, label, 'Rate', {
+      read: (s) => lfo(s).rate,
+      write(s, v) {
         lfo(s).rate = v
       },
-      { min: 0.05, max: 20, step: 0.15, log: true, digits: 2 }
-    ),
+      spec: { min: 0.05, max: 20, step: 0.15, log: true, digits: 2 },
+    }),
   ]
 }
 
@@ -347,36 +337,27 @@ const matrixParameters = (slot: number): Parameter[] => {
   }
 
   return [
-    choice(
-      `mod${slot}.source`,
-      group,
-      'From',
-      MOD_SOURCES,
-      (s) => get(s).source,
-      (s, v) => {
+    choice(`mod${slot}.source`, group, 'From', {
+      options: MOD_SOURCES,
+      read: (s) => get(s).source,
+      write(s, v) {
         set(s, { source: v })
-      }
-    ),
-    choice(
-      `mod${slot}.destination`,
-      group,
-      'To',
-      MOD_DESTINATIONS,
-      (s) => get(s).destination,
-      (s, v) => {
+      },
+    }),
+    choice(`mod${slot}.destination`, group, 'To', {
+      options: MOD_DESTINATIONS,
+      read: (s) => get(s).destination,
+      write(s, v) {
         set(s, { destination: v })
-      }
-    ),
-    numeric(
-      `mod${slot}.amount`,
-      group,
-      'Amount',
-      (s) => get(s).amount,
-      (s, v) => {
+      },
+    }),
+    numeric(`mod${slot}.amount`, group, 'Amount', {
+      read: (s) => get(s).amount,
+      write(s, v) {
         set(s, { amount: v })
       },
-      { min: -1, max: 1, step: 0.02, digits: 2 }
-    ),
+      spec: { min: -1, max: 1, step: 0.02, digits: 2 },
+    }),
   ]
 }
 
@@ -384,263 +365,188 @@ const effectParameters = (): Parameter[] => {
   const group = 'Effects'
   const fx = (sound: Sound) => sound.effects
   return [
-    numeric(
-      'fx.drive',
-      group,
-      'Drive',
-      (s) => fx(s).drive,
-      (s, v) => {
+    numeric('fx.drive', group, 'Drive', {
+      read: (s) => fx(s).drive,
+      write(s, v) {
         fx(s).drive = v
       },
-      { min: 1, max: 8, step: 0.1, digits: 1 }
-    ),
-    choice(
-      'fx.filterMode',
-      group,
-      'Filter',
-      FILTER_MODES,
-      (s) => fx(s).filterMode,
-      (s, v) => {
+      spec: { min: 1, max: 8, step: 0.1, digits: 1 },
+    }),
+    choice('fx.filterMode', group, 'Filter', {
+      options: FILTER_MODES,
+      read: (s) => fx(s).filterMode,
+      write(s, v) {
         fx(s).filterMode = v
-      }
-    ),
-    numeric(
-      'fx.filterCutoff',
-      group,
-      'Cutoff',
-      (s) => fx(s).filterCutoff,
-      (s, v) => {
+      },
+    }),
+    numeric('fx.filterCutoff', group, 'Cutoff', {
+      read: (s) => fx(s).filterCutoff,
+      write(s, v) {
         fx(s).filterCutoff = v
       },
-      CUTOFF
-    ),
-    numeric(
-      'fx.filterResonance',
-      group,
-      'Resonance',
-      (s) => fx(s).filterResonance,
-      (s, v) => {
+      spec: CUTOFF,
+    }),
+    numeric('fx.filterResonance', group, 'Resonance', {
+      read: (s) => fx(s).filterResonance,
+      write(s, v) {
         fx(s).filterResonance = v
       },
-      { ...LEVEL, max: 0.95 }
-    ),
-    numeric(
-      'fx.chorusMix',
-      group,
-      'Chorus',
-      (s) => fx(s).chorusMix,
-      (s, v) => {
+      spec: { ...LEVEL, max: 0.95 },
+    }),
+    numeric('fx.chorusMix', group, 'Chorus', {
+      read: (s) => fx(s).chorusMix,
+      write(s, v) {
         fx(s).chorusMix = v
       },
-      LEVEL
-    ),
-    numeric(
-      'fx.chorusRate',
-      group,
-      'Chorus rate',
-      (s) => fx(s).chorusRate,
-      (s, v) => {
+      spec: LEVEL,
+    }),
+    numeric('fx.chorusRate', group, 'Chorus rate', {
+      read: (s) => fx(s).chorusRate,
+      write(s, v) {
         fx(s).chorusRate = v
       },
-      { min: 0.05, max: 8, step: 0.15, log: true, digits: 2 }
-    ),
-    numeric(
-      'fx.delayMix',
-      group,
-      'Delay',
-      (s) => fx(s).delayMix,
-      (s, v) => {
+      spec: { min: 0.05, max: 8, step: 0.15, log: true, digits: 2 },
+    }),
+    numeric('fx.delayMix', group, 'Delay', {
+      read: (s) => fx(s).delayMix,
+      write(s, v) {
         fx(s).delayMix = v
       },
-      LEVEL
-    ),
-    choice(
-      'fx.delayTime',
-      group,
-      'Delay time',
-      SYNC_DIVISIONS,
-      (s) => fx(s).delayTime,
-      (s, v) => {
+      spec: LEVEL,
+    }),
+    choice('fx.delayTime', group, 'Delay time', {
+      options: SYNC_DIVISIONS,
+      read: (s) => fx(s).delayTime,
+      write(s, v) {
         fx(s).delayTime = v
-      }
-    ),
-    numeric(
-      'fx.delayFeedback',
-      group,
-      'Feedback',
-      (s) => fx(s).delayFeedback,
-      (s, v) => {
+      },
+    }),
+    numeric('fx.delayFeedback', group, 'Feedback', {
+      read: (s) => fx(s).delayFeedback,
+      write(s, v) {
         fx(s).delayFeedback = v
       },
-      { ...LEVEL, max: 0.9 }
-    ),
-    toggle(
-      'fx.pingPong',
-      group,
-      'Ping-pong',
-      (s) => fx(s).pingPong,
-      (s, v) => {
+      spec: { ...LEVEL, max: 0.9 },
+    }),
+    toggle('fx.pingPong', group, 'Ping-pong', {
+      read: (s) => fx(s).pingPong,
+      write(s, v) {
         fx(s).pingPong = v
-      }
-    ),
-    numeric(
-      'fx.reverbSend',
-      group,
-      'Reverb',
-      (s) => fx(s).reverbSend,
-      (s, v) => {
+      },
+    }),
+    numeric('fx.reverbSend', group, 'Reverb', {
+      read: (s) => fx(s).reverbSend,
+      write(s, v) {
         fx(s).reverbSend = v
       },
-      LEVEL
-    ),
-    numeric(
-      'volume',
-      group,
-      'Volume',
-      (s) => s.volume,
-      (s, v) => {
+      spec: LEVEL,
+    }),
+    numeric('volume', group, 'Volume', {
+      read: (s) => s.volume,
+      write(s, v) {
         s.volume = v
       },
-      LEVEL
-    ),
+      spec: LEVEL,
+    }),
   ]
 }
 
 const synthParameters = (): Parameter[] => [
   ...oscillatorParameters('osc1', 'Osc 1'),
   ...oscillatorParameters('osc2', 'Osc 2'),
-  numeric(
-    'fm',
-    'Osc 2',
-    'FM amount',
-    (s) => synth(s).fm,
-    (s, v) => {
+  numeric('fm', 'Osc 2', 'FM amount', {
+    read: (s) => synth(s).fm,
+    write(s, v) {
       synth(s).fm = v
     },
-    { min: 0, max: 4, step: 0.05, digits: 2 }
-  ),
-  numeric(
-    'pulseWidth',
-    'Osc 2',
-    'Pulse width',
-    (s) => synth(s).pulseWidth,
-    (s, v) => {
+    spec: { min: 0, max: 4, step: 0.05, digits: 2 },
+  }),
+  numeric('pulseWidth', 'Osc 2', 'Pulse width', {
+    read: (s) => synth(s).pulseWidth,
+    write(s, v) {
       synth(s).pulseWidth = v
     },
-    { min: 0.05, max: 0.95, step: 0.025, unit: '%' }
-  ),
-  numeric(
-    'noise',
-    'Osc 2',
-    'Noise',
-    (s) => synth(s).noise,
-    (s, v) => {
+    spec: { min: 0.05, max: 0.95, step: 0.025, unit: '%' },
+  }),
+  numeric('noise', 'Osc 2', 'Noise', {
+    read: (s) => synth(s).noise,
+    write(s, v) {
       synth(s).noise = v
     },
-    LEVEL
-  ),
-  choice(
-    'filterMode',
-    'Filter',
-    'Mode',
-    FILTER_MODES,
-    (s) => synth(s).filterMode,
-    (s, v) => {
+    spec: LEVEL,
+  }),
+  choice('filterMode', 'Filter', 'Mode', {
+    options: FILTER_MODES,
+    read: (s) => synth(s).filterMode,
+    write(s, v) {
       synth(s).filterMode = v
-    }
-  ),
-  numeric(
-    'cutoff',
-    'Filter',
-    'Cutoff',
-    (s) => synth(s).cutoff,
-    (s, v) => {
+    },
+  }),
+  numeric('cutoff', 'Filter', 'Cutoff', {
+    read: (s) => synth(s).cutoff,
+    write(s, v) {
       synth(s).cutoff = v
     },
-    CUTOFF
-  ),
-  numeric(
-    'resonance',
-    'Filter',
-    'Resonance',
-    (s) => synth(s).resonance,
-    (s, v) => {
+    spec: CUTOFF,
+  }),
+  numeric('resonance', 'Filter', 'Resonance', {
+    read: (s) => synth(s).resonance,
+    write(s, v) {
       synth(s).resonance = v
     },
-    { ...LEVEL, max: 0.98 }
-  ),
-  numeric(
-    'filterEnvAmount',
-    'Filter',
-    'Env amount',
-    (s) => synth(s).filterEnvAmount,
-    (s, v) => {
+    spec: { ...LEVEL, max: 0.98 },
+  }),
+  numeric('filterEnvAmount', 'Filter', 'Env amount', {
+    read: (s) => synth(s).filterEnvAmount,
+    write(s, v) {
       synth(s).filterEnvAmount = v
     },
-    { min: -4, max: 6, step: 0.1, digits: 1 }
-  ),
-  numeric(
-    'keyTrack',
-    'Filter',
-    'Key track',
-    (s) => synth(s).keyTrack,
-    (s, v) => {
+    spec: { min: -4, max: 6, step: 0.1, digits: 1 },
+  }),
+  numeric('keyTrack', 'Filter', 'Key track', {
+    read: (s) => synth(s).keyTrack,
+    write(s, v) {
       synth(s).keyTrack = v
     },
-    LEVEL
-  ),
+    spec: LEVEL,
+  }),
   ...envelopeParameters('filterEnv', 'Filter env'),
   ...envelopeParameters('ampEnv', 'Amp env'),
   ...envelopeParameters('modEnv', 'Mod env'),
-  toggle(
-    'mono',
-    'Voice',
-    'Mono',
-    (s) => synth(s).mono,
-    (s, v) => {
+  toggle('mono', 'Voice', 'Mono', {
+    read: (s) => synth(s).mono,
+    write(s, v) {
       synth(s).mono = v
-    }
-  ),
-  numeric(
-    'glide',
-    'Voice',
-    'Glide',
-    (s) => synth(s).glide,
-    (s, v) => {
+    },
+  }),
+  numeric('glide', 'Voice', 'Glide', {
+    read: (s) => synth(s).glide,
+    write(s, v) {
       synth(s).glide = v
     },
-    { min: 0, max: 1, step: 0.01, unit: 's' }
-  ),
-  numeric(
-    'unison',
-    'Voice',
-    'Unison',
-    (s) => synth(s).unison,
-    (s, v) => {
+    spec: { min: 0, max: 1, step: 0.01, unit: 's' },
+  }),
+  numeric('unison', 'Voice', 'Unison', {
+    read: (s) => synth(s).unison,
+    write(s, v) {
       synth(s).unison = v
     },
-    { min: 0, max: 3, step: 1, digits: 0 }
-  ),
-  numeric(
-    'unisonDetune',
-    'Voice',
-    'Spread',
-    (s) => synth(s).unisonDetune,
-    (s, v) => {
+    spec: { min: 0, max: 3, step: 1, digits: 0 },
+  }),
+  numeric('unisonDetune', 'Voice', 'Spread', {
+    read: (s) => synth(s).unisonDetune,
+    write(s, v) {
       synth(s).unisonDetune = v
     },
-    { min: 0, max: 50, step: 1, unit: 'ct', digits: 0 }
-  ),
-  numeric(
-    'velocity',
-    'Voice',
-    'Velocity',
-    (s) => synth(s).velocity,
-    (s, v) => {
+    spec: { min: 0, max: 50, step: 1, unit: 'ct', digits: 0 },
+  }),
+  numeric('velocity', 'Voice', 'Velocity', {
+    read: (s) => synth(s).velocity,
+    write(s, v) {
       synth(s).velocity = v
     },
-    LEVEL
-  ),
+    spec: LEVEL,
+  }),
   ...lfoParameters('lfo1', 'LFO 1'),
   ...lfoParameters('lfo2', 'LFO 2'),
   ...Array.from({ length: 6 }, (_, slot) => matrixParameters(slot)).flat(),
@@ -656,46 +562,34 @@ const padParameters = (pad: PadId): Parameter[] => {
   }
 
   return [
-    numeric(
-      `pad.${pad}.tune`,
-      group,
-      'Tune',
-      (s) => tweak(s).tune,
-      (s, v) => {
+    numeric(`pad.${pad}.tune`, group, 'Tune', {
+      read: (s) => tweak(s).tune,
+      write(s, v) {
         set(s, { tune: v })
       },
-      { min: -12, max: 12, step: 1, unit: 'st', digits: 0 }
-    ),
-    numeric(
-      `pad.${pad}.decay`,
-      group,
-      'Decay',
-      (s) => tweak(s).decay,
-      (s, v) => {
+      spec: { min: -12, max: 12, step: 1, unit: 'st', digits: 0 },
+    }),
+    numeric(`pad.${pad}.decay`, group, 'Decay', {
+      read: (s) => tweak(s).decay,
+      write(s, v) {
         set(s, { decay: v })
       },
-      { min: 0.1, max: 1, step: 0.05, unit: '%' }
-    ),
-    numeric(
-      `pad.${pad}.level`,
-      group,
-      'Level',
-      (s) => tweak(s).level,
-      (s, v) => {
+      spec: { min: 0.1, max: 1, step: 0.05, unit: '%' },
+    }),
+    numeric(`pad.${pad}.level`, group, 'Level', {
+      read: (s) => tweak(s).level,
+      write(s, v) {
         set(s, { level: v })
       },
-      { min: 0, max: 1.5, step: 0.05, unit: '%' }
-    ),
-    numeric(
-      `pad.${pad}.pan`,
-      group,
-      'Pan',
-      (s) => tweak(s).pan,
-      (s, v) => {
+      spec: { min: 0, max: 1.5, step: 0.05, unit: '%' },
+    }),
+    numeric(`pad.${pad}.pan`, group, 'Pan', {
+      read: (s) => tweak(s).pan,
+      write(s, v) {
         set(s, { pan: v })
       },
-      { min: -1, max: 1, step: 0.1, digits: 1 }
-    ),
+      spec: { min: -1, max: 1, step: 0.1, digits: 1 },
+    }),
   ]
 }
 
@@ -710,16 +604,13 @@ const sampleParameters = (): Parameter[] => {
     label,
   })
   return [
-    choice(
-      'sampleMode',
-      'Sample',
-      'Play as',
-      SAMPLE_MODES,
-      (s) => s.sampleMode ?? 'pitched',
-      (s, v) => {
+    choice('sampleMode', 'Sample', 'Play as', {
+      options: SAMPLE_MODES,
+      read: (s) => s.sampleMode ?? 'pitched',
+      write(s, v) {
         s.sampleMode = v
-      }
-    ),
+      },
+    }),
     synthParameter('ampEnv.release', 'Release'),
     synthParameter('velocity', 'Velocity'),
     synthParameter('mono', 'Mono'),

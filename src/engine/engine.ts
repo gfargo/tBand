@@ -184,7 +184,11 @@ export class Engine {
       case 'click': {
         const sound = event.accent ? this.clicks.high : this.clicks.low
         this.clickVoices.push(
-          new SampleVoice(sound, this.metronomeVolume, 0, undefined, 'click')
+          new SampleVoice(sound, {
+            gain: this.metronomeVolume,
+            pan: 0,
+            pad: 'click',
+          })
         )
         break
       }
@@ -230,7 +234,12 @@ export class Engine {
     for (const track of this.tracks) {
       const audible = !track.muted && (!anySolo || track.soloed)
       if (
-        track.render(this.out, this.send, offset, count, this.tempo, audible)
+        track.render(
+          { out: this.out, send: this.send },
+          { offset, count },
+          this.tempo,
+          audible
+        )
       ) {
         this.mixed = true
       }

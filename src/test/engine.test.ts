@@ -115,13 +115,13 @@ test('a drum hit dropped for room fades out instead of stopping dead', (t) => {
       channel.hit('crash', 1)
     }
 
-    channel.render(out, send, 0, 4000, 100, true)
+    channel.render({ out, send }, { offset: 0, count: 4000 }, 100, true)
     // Enough kicks at once to push the crash out.
     for (let hit = 0; hit < 24; hit++) {
       channel.hit('kick', 0.5)
     }
 
-    channel.render(out, send, 4000, 4000, 100, true)
+    channel.render({ out, send }, { offset: 4000, count: 4000 }, 100, true)
     return out[0]
   }
 

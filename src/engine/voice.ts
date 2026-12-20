@@ -378,14 +378,40 @@ export class SampleVoice {
   private fadeLength = 1
   private fading = false
 
+  readonly gain: number
+  readonly pan: number
+  readonly chokeGroup: string | undefined
+  readonly pad: string
+  readonly loopFrom?: number
+
+  /**
+  `gain` and `pan` place the sound; `chokeGroup` is the group of hits that
+  cut it; `pad` names it; `loopFrom` is where a held note goes round from.
+  */
   constructor(
     readonly sound: Float32Array,
-    readonly gain: number,
-    readonly pan: number,
-    readonly chokeGroup: string | undefined,
-    readonly pad: string,
-    readonly loopFrom?: number
-  ) {}
+    {
+      gain,
+      pan,
+      chokeGroup,
+      pad,
+      loopFrom,
+    }: {
+      gain: number
+      pan: number
+      chokeGroup?: string | undefined
+      pad: string
+      loopFrom?: number
+    }
+  ) {
+    this.gain = gain
+    this.pan = pan
+    this.chokeGroup = chokeGroup
+    this.pad = pad
+    if (loopFrom !== undefined) {
+      this.loopFrom = loopFrom
+    }
+  }
 
   get done(): boolean {
     return (

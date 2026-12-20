@@ -46,9 +46,15 @@ Save a set whose slices are `sounds`, one after another in the take.
 const saveSet = (
   name: string,
   sounds: Float32Array[],
-  kind?: SliceKind,
-  notes?: Array<number | undefined>,
-  loops?: Array<{ start: number; end: number } | undefined>
+  {
+    kind,
+    notes,
+    loops,
+  }: {
+    kind?: SliceKind
+    notes?: Array<number | undefined>
+    loops?: Array<{ start: number; end: number } | undefined>
+  } = {}
 ): string => {
   let length = 0
   for (const sound of sounds) {
@@ -115,7 +121,10 @@ const recordedOn = (track: number, notes: number[]): Song => {
 
 test('the sound lists end with the sets each track can play', (t) => {
   saveSet('list-hits', [hit(0), hit(1)])
-  saveSet('list-hum', [sine(220, 0.3, RATE)], 'instrument', [57])
+  saveSet('list-hum', [sine(220, 0.3, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const drums = new Set(soundsFor('drums').map((sound) => sound.name))
   t.true(drums.has('Set: list-hits'))
   t.false(drums.has('Set: list-hum'))
@@ -138,7 +147,10 @@ test('the sound lists end with the sets each track can play', (t) => {
 })
 
 test(', and . reach a set like any other sound', (t) => {
-  saveSet('step-hum', [sine(220, 0.3, RATE)], 'instrument', [57])
+  saveSet('step-hum', [sine(220, 0.3, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const band = new Band(RATE)
   band.selectTrack(3)
   const list = band.sounds()
@@ -155,7 +167,10 @@ test(', and . reach a set like any other sound', (t) => {
 test.serial(
   'with a worker, , and . read a set off the main thread and land on it once read',
   async (t) => {
-    saveSet('worker-hum', [sine(220, 0.3, RATE)], 'instrument', [57])
+    saveSet('worker-hum', [sine(220, 0.3, RATE)], {
+      kind: 'instrument',
+      notes: [57],
+    })
     const worker = createAudioWorker()
     t.teardown(async () => worker.close())
     const band = new Band(RATE, undefined, { worker })
@@ -193,7 +208,10 @@ test(', and . step over a set that can’t be played', (t) => {
   // Newest first: these three lead the lead track's sets.
   const now = Date.now() / 1000
   for (const [index, name] of ['walk-1', 'walk-2', 'walk-3'].entries()) {
-    const folder = saveSet(name, [sine(220, 0.3, RATE)], 'instrument', [57])
+    const folder = saveSet(name, [sine(220, 0.3, RATE)], {
+      kind: 'instrument',
+      notes: [57],
+    })
     fs.utimesSync(
       path.join(folder, 'slices.json'),
       now + 300 - index,
@@ -274,7 +292,7 @@ test('a set plays as its own kit, whatever kit a file names', (t) => {
 })
 
 test('bass plays a set pitched to each note', (t) => {
-  saveSet('bass-hum', [sine(110, 1, RATE)], 'instrument', [45])
+  saveSet('bass-hum', [sine(110, 1, RATE)], { kind: 'instrument', notes: [45] })
   const band = playing('bass', 'bass-hum')
   const { sound } = band.trackState
   t.is(sound.sampleMode, 'pitched')
@@ -296,13 +314,11 @@ test('bass plays a set pitched to each note', (t) => {
 test('a slice with a loop keeps ringing while its key is held', (t) => {
   // A short slice whose middle repeats for as long as the note is held.
   const sound = sine(110, 0.3, RATE)
-  saveSet(
-    'bass-loop',
-    [sound],
-    'instrument',
-    [45],
-    [{ start: Math.round(0.1 * RATE), end: Math.round(0.25 * RATE) }]
-  )
+  saveSet('bass-loop', [sound], {
+    kind: 'instrument',
+    notes: [45],
+    loops: [{ start: Math.round(0.1 * RATE), end: Math.round(0.25 * RATE) }],
+  })
   const band = playing('bass', 'bass-loop')
   band.keyDown('z')
   render(band, 0.5)
@@ -315,7 +331,10 @@ test('a slice with a loop keeps ringing while its key is held', (t) => {
 })
 
 test('a slice without a loop plays once, however long its key is held', (t) => {
-  saveSet('bass-once', [sine(110, 0.3, RATE)], 'instrument', [45])
+  saveSet('bass-once', [sine(110, 0.3, RATE)], {
+    kind: 'instrument',
+    notes: [45],
+  })
   const band = playing('bass', 'bass-once')
   band.keyDown('z')
   render(band, 0.7)
@@ -327,8 +346,14 @@ test('a slice without a loop plays once, however long its key is held', (t) => {
 test.serial(
   'the notes a track plays from a set are pitched before they play',
   async (t) => {
-    saveSet('warm-hum', [sine(220, 0.5, RATE)], 'instrument', [57])
-    saveSet('warm-other', [sine(330, 0.5, RATE)], 'instrument', [57])
+    saveSet('warm-hum', [sine(220, 0.5, RATE)], {
+      kind: 'instrument',
+      notes: [57],
+    })
+    saveSet('warm-other', [sine(330, 0.5, RATE)], {
+      kind: 'instrument',
+      notes: [57],
+    })
     const band = new Band(RATE, recordedOn(3, [57, 60, 64]))
     band.selectTrack(3)
     const track = band.engine.tracks[3]!
@@ -365,7 +390,7 @@ test.serial(
 )
 
 test('chords play one slice for each note of the chord', (t) => {
-  saveSet('pad-hum', [sine(262, 1, RATE)], 'instrument', [60])
+  saveSet('pad-hum', [sine(262, 1, RATE)], { kind: 'instrument', notes: [60] })
   const band = playing('chords', 'pad-hum')
   band.keyDown('z')
   render(band, 0.1)
@@ -376,7 +401,7 @@ test('chords play one slice for each note of the chord', (t) => {
 })
 
 test('a mono sound plays one slice at a time', (t) => {
-  saveSet('mono-hum', [sine(220, 1, RATE)], 'instrument', [57])
+  saveSet('mono-hum', [sine(220, 1, RATE)], { kind: 'instrument', notes: [57] })
   const band = playing('lead', 'mono-hum')
   band.trackState.sound.synth!.mono = true
   band.soundEdited()
@@ -394,7 +419,10 @@ test('a mono sound plays one slice at a time', (t) => {
 })
 
 test('a mono sound cuts the last note’s release short', (t) => {
-  saveSet('mono-tail', [sine(220, 3, RATE)], 'instrument', [57])
+  saveSet('mono-tail', [sine(220, 3, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const band = playing('lead', 'mono-tail')
   band.trackState.sound.synth!.mono = true
   band.trackState.sound.synth!.ampEnv.release = 2
@@ -432,7 +460,10 @@ test('keys mode puts slice 1 on C3 and the rest on the keys above', (t) => {
 })
 
 test('the Sound screen shapes how a set plays, not a synth it has none of', (t) => {
-  saveSet('screen-hum', [sine(220, 0.3, RATE)], 'instrument', [57])
+  saveSet('screen-hum', [sine(220, 0.3, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const band = playing('lead', 'screen-hum')
   const { sound } = band.trackState
   const ids = parametersFor(sound).map((parameter) => parameter.id)
@@ -457,7 +488,7 @@ test('the Sound screen shapes how a set plays, not a synth it has none of', (t) 
 })
 
 test('a song keeps its sets by name and plays them when opened again', (t) => {
-  saveSet('song-hum', [sine(220, 1, RATE)], 'instrument', [57])
+  saveSet('song-hum', [sine(220, 1, RATE)], { kind: 'instrument', notes: [57] })
   saveSet('song-hits', [hit(0), hit(1)])
   const band = playing('lead', 'song-hum')
   band.trackState.sound.sampleMode = 'keys'
@@ -536,7 +567,10 @@ test('a song whose set is gone keeps its sound, plays the synth and says so', (t
 })
 
 test('a set that went away after it was listed is not picked', (t) => {
-  const folder = saveSet('gone-hum', [sine(220, 0.3, RATE)], 'instrument', [57])
+  const folder = saveSet('gone-hum', [sine(220, 0.3, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const band = new Band(RATE)
   band.selectTrack(3)
   const sound = band.sounds().find((each) => each.name === 'Set: gone-hum')!
@@ -562,17 +596,23 @@ test('a set cut again under the same name plays as it is now', (t) => {
   advance(band, 0.01)
   band.keyUp('z')
 
-  saveSet('recut-hum', [sine(220, 0.5, RATE)], 'instrument', [57])
+  saveSet('recut-hum', [sine(220, 0.5, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const lead = playing('lead', 'recut-hum')
   t.is(noteSamples(lead.trackState.sound, 57, RATE)!.length, RATE / 2)
-  saveSet('recut-hum', [sine(220, 0.25, RATE)], 'instrument', [57])
+  saveSet('recut-hum', [sine(220, 0.25, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   t.true(loadSet(lead.trackState.sound, RATE).loaded)
   t.is(noteSamples(lead.trackState.sound, 57, RATE)!.length, RATE / 4)
 })
 
 test('a set no track plays any more is let go', (t) => {
-  saveSet('free-a', [sine(220, 0.3, RATE)], 'instrument', [57])
-  saveSet('free-b', [sine(330, 0.3, RATE)], 'instrument', [57])
+  saveSet('free-a', [sine(220, 0.3, RATE)], { kind: 'instrument', notes: [57] })
+  saveSet('free-b', [sine(330, 0.3, RATE)], { kind: 'instrument', notes: [57] })
   const band = playing('lead', 'free-a')
   const first = band.trackState.sound
   t.truthy(noteSamples(first, 57, RATE))
@@ -598,12 +638,10 @@ test('a set no track plays any more is let go', (t) => {
 })
 
 test('a set picked again is read again only when it was cut again', (t) => {
-  const folder = saveSet(
-    'reuse-hum',
-    [sine(220, 0.5, RATE)],
-    'instrument',
-    [57]
-  )
+  const folder = saveSet('reuse-hum', [sine(220, 0.5, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const sound = setSound(
     { name: 'reuse-hum', kind: 'instrument', slices: 1 },
     'lead'
@@ -652,7 +690,10 @@ test('a set name from a file that would reach outside the slices folder is refus
 })
 
 test('a bounce plays the sets the song plays', (t) => {
-  saveSet('bounce-hum', [sine(220, 1, RATE)], 'instrument', [57])
+  saveSet('bounce-hum', [sine(220, 1, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const song = recordedOn(3, [57])
   const synth = bounceSong(song, RATE, 1)
   song.tracks[3]!.sound = setSound(
@@ -670,7 +711,10 @@ test('a bounce plays the sets the song plays', (t) => {
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
 
 test('tband export plays a song’s set, and says when it’s gone', (t) => {
-  saveSet('export-hum', [sine(220, 1, RATE)], 'instrument', [57])
+  saveSet('export-hum', [sine(220, 1, RATE)], {
+    kind: 'instrument',
+    notes: [57],
+  })
   const directory = temporaryFolder('tband-set-export-')
   const run = (song: Song) => {
     const file = path.join(directory, 'song.json')
