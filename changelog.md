@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.1](https://github.com/gfargo/tBand/compare/v0.30.0...v0.30.1) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* quit and draw the same way as the other apps ([#134](https://github.com/gfargo/tBand/issues/134)) ([c2b7a82](https://github.com/gfargo/tBand/commit/c2b7a826c31cd47d74484f70a06662fc4d69ed04))
+
+
+### 📦 Code Refactoring
+
+* put tBand's message line on the shared MessageBoard ([#133](https://github.com/gfargo/tBand/issues/133)) ([8b1fec2](https://github.com/gfargo/tBand/commit/8b1fec23faaee3e0cf8805944d9578924e40354b))
+
+
+### 📝 Documentation
+
+* retake the screenshots for the current screens ([#131](https://github.com/gfargo/tBand/issues/131)) ([5a55d32](https://github.com/gfargo/tBand/commit/5a55d32d8308d1b1b5f4a142588dbed11206514a))
+
 ## [0.30.0](https://github.com/gfargo/tBand/compare/v0.29.0...v0.30.0) (2026-12-19)
 
 
