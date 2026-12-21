@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.5](https://github.com/gfargo/tBand/compare/v0.30.4...v0.30.5) (2026-12-21)
+
+
+### 📝 Documentation
+
+* list tSynth and tFx in the sync section ([#141](https://github.com/gfargo/tBand/issues/141)) ([69529e4](https://github.com/gfargo/tBand/commit/69529e4040fe3b85d4caec9ad2694803b318f682))
+
 ## [0.30.4](https://github.com/gfargo/tBand/compare/v0.30.3...v0.30.4) (2026-12-20)
 
 
