@@ -172,7 +172,7 @@ When you change the key or mode with a loop recorded, the bass, chords and lead 
 
 ## Playing with tPiano, tDrums and tBass
 
-Start tBand with `--sync` to play in time with [tPiano](https://github.com/gfargo/tPiano), [tDrums](https://github.com/gfargo/tDrums), [tBass](https://github.com/gfargo/tBass) or another tBand running with `--sync` in another terminal:
+Start tBand with `--sync` to play in time with [tPiano](https://github.com/gfargo/tPiano), [tDrums](https://github.com/gfargo/tDrums), [tBass](https://github.com/gfargo/tBass), [tSynth](https://github.com/gfargo/tSynth), [tFx](https://github.com/gfargo/tFx) or another tBand running with `--sync` in another terminal:
 
 ```bash
 tdrums --sync    # in one terminal
