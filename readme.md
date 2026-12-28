@@ -13,6 +13,7 @@ Play drums, bass, chords and lead on your keyboard, locked to a key so nothing s
 
 - **Four tracks** of drums, bass, chords and lead, each with eight sounds to start from
 - **Locked to a key:** pentatonic, diatonic or chromatic, with a chord on every scale degree that moves smoothly to the next
+- **MIDI keyboards and pads:** plug one in and play the selected track, with its own velocity and sustain pedal
 - **A smart looper** that starts on your first note, rounds to whole bars, and keeps every overdub as a layer you can undo
 - **Scenes:** up to eight loops in a song, such as a verse and a chorus, switched on the bar
 - **A full synth per track:** two oscillators with FM and unison, a filter, envelopes, two LFOs, six modulation slots and an effects chain
@@ -90,6 +91,21 @@ The help lays every key out in as many columns as fit. In a small window it goes
 ![The tBand help screen, with the keys grouped into Play, Loop, Screens and Drum pads](media/tband-help.svg)
 
 Track rows show `M` or `S` only while a track is muted or soloed. tBand asks the terminal for its background as it starts and picks darker colors for a white or pale one; set `"theme"` to `"light"` or `"dark"` in your [settings file](#settings) to choose. Set `NO_COLOR` to draw without colors, whichever theme you use; the playhead, lit keys and the chosen item then show in reverse video instead.
+
+### MIDI keyboards and pads
+
+Plug in a MIDI keyboard or pads, before or after you start tBand, and play the selected track: the header names the device (`midi: KeyStep 37`). Notes are as loud as you strike them, and go into the loop with that velocity like any other, so quantize, `Backspace` and layers all work on them.
+
+- **On bass, chords and lead,** each key plays its own note, exactly as struck. The scale, the octave (`[` `]`) and the one-key chords are for the letter keys, which are too few for every note. So a MIDI keyboard can play outside the scale, and on the chords track you finger the chords yourself.
+- **On drums,** each note plays the pad General MIDI gives it, as when you [bring in a MIDI file](#midi-files): kick on 36, snare on 38, hat on 42, open hat on 46. A note with no pad plays nothing, and tBand says so. Most pads send these notes from the start; on a 61-key keyboard they are the lowest two octaves.
+- **Notes on channel 10,** the General MIDI drum channel, always play the drums track, whichever track is selected. Many keyboards send their pads there, so you can play the drums on the pads and a bass line on the keys at once, and record both in one pass: each goes into its own track. `Backspace` still works on the selected track, so press `1` to take back a drum hit. Pads that send on another channel play the selected track, as the keys do; if yours can be set to channel 10, set them to it.
+- **The sustain pedal** holds the MIDI keyboard's notes on bass, chords and lead after you let go. Letter keys and drums don't use it.
+
+A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. Knobs and the pitch wheel do nothing.
+
+tBand listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tBand says which ones are, and connects once it's plugged in.
+
+MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tBand plays without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
 ### Sounds
 
@@ -256,6 +272,7 @@ tband kits                      List the sounds and slice sets for every track
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
+--midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name
 --no-fx        Don't send to tFx (sends only while tFx is running)
 --calibrate    Measure how late the sound output plays before you start; Enter saves it
 ```
@@ -303,6 +320,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 | `theme`        | `auto` (the default) reads the terminal's background; `light` for a white or pale terminal; `dark` keeps tBand's usual colors                                                          |
 | `roll`         | Where the piano roll goes: `below` or `beside` the keys, or `off`. `~` changes it and tBand keeps your choice here                                                                     |
 | `playerBuffer` | How much sound the player buffers, 1 to 4 (1 unless set): raise it if the sound crackles, at the cost of more delay                                                                    |
+| `midi`         | The MIDI keyboards to play from, as `--midi`: `auto` (the default), `off` or part of a device's name (see [MIDI keyboards and pads](#midi-keyboards-and-pads))                         |
 | `keys`         | Moves a shared key: an action name and the key or keys it takes, as below                                                                                                              |
 
 ```json
@@ -342,7 +360,7 @@ Terminals that report key releases:
 
 Everywhere else every key still plays, and tBand estimates releases from your keyboard's auto-repeat. Keys that reach tBand together, such as a note and Space pressed at once, each still count. The help screen shows which mode you're in.
 
-tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18. Rather than cut a word in half, the header shows only what's unusual (the grid away from 1/16, the click while it's on, `→ tFx` while tBand sends to tFx) and leaves out the tFx link, then the click, the grid and the scale; a sound problem such as `sound: off` always stays, and drum pads and sus chords take shorter names:
+tBand fits an 80×24 terminal and folds down to a compact keyboard in smaller windows, down to 56×18. Rather than cut a word in half, the header shows only what's unusual (the grid away from 1/16, the click while it's on, `→ tFx` while tBand sends to tFx) and leaves out the tFx link, then the MIDI keyboard's name, the click, the grid and the scale; a sound problem such as `sound: off` always stays, and drum pads and sus chords take shorter names:
 
 ![tBand in a 64-column window](media/tband-narrow.svg)
 

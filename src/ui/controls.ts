@@ -8,12 +8,14 @@ import {
   type KeyPress,
 } from '@gfargo/tsoundkit/keys'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
 import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { padForKey, slotForKey } from '../band/layout.js'
+import { midiAction } from '../band/midi.js'
 import type { PadId } from '../drums/pads.js'
 import { SAMPLE_MODES, type SampleMode } from '../engine/patch.js'
 import { setSound } from '../sounds/sets.js'
@@ -409,6 +411,43 @@ export class Controls {
 
     // Delete (not Backspace) takes back a whole layer, like Shift+Backspace.
     this.handle(normalizeKey(input, key.delete ? { ...key, shift: true } : key))
+  }
+
+  /**
+  What a MIDI keyboard plays (see `midiAction`), on every screen: it never
+  does anything but play, so it sounds behind the help, the sample sets and
+  a name being typed too, where the letters do other things.
+  */
+  handleMidi(event: MidiInputEvent): void {
+    const { band } = this
+    const action = midiAction(event)
+    switch (action?.kind) {
+      case 'play': {
+        const { key, note, velocity, drums } = action
+        // As a letter does, a note drops a question waiting for an answer.
+        this.confirm.key(undefined)
+        const played = band.noteOn(key, note, velocity, { drums })
+        if (played?.kind === 'pad' && played.pad !== this.state.pad) {
+          this.set({ pad: played.pad })
+        }
+
+        break
+      }
+
+      case 'letGo': {
+        band.noteOff(action.key)
+        break
+      }
+
+      case 'pedal': {
+        band.pedal(action.down)
+        break
+      }
+
+      case undefined: {
+        break
+      }
+    }
   }
 
   /**
@@ -1008,7 +1047,7 @@ export class Controls {
           // Esc closes the help, back to the screen it was open over.
           this.set({ showHelp: false })
         } else if (this.state.view === 'play') {
-          band.releaseAll()
+          band.releaseAll({ pedal: true })
           band.engine.now({ type: 'allOff', hard: true })
           // Esc also hides the problems showing; the help still lists them.
           band.say(
@@ -1523,7 +1562,7 @@ export class Controls {
     }
 
     const { band } = this
-    band.releaseAll()
+    band.releaseAll({ pedal: true })
     // Releases that happen while suspended never arrive.
     this.tracker.releaseAll()
     if (band.looper.running) {

@@ -1,3 +1,4 @@
+import { padForNote } from '../convert/from-midi.js'
 import { PADS, type Pad, type PadId } from '../drums/pads.js'
 import type { TrackKind } from '../engine/patch.js'
 import {
@@ -159,6 +160,29 @@ export const playForKey = (
 
   const note = melodicNote(kind, slot, musical)
   return { kind: 'notes', notes: [note], label: noteName(note, flats) }
+}
+
+/**
+What a note from a MIDI keyboard plays on a track: the drum pad General MIDI
+gives it, if any, or the note itself. The scale, the octave keys and the
+chords are for the letter keys, which have too few keys for every note.
+*/
+export const playForNote = (
+  kind: TrackKind,
+  note: number,
+  key: Key
+): Played | undefined => {
+  if (kind !== 'drums') {
+    return {
+      kind: 'notes',
+      notes: [note],
+      label: noteName(note, usesFlats(key)),
+    }
+  }
+
+  const id = padForNote(note)
+  const pad = PADS.find((each) => each.id === id)
+  return pad && { kind: 'pad', pad: pad.id, label: pad.name }
 }
 
 export const melodicNote = (

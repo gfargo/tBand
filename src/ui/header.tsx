@@ -11,6 +11,7 @@ import {
   type SoundState,
 } from '@gfargo/tsoundkit/header'
 import { HeaderLine } from '@gfargo/tsoundkit/ink'
+import { midiPart } from '@gfargo/tsoundkit/midi-input'
 import type { LooperState } from '../song/looper.js'
 
 export type { HeaderPart } from '@gfargo/tsoundkit/header'
@@ -54,6 +55,10 @@ export type HeaderInfo = {
   */
   readonly sound?: SoundState
   /**
+  The MIDI devices that play tBand, by name.
+  */
+  readonly midi?: readonly string[]
+  /**
   What tFx says while tBand sends to it.
   */
   readonly fx?: HubState
@@ -68,9 +73,9 @@ export type HeaderInfo = {
 The header's parts, in order: the app, the looper, the tempo and the key
 always; a sound problem, never left out; then who's leading, the scale,
 the grid and the click, each only when it isn't the usual, which go in
-about the reverse order when the window is narrow; and the tFx link, which
-goes first. The sync part shortens before the scale drops, and out of time
-is a problem that stays.
+about the reverse order when the window is narrow; and the MIDI keyboard's
+name and the tFx link, which go first. The sync part shortens before the
+scale drops, and out of time is a problem that stays.
 */
 export const headerParts = (info: HeaderInfo): HeaderPart[] => {
   const always: HeaderPart[] = [
@@ -98,6 +103,7 @@ export const headerParts = (info: HeaderInfo): HeaderPart[] => {
     }),
     info.metronome && { text: 'click', dim: true, drop: 7 },
     sound,
+    midiPart(info.midi ?? []),
     fxPart(info.fx),
   ])
 }
