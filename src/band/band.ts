@@ -748,12 +748,25 @@ export class Band {
   }
 
   /**
-  Let go of the letter keys only, for a change to what they play. A MIDI
-  key plays the same note whatever they are set to, and ends on its own.
+  Let go of the letter keys only, for a change to what they play or where.
+  A MIDI key plays the same note whatever they are set to, and ends on its
+  own, so it rings on through play and a change of scene.
   */
   private releaseLetters(): void {
     for (const [key, { midi }] of this.held) {
       if (!midi) {
+        this.keyUp(key)
+      }
+    }
+  }
+
+  /**
+  Let go of the letter keys, and of the MIDI notes on the selected track, for
+  a change to its sound. MIDI notes on the other tracks ring on.
+  */
+  private releaseTrack(): void {
+    for (const [key, { midi, track }] of this.held) {
+      if (!midi || track === this.track) {
         this.keyUp(key)
       }
     }
@@ -956,7 +969,7 @@ export class Band {
       return false
     }
 
-    this.releaseAll()
+    this.releaseTrack()
     this.stopPreview()
     this.trackState.sound = replaced.edited
     this.origins[track] = replaced.origin
@@ -1049,7 +1062,7 @@ export class Band {
   }
 
   setSound(sound: Sound): void {
-    this.releaseAll()
+    this.releaseTrack()
     const next = cloneSound(sound)
     const label = this.trackLabel(this.track)
     // A slice set is read from its folder each time it's picked, so a set
@@ -1307,10 +1320,11 @@ export class Band {
 
   playStop(): void {
     const heard = this.heard()
-    this.releaseAll()
     if (this.looper.running) {
+      this.releaseAll()
       this.looper.stop(heard)
     } else {
+      this.releaseLetters()
       this.looper.play()
     }
   }
@@ -1496,7 +1510,7 @@ export class Band {
   plays, or right away.
   */
   goToScene(index: number): void {
-    this.releaseAll()
+    this.releaseLetters()
     const result = this.looper.goToScene(index)
     const name = `Scene ${index + 1}`
     switch (result) {

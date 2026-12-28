@@ -10,9 +10,11 @@ import {
   inkKey,
   temporaryFolder,
 } from '@gfargo/tsoundkit/testing'
-import type {
-  MidiInputEvent,
-  MidiInputListener,
+import {
+  MidiInput,
+  type MidiDriver,
+  type MidiInputEvent,
+  type MidiInputListener,
 } from '@gfargo/tsoundkit/midi-input'
 import { Band } from '../band/band.js'
 import type { EngineEvent } from '../engine/engine.js'
@@ -88,6 +90,7 @@ const from = (note: number) => ({
   channel: 0,
   key: `midi 0 0 ${note}`,
   note,
+  source: 'keys' as const,
 })
 const on = (note: number, velocity = 80): MidiInputEvent => ({
   type: 'noteOn',
@@ -99,14 +102,18 @@ const off = (note: number): MidiInputEvent => ({
   ...from(note),
 })
 /**
-A pad on a keyboard that sends its pads on channel 10.
+A pad on a keyboard with pads, whatever channel it sends on.
 */
-const drumPad = (note: number, velocity = 80): MidiInputEvent => ({
+const drumPad = (
+  note: number,
+  { velocity = 80, channel = 9 } = {}
+): MidiInputEvent => ({
   type: 'noteOn',
   device: 'Keys',
-  channel: 9,
-  key: `midi 0 9 ${note}`,
+  channel,
+  key: `midi 0 ${channel} ${note}`,
   note,
+  source: 'pads',
   velocity,
 })
 const pedal = (down: boolean): MidiInputEvent => ({ type: 'pedal', down })
@@ -171,7 +178,7 @@ test('on drums a note plays its General MIDI pad, and others nothing', (t) => {
   controls.dispose()
 })
 
-test('channel 10 plays the drums while the keys play the selected track', (t) => {
+test('pads play the drums while the keys play the selected track', (t) => {
   const { band, midi, controls } = playing(BASS)
   t.deepEqual(midi(on(36), drumPad(36)), ['on 1 36', 'hit 0 kick'])
   t.is(band.track, BASS)
@@ -180,6 +187,161 @@ test('channel 10 plays the drums while the keys play the selected track', (t) =>
   // A pad's note never sounds as a note, even with no pad for it here.
   t.deepEqual(midi(drumPad(60)), [])
   t.deepEqual(midi(off(36)), ['off 1 36'])
+  controls.dispose()
+})
+
+test('what is a pad comes from the source, not the channel', (t) => {
+  const { midi, controls } = playing(BASS)
+  const keyOnTen: MidiInputEvent = {
+    type: 'noteOn',
+    ...from(36),
+    channel: 9,
+    velocity: 80,
+  }
+  t.deepEqual(midi(keyOnTen, drumPad(38, { channel: 0 })), [
+    'on 1 36',
+    'hit 0 snare',
+  ])
+  controls.dispose()
+})
+
+/**
+A band played by a device that sends raw MIDI, through tSoundKit's own
+listener.
+*/
+const plugged = (port: string, want?: string) => {
+  let send: ((time: number, bytes: number[]) => void) | undefined
+  const driver: MidiDriver = {
+    Input: class {
+      getPortCount() {
+        return 1
+      }
+
+      getPortName() {
+        return port
+      }
+
+      openPort() {}
+      destroy() {}
+      on(_: 'message', listener: typeof send) {
+        send = listener
+      }
+    },
+  }
+  const played = playing(BASS)
+  const input = new MidiInput(driver, { want })
+  input.listen({
+    event(event) {
+      played.controls.handleMidi(event)
+    },
+  })
+  return {
+    ...played,
+    input,
+    /**
+    Messages as hex, as in `90 24 28`.
+    */
+    raw(...messages: string[]) {
+      for (const message of messages) {
+        send?.(
+          0,
+          message.split(' ').map((byte) => Number.parseInt(byte, 16))
+        )
+      }
+
+      return played.heard()
+    },
+    end() {
+      input.close()
+      played.controls.dispose()
+    },
+  }
+}
+
+// As a Launchkey MK3 49 sent them.
+const LAUNCHKEY = 'Launchkey MK3 49 LKMK3 MIDI Out'
+
+test('every pad of a Launchkey MK3 plays a drum, and its keys the bass', (t) => {
+  const { raw, input, band, end } = plugged(LAUNCHKEY)
+  t.deepEqual(input.devices, ['Launchkey MK3 49'])
+  t.deepEqual(raw('90 24 28', '90 24 00', '90 54 14', '90 54 00'), [
+    'on 1 36',
+    'off 1 36',
+    'on 1 84',
+    'off 1 84',
+  ])
+  for (let note = 36; note <= 51; note++) {
+    const hex = note.toString(16)
+    const heard = raw(`99 ${hex} 30`, `a9 ${hex} 40`, `99 ${hex} 00`)
+    t.is(heard.length, 1, `pad ${note}`)
+    t.true(heard[0]!.startsWith('hit 0 '), `pad ${note}`)
+  }
+
+  // Knobs, faders, the wheels and the transport buttons play nothing.
+  t.deepEqual(
+    raw('b0 15 37', 'b0 1c 10', 'b0 47 40', 'b0 4f 7f', 'b0 01 20', 'e0 00 50'),
+    []
+  )
+  t.deepEqual(raw('bf 73 7f', 'bf 73 00'), [])
+  t.is(band.looper.state, 'stopped')
+  t.is(band.message, undefined)
+  end()
+})
+
+test('the setting can leave a Launchkey its pads or its keys', (t) => {
+  const keys = plugged(LAUNCHKEY, 'auto:keys')
+  t.deepEqual(keys.raw('90 24 28', '99 24 30'), ['on 1 36'])
+  keys.end()
+  const pads = plugged(LAUNCHKEY, 'launchkey:pads')
+  t.deepEqual(pads.raw('90 24 28', '99 24 30'), ['hit 0 kick'])
+  pads.end()
+})
+
+test('a KeyStep on channel 10 plays notes, an unknown device drums', (t) => {
+  const keystep = plugged('Arturia KeyStep 37')
+  t.deepEqual(keystep.raw('99 24 30'), ['on 1 36'])
+  keystep.end()
+  const other = plugged('Some Pads')
+  t.deepEqual(other.raw('99 24 30', '90 24 30'), ['hit 0 kick', 'on 1 36'])
+  other.end()
+})
+
+test('a new sound ends the notes on its own track only', (t) => {
+  const { band, midi, heard, controls } = playing(BASS)
+  midi(on(40))
+  band.selectTrack(LEAD)
+  midi(pedal(true), on(72), on(76), off(76))
+  controls.handleInput('.', inkKey({}))
+  t.deepEqual(heard().toSorted(), ['off 3 72', 'off 3 76'])
+  // An edited sound brought back does the same.
+  band.trackState.sound.volume /= 2
+  band.soundEdited()
+  midi(on(79))
+  controls.handleInput('.', inkKey({}))
+  midi(on(81))
+  t.true(band.bringBackEdited())
+  t.deepEqual(heard(), ['off 3 81'])
+  t.deepEqual(midi(pedal(false), off(72)), [])
+  t.deepEqual(midi(off(40)), ['off 1 40'])
+  controls.dispose()
+})
+
+test('play and a change of scene leave MIDI notes ringing, stop does not', (t) => {
+  const { band, midi, heard, controls } = playing(BASS)
+  band.record()
+  midi(on(40), off(40))
+  advance(band, 1.8)
+  band.record()
+  band.playStop()
+  heard()
+  const ends = () => heard().filter((each) => each === 'off 1 60')
+  midi(on(60))
+  band.playStop()
+  t.deepEqual(ends(), [])
+  band.goToScene(1)
+  t.deepEqual(ends(), [])
+  band.playStop()
+  t.deepEqual(ends(), ['off 1 60'])
   controls.dispose()
 })
 
@@ -472,7 +634,13 @@ test('the help names the keyboard, still on one page at 100 by 30', (t) => {
 })
 
 test('the midi setting takes auto, off or a name, but not nothing', (t) => {
-  for (const value of ['auto', 'off', 'keystep']) {
+  for (const value of [
+    'auto',
+    'off',
+    'keystep',
+    'auto:keys',
+    'launchkey:keys+pads',
+  ]) {
     t.is(settingProblem('midi', value), undefined)
   }
 

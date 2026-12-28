@@ -213,6 +213,18 @@ test('--help names every app --sync plays with, tBass too', (t) => {
   }
 })
 
+// The tMusic launcher looks for a part there, to know it can share one
+// controller between apps.
+test('--help shows the parts of a device in the --midi entry', (t) => {
+  const help = run('--help').stdout
+  const start = help.indexOf('\n    --midi ')
+  t.not(start, -1)
+  const entry = help.slice(start, help.indexOf('--no-fx', start))
+  for (const part of ['auto:keys', 'auto:pads', 'launchkey:keys+pads']) {
+    t.true(entry.includes(part), `--midi shows ${part}`)
+  }
+})
+
 test('--help says --calibrate saves on Enter and Esc skips', (t) => {
   const help = run('--help').stdout.replaceAll(/\s+/gv, ' ')
   t.true(help.includes('Enter saves it as your latency setting (Esc skips)'))

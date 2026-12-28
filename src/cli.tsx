@@ -177,7 +177,9 @@ const helpText = (): string =>
                      tSynth running with --sync in another terminal
     --midi           Which MIDI keyboards and pads play the selected track:
                      auto (default: every one plugged in, now or later),
-                     off, or part of a device's name, such as keystep
+                     off, or part of a device's name, such as keystep. Add
+                     a colon and parts to use only those: auto:keys,
+                     auto:pads or launchkey:keys+pads
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, then
@@ -209,8 +211,8 @@ const helpText = (): string =>
     something, your song saves as you go and when you quit.
     A MIDI keyboard plays the selected track too, as hard as you strike it:
     each key its own note, outside the scale as well, with its own sustain
-    pedal, or on drums the pad for its General MIDI drum note. Pads that
-    send on channel 10 play the drums whichever track is selected.
+    pedal, or on drums the pad for its General MIDI drum note. Drum pads
+    play the drums whichever track is selected.
 
   Colors
     tBand reads the terminal's background and picks dark or light colours;
@@ -852,6 +854,7 @@ for (const notice of notices) {
 const { openMidiInput } = await import('@gfargo/tsoundkit/midi-input')
 const { input: midi, problem: midiProblem } = await openMidiInput({
   want: options.midi,
+  only: ['keys', 'pads'],
 })
 if (midiProblem !== undefined) {
   band.problem(midiProblem, { id: MIDI_PROBLEM })

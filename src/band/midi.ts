@@ -1,4 +1,3 @@
-import { DRUM_CHANNEL } from '@gfargo/tsoundkit/midi'
 import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 
 /**
@@ -19,21 +18,22 @@ export type MidiAction =
   | { kind: 'pedal'; down: boolean }
 
 /**
-The one place that decides what a MIDI event does. Notes on channel 10, the
-General MIDI drum channel that pads usually send on, play the drums track,
-so the pads and the keys of one keyboard play side by side; every other
-note plays the selected track. Knobs and the pitch wheel do nothing.
+The one place that decides what a MIDI event does. Drum pads play the drums
+track, so the pads and the keys of one keyboard play side by side; keys play
+the selected track. tSoundKit tells them apart by the device's profile, or
+for a device it doesn't know by the channel: 10 is pads. Knobs, faders and
+the wheels do nothing.
 */
 export const midiAction = (event: MidiInputEvent): MidiAction | undefined => {
   switch (event.type) {
     case 'noteOn': {
-      const { key, note, velocity, channel } = event
+      const { key, note, velocity, source } = event
       return {
         kind: 'play',
         key,
         note,
         velocity,
-        drums: channel === DRUM_CHANNEL,
+        drums: source === 'pads',
       }
     }
 
