@@ -98,12 +98,12 @@ Plug in a MIDI keyboard or pads, before or after you start tBand, and play the s
 
 - **On bass, chords and lead,** each key plays its own note, exactly as struck. The scale, the octave (`[` `]`) and the one-key chords are for the letter keys, which are too few for every note. So a MIDI keyboard can play outside the scale, and on the chords track you finger the chords yourself.
 - **On drums,** each note plays the pad General MIDI gives it, as when you [bring in a MIDI file](#midi-files): kick on 36, snare on 38, hat on 42, open hat on 46. A note with no pad plays nothing, and tBand says so. Most pads send these notes from the start; on a 61-key keyboard they are the lowest two octaves.
-- **Notes on channel 10,** the General MIDI drum channel, always play the drums track, whichever track is selected. Many keyboards send their pads there, so you can play the drums on the pads and a bass line on the keys at once, and record both in one pass: each goes into its own track. `Backspace` still works on the selected track, so press `1` to take back a drum hit. Pads that send on another channel play the selected track, as the keys do; if yours can be set to channel 10, set them to it.
+- **Drum pads** always play the drums track, whichever track is selected. So you can play the drums on a keyboard's pads and a bass line on its keys at once, and record both in one pass: each goes into its own track. `Backspace` still works on the selected track, so press `1` to take back a drum hit. tBand knows the pads of common controllers, such as Novation's Launchkey, on whatever channel they send. On a device it doesn't know, notes on channel 10, the General MIDI drum channel, are pads and the rest are keys, so set its pads to channel 10 if you can.
 - **The sustain pedal** holds the MIDI keyboard's notes on bass, chords and lead after you let go. Letter keys and drums don't use it.
 
-A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. Knobs and the pitch wheel do nothing.
+A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. Knobs, faders and the pitch wheel do nothing.
 
-tBand listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tBand says which ones are, and connects once it's plugged in.
+tBand listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. After a colon, say which parts of it to use: `--midi auto:keys` for the keys, with their pedal, `--midi auto:pads` for the pads, or `--midi launchkey:keys+pads` for both on a Launchkey. That way two apps can share one controller, such as tBand on the keys and tDrums on the pads. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tBand says which ones are, and connects once it's plugged in.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tBand plays without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
@@ -272,7 +272,7 @@ tband kits                      List the sounds and slice sets for every track
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
---midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name
+--midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name; auto:keys or auto:pads for only that part
 --no-fx        Don't send to tFx (sends only while tFx is running)
 --calibrate    Measure how late the sound output plays before you start; Enter saves it
 ```
@@ -320,7 +320,7 @@ Options you use every time can go in `settings.json` in that folder, so you don'
 | `theme`        | `auto` (the default) reads the terminal's background; `light` for a white or pale terminal; `dark` keeps tBand's usual colors                                                          |
 | `roll`         | Where the piano roll goes: `below` or `beside` the keys, or `off`. `~` changes it and tBand keeps your choice here                                                                     |
 | `playerBuffer` | How much sound the player buffers, 1 to 4 (1 unless set): raise it if the sound crackles, at the cost of more delay                                                                    |
-| `midi`         | The MIDI keyboards to play from, as `--midi`: `auto` (the default), `off` or part of a device's name (see [MIDI keyboards and pads](#midi-keyboards-and-pads))                         |
+| `midi`         | The MIDI to play from, as `--midi`: `auto` (the default), `off`, part of a device's name, or a part such as `auto:keys` (see [MIDI keyboards and pads](#midi-keyboards-and-pads))      |
 | `keys`         | Moves a shared key: an action name and the key or keys it takes, as below                                                                                                              |
 
 ```json
