@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/gfargo/tBand/compare/v0.31.1...v0.32.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* know more MIDI controllers ([#148](https://github.com/gfargo/tBand/issues/148)) ([7e9b297](https://github.com/gfargo/tBand/commit/7e9b297560738a6500933d8c06a85e4441378a5a))
+
 ## [0.31.1](https://github.com/gfargo/tBand/compare/v0.31.0...v0.31.1) (2026-12-28)
 
 
