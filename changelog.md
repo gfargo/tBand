@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.31.0](https://github.com/gfargo/tBand/compare/v0.30.5...v0.31.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* play from a MIDI keyboard and pads, with --midi and a midi setting ([#143](https://github.com/gfargo/tBand/issues/143)) ([7cc1c8a](https://github.com/gfargo/tBand/commit/7cc1c8a69fa1103db0b08005015c0e1bfda97e1a))
+* tell pads from keys by device, and choose parts with --midi auto:keys ([#145](https://github.com/gfargo/tBand/issues/145)) ([a8e1ce8](https://github.com/gfargo/tBand/commit/a8e1ce8028ab2c124d0718a1278d672dba2c6337))
+
 ## [0.30.5](https://github.com/gfargo/tBand/compare/v0.30.4...v0.30.5) (2026-12-21)
 
 
