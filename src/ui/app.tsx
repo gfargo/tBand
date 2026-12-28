@@ -3,6 +3,7 @@ import React, {
   useEffect,
   useMemo,
   useReducer,
+  useState,
   useSyncExternalStore,
 } from 'react'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
@@ -14,6 +15,7 @@ import {
   useFxState,
   useMessages,
 } from '@gfargo/tsoundkit/ink'
+import type { MidiInput } from '@gfargo/tsoundkit/midi-input'
 import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { SetPicker } from '@gfargo/tsoundkit/set-picker'
 import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
@@ -76,6 +78,10 @@ export type AppProps = {
   */
   readonly sync?: Pick<BandSync, 'part'>
   /**
+  The MIDI keyboards that play the selected track (`--midi`).
+  */
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'>
+  /**
   The send to tFx, unless --no-fx: the header says so while it's linked.
   */
   readonly fx?: Parameters<typeof useFxState>[0]
@@ -87,6 +93,11 @@ export type AppProps = {
 }
 
 export { MIN_COLUMNS, MIN_ROWS } from './controls.js'
+
+/**
+The id of a problem with MIDI, which goes once a device connects.
+*/
+export const MIDI_PROBLEM = 'midi'
 
 /**
 What Enter does next on the play screen, as the looper stands now. After
@@ -309,6 +320,43 @@ const useAnimation = (band: Band, frameRate: number): void => {
   useEffect(() => animate(band, frameRate, bump), [band, frameRate])
 }
 
+/**
+Play from the MIDI devices, and say when one comes or goes. Returns the
+names of those plugged in.
+*/
+const useMidi = (
+  midi: AppProps['midi'],
+  band: Band,
+  controls: Controls
+): readonly string[] => {
+  const [devices, setDevices] = useState(() => midi?.devices ?? [])
+  useEffect(
+    () =>
+      midi?.listen({
+        event(event) {
+          controls.handleMidi(event)
+        },
+        devices({ connected, gone }) {
+          setDevices([...midi.devices])
+          band.resolve(MIDI_PROBLEM)
+          band.news(
+            [
+              connected.length > 0 && `${connected.join(', ')} connected`,
+              gone.length > 0 && `${gone.join(', ')} unplugged`,
+            ]
+              .filter((text) => text !== false)
+              .join('; ')
+          )
+        },
+        problem(text) {
+          band.problem(text, { id: MIDI_PROBLEM })
+        },
+      }),
+    [midi, band, controls]
+  )
+  return devices
+}
+
 export default function App({
   band,
   converter,
@@ -317,6 +365,7 @@ export default function App({
   onRoll,
   onQuit,
   sync,
+  midi,
   fx,
   frameRate = DEFAULT_FRAME_RATE,
 }: AppProps) {
@@ -367,6 +416,8 @@ export default function App({
     controls.handleInput(input, key)
   })
 
+  const midiDevices = useMidi(midi, band, controls)
+
   const width = columns > 0 ? columns : 80
   const height = rows > 0 ? rows : 24
   useEffect(() => {
@@ -379,6 +430,7 @@ export default function App({
     height: height - 3,
     mode: state.mode,
     synced: sync !== undefined,
+    midi: midiDevices,
     quantize: song.quantize,
     problems: band.recallProblems(),
   }
@@ -522,6 +574,7 @@ export default function App({
         quantize={song.quantize}
         metronome={song.metronome}
         sound={soundState(band)}
+        midi={midiDevices}
         fx={fxState}
         wait={band.playWait(HEADER_WAIT_ROOM, frame)}
         sync={sync === undefined ? undefined : () => sync.part()}

@@ -130,6 +130,12 @@ The note under the keys while playing in time with other apps.
 export const SYNC_NOTE =
   'Synced: play starts on the next bar, and tempo changes reach every app.'
 
+/**
+The note under the keys while a MIDI keyboard is plugged in.
+*/
+export const midiNote = (devices: readonly string[]): string =>
+  `MIDI: ${devices.join(', ')} plays this track note for note; drums by General MIDI.`
+
 export type HelpProps = {
   readonly width: number
   readonly height: number
@@ -141,6 +147,10 @@ export type HelpProps = {
   Playing in time with other apps (`--sync`).
   */
   readonly synced?: boolean
+  /**
+  The MIDI devices that play tBand, by name.
+  */
+  readonly midi?: readonly string[]
   /**
   The grid recorded notes snap to now.
   */
@@ -161,6 +171,7 @@ export const helpOf = ({
   height,
   mode,
   synced,
+  midi = [],
   quantize,
   problems,
 }: HelpProps): AppHelp =>
@@ -169,7 +180,10 @@ export const helpOf = ({
     width,
     height,
     problems,
-    notes: synced ? [SYNC_NOTE] : [],
+    notes: [
+      ...(synced ? [SYNC_NOTE] : []),
+      ...(midi.length > 0 ? [midiNote(midi)] : []),
+    ],
     keyRelease: mode,
     keyColor: ink('cyan'),
     keys: BAND_KEYS,

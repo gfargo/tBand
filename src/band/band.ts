@@ -16,6 +16,7 @@ import {
   moveToKey,
   noteName,
   SCALE_MODES,
+  usesFlats,
   type Key,
 } from '../music/theory.js'
 import { drumSounds } from '../sounds/drums.js'
@@ -60,7 +61,7 @@ import {
   type Song,
 } from '../song/song.js'
 import { bounceWav, exportMidi, exportScene } from './export.js'
-import { keyAt, playForKey, type Played } from './layout.js'
+import { keyAt, playForKey, playForNote, type Played } from './layout.js'
 import { notesToWarm, warmNotes } from './warm.js'
 
 type HeldKey = {
@@ -69,6 +70,14 @@ type HeldKey = {
   recording: HeldRecording | undefined
   // The frame each note starts on; a strum spreads them out.
   onFrames: number[]
+  /**
+  Held on a MIDI keyboard, rather than a letter key.
+  */
+  midi: boolean
+  /**
+  Its key is up, and only the sustain pedal holds it.
+  */
+  sustained: boolean
 }
 
 /**
@@ -202,6 +211,10 @@ export class Band {
   */
   exportFolder: string | undefined
   private readonly held = new Map<string, HeldKey>()
+  /**
+  Whether the MIDI keyboard's sustain pedal is down.
+  */
+  private pedalDown = false
   private readonly watchers = new Set<() => void>()
   private readonly loadWatchers = new Set<() => void>()
   private previousChord: number[] | undefined
@@ -525,9 +538,82 @@ export class Band {
       return false
     }
 
+    this.strike(lower, played, velocity)
+    return true
+  }
+
+  /**
+  A key struck on a MIDI keyboard or a pad: `key` tells it from every other,
+  and `velocity` is MIDI's, 1 to 127. The selected track plays the note
+  itself, or on drums the pad General MIDI gives it. Returns what it played,
+  or undefined for a note with no pad.
+  */
+  noteOn(key: string, note: number, velocity: number): Played | undefined {
+    const played = playForNote(this.trackState.sound.kind, note, this.song.key)
+    if (played === undefined) {
+      this.say(
+        `No drum pad on ${noteName(note, usesFlats(this.song.key))} (MIDI note ${note})`
+      )
+      return undefined
+    }
+
+    this.strike(key, played, velocity / 127, { midi: true })
+    return played
+  }
+
+  /**
+  A MIDI key let go: its note ends on the track it started on, or rings on
+  until the sustain pedal comes up.
+  */
+  noteOff(key: string): void {
+    const held = this.held.get(key)
+    if (held === undefined) {
+      return
+    }
+
+    if (this.pedalDown) {
+      held.sustained = true
+      return
+    }
+
+    this.keyUp(key)
+    this.changed()
+  }
+
+  /**
+  The MIDI keyboard's sustain pedal. It holds that keyboard's notes, not the
+  letter keys'.
+  */
+  pedal(down: boolean): void {
+    this.pedalDown = down
+    if (down) {
+      return
+    }
+
+    for (const [key, { sustained }] of this.held) {
+      if (sustained) {
+        this.keyUp(key)
+      }
+    }
+
+    this.changed()
+  }
+
+  /**
+  Play a key on the selected track, hold it, and record it.
+  */
+  private strike(
+    key: string,
+    played: Played,
+    velocity: number,
+    { midi = false } = {}
+  ): void {
     const { track } = this
+    const { sound } = this.trackState
     const heard = this.heard()
     const start = this.liveFrame()
+    // Struck again while the pedal still held it.
+    this.keyUp(key, start)
     let recording: HeldRecording | undefined
     if (played.kind === 'pad') {
       this.engine.schedule(start, {
@@ -542,19 +628,20 @@ export class Band {
         heard
       )
     } else {
-      if (state.sound.kind === 'chords') {
+      if (!midi && sound.kind === 'chords') {
         this.previousChord = played.notes
         // A new chord replaces the one still ringing from another key. Its
         // notes stop on the new chord's frame, queued first, so the notes
-        // both chords share keep ringing.
+        // both chords share keep ringing. Notes held on a MIDI keyboard are
+        // the player's to let go.
         for (const [other, held] of this.held) {
-          if (held.track === track && held.played.kind === 'notes') {
+          if (!held.midi && held.track === track) {
             this.keyUp(other, start)
           }
         }
       }
 
-      const strum = Math.round((state.sound.strum ?? 0) * this.sampleRate)
+      const strum = Math.round((sound.strum ?? 0) * this.sampleRate)
       const onFrames: number[] = []
       for (const [index, note] of played.notes.entries()) {
         const frame = start + index * strum
@@ -572,12 +659,18 @@ export class Band {
         { notes: played.notes, velocity },
         heard
       )
-      this.held.set(lower, { track, played, recording, onFrames })
+      this.held.set(key, {
+        track,
+        played,
+        recording,
+        onFrames,
+        midi,
+        sustained: false,
+      })
     }
 
     this.lastPlayed[track] = played.label
     this.changed()
-    return true
   }
 
   /**
@@ -585,33 +678,76 @@ export class Band {
   frame a key played now would start on.
   */
   keyUp(key: string, at?: number): void {
-    const lower = key.toLowerCase()
-    const held = this.held.get(lower)
+    const id = this.held.has(key) ? key : key.toLowerCase()
+    const held = this.held.get(id)
     if (!held) {
       return
     }
 
-    this.held.delete(lower)
+    this.held.delete(id)
     if (held.played.kind === 'notes') {
       // A note still waiting for its strum is let go right after it starts,
       // not before, or it would ring until something stops every note.
       const end = at ?? this.liveFrame()
       for (const [index, note] of held.played.notes.entries()) {
-        this.engine.schedule(Math.max(held.onFrames[index] ?? end, end), {
-          type: 'noteOff',
-          track: held.track,
-          note,
-        })
+        const frame = Math.max(held.onFrames[index] ?? end, end)
+        if (!this.passOn(held.track, note, frame)) {
+          this.engine.schedule(frame, {
+            type: 'noteOff',
+            track: held.track,
+            note,
+          })
+        }
       }
     }
 
     this.looper.noteEnd(held.recording, this.heard())
   }
 
-  releaseAll(): void {
+  /**
+  Whether another key still holds this note on its track, as the letters and
+  a MIDI keyboard can both play it: the note then ends with that key, no
+  sooner than `frame`, where this one would have ended it.
+  */
+  private passOn(track: number, note: number, frame: number): boolean {
+    for (const { track: other, played, onFrames } of this.held.values()) {
+      const at =
+        other === track && played.kind === 'notes'
+          ? played.notes.indexOf(note)
+          : -1
+      if (at !== -1) {
+        onFrames[at] = Math.max(onFrames[at] ?? frame, frame)
+        return true
+      }
+    }
+
+    return false
+  }
+
+  /**
+  Let go of every key, the MIDI keyboard's and the notes its pedal holds
+  too. With `pedal`, the pedal counts as up until it is pressed again.
+  */
+  releaseAll({ pedal = false } = {}): void {
+    if (pedal) {
+      this.pedalDown = false
+    }
+
     // A Map's iterator copes with keys deleted along the way.
     for (const key of this.held.keys()) {
       this.keyUp(key)
+    }
+  }
+
+  /**
+  Let go of the letter keys only, for a change to what they play. A MIDI
+  key plays the same note whatever they are set to, and ends on its own.
+  */
+  private releaseLetters(): void {
+    for (const [key, { midi }] of this.held) {
+      if (!midi) {
+        this.keyUp(key)
+      }
     }
   }
 
@@ -681,7 +817,7 @@ export class Band {
       return
     }
 
-    this.releaseAll()
+    this.releaseLetters()
     this.stopPreview()
     this.track = index
     this.looper.recordTrack = index
@@ -995,7 +1131,7 @@ export class Band {
       return
     }
 
-    this.releaseAll()
+    this.releaseLetters()
     state.octave = Math.min(2, Math.max(-2, state.octave + direction))
     this.say(`Octave ${state.octave > 0 ? '+' : ''}${state.octave}`)
   }
@@ -1062,7 +1198,7 @@ export class Band {
   }
 
   cycleScale(): void {
-    this.releaseAll()
+    this.releaseLetters()
     const index = SCALE_MODES.indexOf(this.song.scale)
     this.song.scale = SCALE_MODES[(index + 1) % SCALE_MODES.length]!
     this.say(`Scale ${this.song.scale}`)

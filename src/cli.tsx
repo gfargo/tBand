@@ -175,6 +175,9 @@ const helpText = (): string =>
                      (default ${DEFAULT_UNDO_STEPS}; 0 takes back whole layers)
     --sync           Play in time with tPiano, tDrums, tBand, tBass or
                      tSynth running with --sync in another terminal
+    --midi           Which MIDI keyboards and pads play the selected track:
+                     auto (default: every one plugged in, now or later),
+                     off, or part of a device's name, such as keystep
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, then
@@ -189,11 +192,11 @@ const helpText = (): string =>
     a slow terminal), roll (below, beside or off: where the piano roll
     goes; ~ changes it and it's kept), layout (${LAYOUTS.join(', ')}), theme (${THEME_SETTINGS.join(', ')}; auto reads the terminal's background),
     playerBuffer (1-4: more sound buffered for a player that crackles),
-    keys (move a shared key, such as {"record": "Ctrl+R"}; the readme lists
-    them, and this help follows them), and the tempo, key, scale, quantize,
-    swing and drumsKit, bassKit, chordsKit and leadKit a new song starts
-    with. Flags win over the file. The grid you pick with ${keysOf('quantize')} is kept there
-    for the next new song.
+    midi (as --midi), keys (move a shared key, such as {"record":
+    "Ctrl+R"}; the readme lists them, and this help follows them), and the
+    tempo, key, scale, quantize, swing and drumsKit, bassKit, chordsKit and
+    leadKit a new song starts with. Flags win over the file. The grid you
+    pick with ${keysOf('quantize')} is kept there for the next new song.
 
   Keys
     Play the selected track on Z-M, A-J and Q-U, or the keys in the same
@@ -204,6 +207,9 @@ const helpText = (): string =>
     ~ puts the track's piano roll below or beside the keys, ${keysOf('help', ' or ')} shows
     every key, Ctrl+Z suspends to the shell. Once you record
     something, your song saves as you go and when you quit.
+    A MIDI keyboard plays the selected track too, as hard as you strike it:
+    each key its own note, outside the scale as well, with its own sustain
+    pedal, or on drums the pad for its General MIDI drum note.
 
   Colors
     tBand reads the terminal's background and picks dark or light colours;
@@ -274,6 +280,7 @@ const flags: Settings = {
   quantize: cli.flags.quantize,
   swing: cli.flags.swing,
   undo: cli.flags.undo,
+  midi: cli.flags.midi,
   convertBars: cli.flags.bars,
 }
 for (const [name, value] of Object.entries(flags)) {
@@ -706,9 +713,12 @@ checkTerminal(LAUNCH)
 
 // Ink, React and the screens load only now, to play: the commands above
 // print and quit without them, so they start in a fraction of the time.
-const [{ renderApp }, { default: React }, { default: App }] = await Promise.all(
-  [import('@gfargo/tsoundkit/start'), import('react'), import('./ui/app.js')]
-)
+const [{ renderApp }, { default: React }, { default: App, MIDI_PROBLEM }] =
+  await Promise.all([
+    import('@gfargo/tsoundkit/start'),
+    import('react'),
+    import('./ui/app.js'),
+  ])
 
 let { latency } = options
 if (cli.flags.calibrate) {
@@ -835,6 +845,17 @@ for (const notice of notices) {
   band.problem(notice)
 }
 
+// MIDI keyboards play the selected track, those plugged in later too.
+// Without MIDI on the machine tBand plays on, and says so only when a device
+// was asked for by name.
+const { openMidiInput } = await import('@gfargo/tsoundkit/midi-input')
+const { input: midi, problem: midiProblem } = await openMidiInput({
+  want: options.midi,
+})
+if (midiProblem !== undefined) {
+  band.problem(midiProblem, { id: MIDI_PROBLEM })
+}
+
 const converter = new Converter(band, {
   worker: audioWorker,
   recorder: findRecorder(options.mic),
@@ -854,6 +875,7 @@ const app = renderApp(
     converter={converter}
     initialView={initialView}
     sync={sync}
+    midi={midi}
     fx={output.fxSend}
     frameRate={frameRate}
     // With no choice kept, the roll shows below the keys when it fits.
@@ -879,6 +901,8 @@ song couldn't be saved, so tBand exits with 1.
 const saveAndStop = (): boolean => {
   autosaver.stop()
   band.looper.stop()
+  // An open device keeps the process alive.
+  midi?.close()
   sync?.close()
   output.close()
   if (!hasNotes(band.song)) {

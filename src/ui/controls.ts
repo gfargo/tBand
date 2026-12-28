@@ -8,6 +8,7 @@ import {
   type KeyPress,
 } from '@gfargo/tsoundkit/keys'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
 import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
@@ -409,6 +410,42 @@ export class Controls {
 
     // Delete (not Backspace) takes back a whole layer, like Shift+Backspace.
     this.handle(normalizeKey(input, key.delete ? { ...key, shift: true } : key))
+  }
+
+  /**
+  What a MIDI keyboard plays, on every screen: it only ever plays the
+  selected track, so it sounds behind the help, the sample sets and a name
+  being typed too, where the letters do other things. Knobs and the pitch
+  wheel do nothing.
+  */
+  handleMidi(event: MidiInputEvent): void {
+    switch (event.type) {
+      case 'noteOn': {
+        // As a letter does, a note drops a question waiting for an answer.
+        this.confirm.key(undefined)
+        const played = this.band.noteOn(event.key, event.note, event.velocity)
+        if (played?.kind === 'pad' && played.pad !== this.state.pad) {
+          this.set({ pad: played.pad })
+        }
+
+        break
+      }
+
+      case 'noteOff': {
+        this.band.noteOff(event.key)
+        break
+      }
+
+      case 'pedal': {
+        this.band.pedal(event.down)
+        break
+      }
+
+      case 'control':
+      case 'pitchBend': {
+        break
+      }
+    }
   }
 
   /**
@@ -1008,7 +1045,7 @@ export class Controls {
           // Esc closes the help, back to the screen it was open over.
           this.set({ showHelp: false })
         } else if (this.state.view === 'play') {
-          band.releaseAll()
+          band.releaseAll({ pedal: true })
           band.engine.now({ type: 'allOff', hard: true })
           // Esc also hides the problems showing; the help still lists them.
           band.say(
@@ -1523,7 +1560,7 @@ export class Controls {
     }
 
     const { band } = this
-    band.releaseAll()
+    band.releaseAll({ pedal: true })
     // Releases that happen while suspended never arrive.
     this.tracker.releaseAll()
     if (band.looper.running) {

@@ -66,6 +66,7 @@ export const SETTINGS = {
   volume: 'number',
   clickVolume: 'number',
   exportFolder: ALL_SHARED_SETTINGS.exportFolder,
+  midi: ALL_SHARED_SETTINGS.midi,
   convertBars: 'number',
   frameRate: 'number',
   layout: 'string',
@@ -176,6 +177,7 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
   volume: rangeCheck(0, 1),
   clickVolume: rangeCheck(0, 1),
   exportFolder: SHARED_SETTING_CHECKS.exportFolder,
+  midi: SHARED_SETTING_CHECKS.midi,
   convertBars: unitRangeCheck(1, CONVERT_BARS_LIMIT, 'bars', {
     wholeNumber: true,
   }),
