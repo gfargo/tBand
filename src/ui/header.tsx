@@ -74,8 +74,8 @@ The header's parts, in order: the app, the looper, the tempo and the key
 always; a sound problem, never left out; then who's leading, the scale,
 the grid and the click, each only when it isn't the usual, which go in
 about the reverse order when the window is narrow; and the MIDI keyboard's
-name and the tFx link, which go first. The sync part shortens before the scale drops, and out of time
-is a problem that stays.
+name and the tFx link, which go first. The sync part shortens before the
+scale drops, and out of time is a problem that stays.
 */
 export const headerParts = (info: HeaderInfo): HeaderPart[] => {
   const always: HeaderPart[] = [

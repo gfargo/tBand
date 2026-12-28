@@ -54,7 +54,8 @@ const NIGHT_DRIVE = {
   ].map((events) => ({ layers: events.length > 0 ? [{ events }] : [] })),
 }
 const SONG_FILES = { 'config/tband/songs/night-drive.json': NIGHT_DRIVE }
-const SONG = ['--song', 'night-drive']
+// A MIDI keyboard plugged in here would show in the header.
+const SONG = ['--song', 'night-drive', '--midi', 'off']
 
 // A hummed melody to convert: eight sung notes up and down C minor
 // pentatonic, as a 16-bit mono WAV.

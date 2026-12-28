@@ -98,6 +98,17 @@ const off = (note: number): MidiInputEvent => ({
   type: 'noteOff',
   ...from(note),
 })
+/**
+A pad on a keyboard that sends its pads on channel 10.
+*/
+const drumPad = (note: number, velocity = 80): MidiInputEvent => ({
+  type: 'noteOn',
+  device: 'Keys',
+  channel: 9,
+  key: `midi 0 9 ${note}`,
+  note,
+  velocity,
+})
 const pedal = (down: boolean): MidiInputEvent => ({ type: 'pedal', down })
 
 /**
@@ -157,6 +168,48 @@ test('on drums a note plays its General MIDI pad, and others nothing', (t) => {
   t.is(controls.getState().pad, 'snare')
   t.deepEqual(midi(on(60), off(60)), [])
   t.is(band.message, 'No drum pad on C4 (MIDI note 60)')
+  controls.dispose()
+})
+
+test('channel 10 plays the drums while the keys play the selected track', (t) => {
+  const { band, midi, controls } = playing(BASS)
+  t.deepEqual(midi(on(36), drumPad(36)), ['on 1 36', 'hit 0 kick'])
+  t.is(band.track, BASS)
+  t.is(band.lastPlayed[DRUMS], 'Kick')
+  t.is(band.lastPlayed[BASS], 'C2')
+  // A pad's note never sounds as a note, even with no pad for it here.
+  t.deepEqual(midi(drumPad(60)), [])
+  t.deepEqual(midi(off(36)), ['off 1 36'])
+  controls.dispose()
+})
+
+test('pads and keys record in one pass, each taken back on its own track', (t) => {
+  const { band, midi, controls } = playing(BASS)
+  band.record()
+  midi(drumPad(36), on(41), off(41))
+  advance(band, 0.4)
+  midi(drumPad(38))
+  advance(band, 1.4)
+  band.record()
+  const events = (track: number) => trackEvents(band.song.tracks[track]!)
+  t.deepEqual(
+    events(DRUMS).map(({ pad }) => pad),
+    ['kick', 'snare']
+  )
+  t.deepEqual(
+    events(BASS).map(({ notes }) => notes),
+    [[41]]
+  )
+  // The snare was played last, but Backspace is for the selected track.
+  band.undo()
+  t.is(events(BASS).length, 0)
+  t.is(events(DRUMS).length, 2)
+  band.selectTrack(DRUMS)
+  band.undo()
+  t.deepEqual(
+    events(DRUMS).map(({ pad }) => pad),
+    ['kick']
+  )
   controls.dispose()
 })
 

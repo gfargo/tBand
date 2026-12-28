@@ -209,7 +209,8 @@ const helpText = (): string =>
     something, your song saves as you go and when you quit.
     A MIDI keyboard plays the selected track too, as hard as you strike it:
     each key its own note, outside the scale as well, with its own sustain
-    pedal, or on drums the pad for its General MIDI drum note.
+    pedal, or on drums the pad for its General MIDI drum note. Pads that
+    send on channel 10 play the drums whichever track is selected.
 
   Colors
     tBand reads the terminal's background and picks dark or light colours;

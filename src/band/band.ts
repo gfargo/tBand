@@ -545,11 +545,19 @@ export class Band {
   /**
   A key struck on a MIDI keyboard or a pad: `key` tells it from every other,
   and `velocity` is MIDI's, 1 to 127. The selected track plays the note
-  itself, or on drums the pad General MIDI gives it. Returns what it played,
-  or undefined for a note with no pad.
+  itself, or on drums the pad General MIDI gives it; with `drums`, the drums
+  track plays it whichever is selected. Returns what it played, or undefined
+  for a note with no pad.
   */
-  noteOn(key: string, note: number, velocity: number): Played | undefined {
-    const played = playForNote(this.trackState.sound.kind, note, this.song.key)
+  noteOn(
+    key: string,
+    note: number,
+    velocity: number,
+    { drums = false } = {}
+  ): Played | undefined {
+    const track = drums ? TRACK_KINDS.indexOf('drums') : this.track
+    const { kind } = this.song.tracks[track]!.sound
+    const played = playForNote(kind, note, this.song.key)
     if (played === undefined) {
       this.say(
         `No drum pad on ${noteName(note, usesFlats(this.song.key))} (MIDI note ${note})`
@@ -557,7 +565,7 @@ export class Band {
       return undefined
     }
 
-    this.strike(key, played, velocity / 127, { midi: true })
+    this.strike(key, played, velocity / 127, { track, midi: true })
     return played
   }
 
@@ -600,16 +608,16 @@ export class Band {
   }
 
   /**
-  Play a key on the selected track, hold it, and record it.
+  Play a key on a track, the selected one unless given, hold it, and record
+  it.
   */
   private strike(
     key: string,
     played: Played,
     velocity: number,
-    { midi = false } = {}
+    { track = this.track, midi = false } = {}
   ): void {
-    const { track } = this
-    const { sound } = this.trackState
+    const { sound } = this.song.tracks[track]!
     const heard = this.heard()
     const start = this.liveFrame()
     // Struck again while the pedal still held it.

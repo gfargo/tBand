@@ -15,6 +15,7 @@ import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { padForKey, slotForKey } from '../band/layout.js'
+import { midiAction } from '../band/midi.js'
 import type { PadId } from '../drums/pads.js'
 import { SAMPLE_MODES, type SampleMode } from '../engine/patch.js'
 import { setSound } from '../sounds/sets.js'
@@ -413,17 +414,19 @@ export class Controls {
   }
 
   /**
-  What a MIDI keyboard plays, on every screen: it only ever plays the
-  selected track, so it sounds behind the help, the sample sets and a name
-  being typed too, where the letters do other things. Knobs and the pitch
-  wheel do nothing.
+  What a MIDI keyboard plays (see `midiAction`), on every screen: it never
+  does anything but play, so it sounds behind the help, the sample sets and
+  a name being typed too, where the letters do other things.
   */
   handleMidi(event: MidiInputEvent): void {
-    switch (event.type) {
-      case 'noteOn': {
+    const { band } = this
+    const action = midiAction(event)
+    switch (action?.kind) {
+      case 'play': {
+        const { key, note, velocity, drums } = action
         // As a letter does, a note drops a question waiting for an answer.
         this.confirm.key(undefined)
-        const played = this.band.noteOn(event.key, event.note, event.velocity)
+        const played = band.noteOn(key, note, velocity, { drums })
         if (played?.kind === 'pad' && played.pad !== this.state.pad) {
           this.set({ pad: played.pad })
         }
@@ -431,18 +434,17 @@ export class Controls {
         break
       }
 
-      case 'noteOff': {
-        this.band.noteOff(event.key)
+      case 'letGo': {
+        band.noteOff(action.key)
         break
       }
 
       case 'pedal': {
-        this.band.pedal(event.down)
+        band.pedal(action.down)
         break
       }
 
-      case 'control':
-      case 'pitchBend': {
+      case undefined: {
         break
       }
     }
