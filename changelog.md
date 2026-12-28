@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/gfargo/tBand/compare/v0.31.0...v0.31.1) (2026-12-28)
+
+
+### 🐞 Bug Fixes
+
+* leave out MIDI notes played while the app is suspended ([#146](https://github.com/gfargo/tBand/issues/146)) ([7c8bc61](https://github.com/gfargo/tBand/commit/7c8bc6160c982aca5458d4697d86578d58e5bd1b))
+
 ## [0.31.0](https://github.com/gfargo/tBand/compare/v0.30.5...v0.31.0) (2026-12-28)
 
 
