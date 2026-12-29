@@ -105,6 +105,8 @@ Plug in a MIDI keyboard or pads, before or after you start tBand, and play the s
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
 
+On a Novation Launchkey MK3, the screen says what the loop is doing and each pad lights up in the color of its kind of drum. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tBand's own.
+
 A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. Knobs, faders and the pitch wheel do nothing.
 
 tBand listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. After a colon, say which parts of it to use: `--midi auto:keys` for the keys, with their pedal, `--midi auto:pads` for the pads, or `--midi launchkey:keys+pads` for both on a Launchkey. That way two apps can share one controller, such as tBand on the keys and tDrums on the pads. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tBand says which ones are, and connects once it's plugged in.

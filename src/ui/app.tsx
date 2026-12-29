@@ -22,6 +22,7 @@ import { SetPicker } from '@gfargo/tsoundkit/set-picker'
 import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
 import type { SoundState } from '@gfargo/tsoundkit/header'
 import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
+import { controllerShow } from '../band/lights.js'
 import { SYNC_APP, type BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import type { SampleMode } from '../engine/patch.js'
@@ -82,7 +83,7 @@ export type AppProps = {
   The MIDI keyboards that play the selected track (`--midi`).
   */
   readonly midi?: Pick<MidiInput, 'listen' | 'devices'> &
-    Partial<Pick<MidiInput, 'followsActive' | 'setActive'>>
+    Partial<Pick<MidiInput, 'followsActive' | 'setActive' | 'show'>>
   /**
   The send to tFx, unless --no-fx: the header says so while it's linked.
   */
@@ -450,6 +451,13 @@ export default function App({
     controls.setRoom({ width, height })
   }, [controls, width, height])
   const { song, looper } = band
+  // The controller's screen says what the band is doing, and its pads which
+  // drums they play.
+  const { muted } = band.engine
+  const songName = `${keyName(song.key)} ${song.scale}`
+  useEffect(() => {
+    midi?.show?.(controllerShow({ loop: looper.state, muted, song: songName }))
+  }, [midi, looper.state, muted, songName])
   // The help's room: all but the header, message and footer lines.
   const help = {
     width: width - 2,
