@@ -89,7 +89,13 @@ type NoteVoice = {
   Whether it follows the pitch wheel.
   */
   bends: boolean
+  /**
+  Whether a key plays it over the loop.
+  */
+  solo: boolean
 }
+
+type HeldNote = { note: number; velocity: number; bends: boolean }
 
 /**
 How loud a slice plays at full velocity: slices are cut from recordings that
@@ -188,13 +194,15 @@ export class TrackChannel {
   */
   private previewVoices: SampleVoice[] = []
   /**
-  Notes held down, oldest first (for mono last-note priority).
+  Notes held down, oldest first (for mono last-note priority): the loop's,
+  and those of a solo over it, which have a voice each.
   */
-  private readonly noteStack: Array<{
-    note: number
-    velocity: number
-    bends: boolean
-  }> = []
+  private readonly noteStack: HeldNote[] = []
+  private readonly soloStack: HeldNote[] = []
+  /**
+  Whether the last note played on a sound of one voice.
+  */
+  private wasMono = false
 
   private readonly lfo1 = new LfoUnit()
   private readonly lfo2 = new LfoUnit()
@@ -366,11 +374,16 @@ export class TrackChannel {
   }
 
   /**
-  Start a note. With `bends` it follows the pitch wheel.
+  Start a note. With `bends` it follows the pitch wheel. With `solo` it
+  plays over the loop even when the sound has one voice.
   */
-  noteOn(note: number, velocity: number, bends = false): void {
+  noteOn(
+    note: number,
+    velocity: number,
+    { bends = false, solo = false }: { bends?: boolean; solo?: boolean } = {}
+  ): void {
     if (this.sampled) {
-      this.sampleOn(note, velocity, bends)
+      this.sampleOn(note, velocity, { bends, solo })
       return
     }
 
@@ -379,20 +392,22 @@ export class TrackChannel {
       return
     }
 
-    const existing = this.noteStack.findIndex((held) => held.note === note)
+    const stack = solo ? this.soloStack : this.noteStack
+    const existing = stack.findIndex((held) => held.note === note)
     if (existing !== -1) {
-      this.noteStack.splice(existing, 1)
+      stack.splice(existing, 1)
     }
 
-    this.noteStack.push({ note, velocity, bends })
+    stack.push({ note, velocity, bends })
     if (patch.mono) {
-      const voice = this.monoVoice()
+      const voice = this.monoVoice(solo)
       const legato = voice.held && voice.active
       voice.bends = bends
       voice.start(note, velocity, patch, legato)
       return
     }
 
+    this.wasMono = false
     // Retrigger the same note on the voice already playing it.
     const same = this.synthVoices.find(
       (voice) => voice.note === note && voice.active
@@ -404,9 +419,13 @@ export class TrackChannel {
 
   /**
   Play a note from the slice set: the set's sound for it, at the velocity,
-  cut off by the next note when the sound is mono.
+  cut off by the next note when the sound is mono, a solo by its own.
   */
-  private sampleOn(note: number, velocity: number, bends: boolean): void {
+  private sampleOn(
+    note: number,
+    velocity: number,
+    { bends, solo }: { bends: boolean; solo: boolean }
+  ): void {
     const held = heldSample(this.noteSamples, this.sound, note, this.sampleRate)
     if (held === undefined) {
       return
@@ -415,7 +434,7 @@ export class TrackChannel {
     const patch = this.sound.synth
     const mono = patch?.mono === true
     for (const playing of this.noteVoices) {
-      if (!mono && playing.note !== note) {
+      if (mono ? playing.solo !== solo : playing.note !== note) {
         continue
       }
 
@@ -435,6 +454,7 @@ export class TrackChannel {
       }),
       held: true,
       bends,
+      solo,
     })
     const ringing = this.noteVoices.filter(({ voice }) => !voice.isFading)
     if (ringing.length > POLYPHONY[this.sound.kind]) {
@@ -459,21 +479,38 @@ export class TrackChannel {
     }
   }
 
-  noteOff(note: number): void {
+  /**
+  Let go of a note. With `solo` it's a key's, which ends the loop's only if
+  it was played on that voice, as while recording.
+  */
+  noteOff(note: number, solo = false): void {
     const patch = this.sound.synth
-    const index = this.noteStack.findIndex((held) => held.note === note)
-    if (index !== -1) {
-      this.noteStack.splice(index, 1)
+    const isNote = (held: { note: number }) => held.note === note
+    if (this.sampled) {
+      const own =
+        solo &&
+        this.noteVoices.some(
+          (playing) => playing.held && playing.solo && isNote(playing)
+        )
+      this.sampleOff((playing) => isNote(playing) && playing.solo === own)
+    } else {
+      this.sampleOff(isNote)
     }
 
-    this.sampleOff((playing) => playing.note === note)
+    const own = solo && this.soloStack.some((held) => isNote(held))
+    const stack = own ? this.soloStack : this.noteStack
+    const index = stack.findIndex((held) => isNote(held))
+    if (index !== -1) {
+      stack.splice(index, 1)
+    }
+
     if (patch?.mono && !this.sampled) {
-      const voice = this.synthVoices[0]
+      const voice = this.synthVoices[own ? 1 : 0]
       if (voice?.note !== note) {
         return
       }
 
-      const previous = this.noteStack.at(-1)
+      const previous = stack.at(-1)
       if (previous) {
         // Fall back to the last note still held, like a mono synth.
         voice.bends = previous.bends
@@ -494,6 +531,7 @@ export class TrackChannel {
 
   allNotesOff(hard = false): void {
     this.noteStack.length = 0
+    this.soloStack.length = 0
     for (const voice of this.synthVoices) {
       if (hard) {
         voice.kill()
@@ -550,19 +588,27 @@ export class TrackChannel {
     this.delay.clear()
   }
 
-  private monoVoice(): SynthVoice {
-    if (this.synthVoices.length === 0) {
+  /**
+  The voice of a sound that plays one note at a time: one for the loop, and
+  one for a solo over it.
+  */
+  private monoVoice(solo: boolean): SynthVoice {
+    while (this.synthVoices.length < 2) {
       this.synthVoices.push(new SynthVoice(this.sampleRate, this.voiceSeed++))
     }
 
-    // Any extra voices left from poly mode fade out.
-    for (const voice of this.synthVoices.slice(1)) {
-      if (voice.active) {
-        voice.release()
+    const voice = this.synthVoices[solo ? 1 : 0]!
+    if (!this.wasMono) {
+      this.wasMono = true
+      // Any other voices left from poly mode fade out.
+      for (const other of this.synthVoices) {
+        if (other !== voice && other.active) {
+          other.release()
+        }
       }
     }
 
-    return this.synthVoices[0]!
+    return voice
   }
 
   private freeVoice(): SynthVoice {

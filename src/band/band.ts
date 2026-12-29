@@ -664,6 +664,8 @@ export class Band {
 
       const strum = Math.round((sound.strum ?? 0) * this.sampleRate)
       const onFrames: number[] = []
+      // What is recorded shares the loop's voice, to sound as it will there.
+      const solo = !this.looper.recordingNow
       for (const [index, note] of played.notes.entries()) {
         const frame = start + index * strum
         onFrames.push(frame)
@@ -673,6 +675,7 @@ export class Band {
           note,
           velocity,
           ...(midi && { bends: true }),
+          solo,
         })
       }
 
@@ -718,6 +721,7 @@ export class Band {
             type: 'noteOff',
             track: held.track,
             note,
+            solo: true,
           })
         }
       }
@@ -837,10 +841,11 @@ export class Band {
           track: this.track,
           note,
           velocity: 0.8,
+          solo: true,
         })
         this.engine.schedule(
           this.engine.frame + Math.round(this.sampleRate * 0.4),
-          { type: 'noteOff', track: this.track, note }
+          { type: 'noteOff', track: this.track, note, solo: true }
         )
       }
     }

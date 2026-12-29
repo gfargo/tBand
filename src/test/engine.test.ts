@@ -167,3 +167,66 @@ test('a whole band played hard stays under full scale', (t) => {
   t.true(loudest <= 0.9, String(loudest))
   t.true(loudest > 0.5, String(loudest))
 })
+
+const BASS = TRACK_KINDS.indexOf('bass')
+const MONO_BASS = LIBRARY.bass.find((sound) => sound.synth?.mono === true)!
+
+const bassTrack = () =>
+  new Engine(
+    TRACK_KINDS.map((kind) =>
+      kind === 'bass' ? MONO_BASS : LIBRARY[kind][0]!
+    ),
+    RATE,
+    drumSounds,
+    100
+  )
+
+/**
+How much of `hertz` is in the sound.
+*/
+const strengthOf = (audio: Float32Array, hertz: number): number => {
+  let real = 0
+  let imaginary = 0
+  for (let index = 0; index < audio.length; index += 2) {
+    const angle = (2 * Math.PI * hertz * (index / 2)) / RATE
+    real += audio[index]! * Math.cos(angle)
+    imaginary += audio[index]! * Math.sin(angle)
+  }
+
+  return Math.hypot(real, imaginary) / (audio.length / 2)
+}
+
+test('a solo on a one-voice sound plays over the loop', (t) => {
+  const C2 = 65.406
+  const heard = (solo: boolean | undefined) => {
+    const engine = bassTrack()
+    engine.now({ type: 'noteOn', track: BASS, note: 36, velocity: 0.8 })
+    engine.render(400)
+    if (solo !== undefined) {
+      engine.now({ type: 'noteOn', track: BASS, note: 55, velocity: 0.8, solo })
+    }
+
+    engine.render(800)
+    return strengthOf(engine.render(RATE / 2), C2)
+  }
+
+  const alone = heard(undefined)
+  t.true(heard(true) > alone * 0.7, 'the loop goes on under a solo')
+  t.true(heard(false) < alone * 0.3, 'recording, the key takes its voice')
+})
+
+test('letting go of a solo leaves the same note of the loop, and the other way round', (t) => {
+  const loop = { track: BASS, note: 40 }
+  const active = (engine: Engine) => engine.tracks[BASS]!.voicesActive
+  const engine = bassTrack()
+  engine.now({ type: 'noteOn', velocity: 0.8, ...loop })
+  engine.now({ type: 'noteOn', velocity: 0.8, solo: true, ...loop })
+  engine.render(400)
+  t.is(active(engine), 2)
+  engine.now({ type: 'noteOff', solo: true, ...loop })
+  engine.render(RATE * 4)
+  t.is(active(engine), 1)
+  engine.now({ type: 'noteOff', ...loop })
+  engine.render(RATE * 4)
+  t.is(active(engine), 0)
+})
