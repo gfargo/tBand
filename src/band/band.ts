@@ -1337,7 +1337,7 @@ export class Band {
   What a MIDI controller's button does. They do what the keys do, but Play
   only plays and Stop only stops.
   */
-  pressButton(button: JamButton): void {
+  pressButton(button: Exclude<JamButton, 'previousTrack' | 'nextTrack'>): void {
     const { looper } = this
     switch (button) {
       case 'play': {

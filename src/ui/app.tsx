@@ -25,7 +25,7 @@ import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
 import { controllerShow } from '../band/lights.js'
 import { SYNC_APP, type BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
-import type { SampleMode } from '../engine/patch.js'
+import { TRACK_KINDS, type SampleMode } from '../engine/patch.js'
 import { keyName } from '../music/theory.js'
 import { DEFAULT_FRAME_RATE } from '../settings.js'
 import type { Looper } from '../song/looper.js'
@@ -454,10 +454,18 @@ export default function App({
   // The controller's screen says what the band is doing, and its pads which
   // drums they play.
   const { muted } = band.engine
+  const trackKind = TRACK_KINDS[band.track]!
   const songName = `${keyName(song.key)} ${song.scale}`
   useEffect(() => {
-    midi?.show?.(controllerShow({ loop: looper.state, muted, song: songName }))
-  }, [midi, looper.state, muted, songName])
+    midi?.show?.(
+      controllerShow({
+        loop: looper.state,
+        muted,
+        song: songName,
+        track: trackKind,
+      })
+    )
+  }, [midi, looper.state, muted, songName, trackKind])
   // The help's room: all but the header, message and footer lines.
   const help = {
     width: width - 2,

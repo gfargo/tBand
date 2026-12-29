@@ -18,6 +18,7 @@ export const controllerShow = ({
   loop,
   muted,
   song,
+  track,
 }: {
   /**
   The looper's state. Undefined without one.
@@ -25,8 +26,12 @@ export const controllerShow = ({
   readonly loop: LooperState | undefined
   readonly muted: boolean
   readonly song: string
+  /**
+  What the selected track is: `bass`.
+  */
+  readonly track: string
 }): MidiShow => ({
-  screen: appScreen('tBand', {
+  screen: appScreen(`tBand ${track}`, {
     recording: loop === 'first' || loop === 'overdub',
     playing: loop === 'playing',
     muted,

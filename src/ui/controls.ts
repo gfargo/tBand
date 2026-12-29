@@ -462,6 +462,14 @@ export class Controls {
   */
   pressButton(button: JamButton): void {
     this.confirm.key(undefined)
+    if (button === 'previousTrack' || button === 'nextTrack') {
+      const { track, song } = this.band
+      const { length } = song.tracks
+      const by = button === 'nextTrack' ? 1 : -1
+      this.selectTrack((track + by + length) % length)
+      return
+    }
+
     this.band.pressButton(button)
   }
 
