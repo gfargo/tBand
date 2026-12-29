@@ -15,6 +15,8 @@ import { SampleVoice } from './voice.js'
 export type EngineEvent =
   /**
   With `bends` the note follows the pitch wheel: a key plays it, not the loop.
+  With `solo` it has a voice of its own on a sound that plays one note at a
+  time, over the loop's rather than in place of it.
   */
   | {
       type: 'noteOn'
@@ -22,8 +24,12 @@ export type EngineEvent =
       note: number
       velocity: number
       bends?: boolean
+      solo?: boolean
     }
-  | { type: 'noteOff'; track: number; note: number }
+  /**
+  With `solo` it ends a key's note, if that one has a voice of its own.
+  */
+  | { type: 'noteOff'; track: number; note: number; solo?: boolean }
   | { type: 'hit'; track: number; pad: PadId; velocity: number }
   | { type: 'click'; accent: boolean }
   | { type: 'allOff'; track?: number; hard?: boolean }
@@ -189,16 +195,15 @@ export class Engine {
   private apply(event: EngineEvent): void {
     switch (event.type) {
       case 'noteOn': {
-        this.tracks[event.track]?.noteOn(
-          event.note,
-          event.velocity,
-          event.bends
-        )
+        this.tracks[event.track]?.noteOn(event.note, event.velocity, {
+          bends: event.bends,
+          solo: event.solo,
+        })
         break
       }
 
       case 'noteOff': {
-        this.tracks[event.track]?.noteOff(event.note)
+        this.tracks[event.track]?.noteOff(event.note, event.solo)
         break
       }
 
