@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.1](https://github.com/gfargo/tBand/compare/v0.33.0...v0.33.1) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* say what a take is waiting for when Loop is pressed ([#152](https://github.com/gfargo/tBand/issues/152)) ([df2ea4d](https://github.com/gfargo/tBand/commit/df2ea4d3e0ca3413ede50f630858358aa1568dcb))
+
 ## [0.33.0](https://github.com/gfargo/tBand/compare/v0.32.0...v0.33.0) (2026-12-29)
 
 
