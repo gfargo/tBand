@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/gfargo/tBand/compare/v0.32.0...v0.33.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* transport buttons, a pitch wheel and switching apps in a jam ([#150](https://github.com/gfargo/tBand/issues/150)) ([0ec6461](https://github.com/gfargo/tBand/commit/0ec64616961ce811218f2ce9763713092ab5a763))
+
 ## [0.32.0](https://github.com/gfargo/tBand/compare/v0.31.1...v0.32.0) (2026-12-28)
 
 
