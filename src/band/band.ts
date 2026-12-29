@@ -1367,7 +1367,11 @@ export class Band {
       case 'loop': {
         looper.recordTrack = this.track
         if (!looper.closeTake(this.heard())) {
-          this.say('No loop yet: Record starts one')
+          this.say(
+            looper.state === 'armed'
+              ? 'Play a note to start recording'
+              : 'No loop yet: Record starts one'
+          )
         }
 
         break
