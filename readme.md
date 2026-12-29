@@ -13,7 +13,7 @@ Play drums, bass, chords and lead on your keyboard, locked to a key so nothing s
 
 - **Four tracks** of drums, bass, chords and lead, each with eight sounds to start from
 - **Locked to a key:** pentatonic, diatonic or chromatic, with a chord on every scale degree that moves smoothly to the next
-- **MIDI keyboards and pads:** plug one in and play the selected track, with its own velocity and sustain pedal
+- **MIDI keyboards and pads:** plug one in and play the selected track, with its own velocity, sustain pedal, pitch wheel and transport buttons
 - **A smart looper** that starts on your first note, rounds to whole bars, and keeps every overdub as a layer you can undo
 - **Scenes:** up to eight loops in a song, such as a verse and a chorus, switched on the bar
 - **A full synth per track:** two oscillators with FM and unison, a filter, envelopes, two LFOs, six modulation slots and an effects chain
@@ -100,6 +100,10 @@ Plug in a MIDI keyboard or pads, before or after you start tBand, and play the s
 - **On drums,** each note plays the pad General MIDI gives it, as when you [bring in a MIDI file](#midi-files): kick on 36, snare on 38, hat on 42, open hat on 46. A note with no pad plays nothing, and tBand says so. Most pads send these notes from the start; on a 61-key keyboard they are the lowest two octaves.
 - **Drum pads** always play the drums track, whichever track is selected. So you can play the drums on a keyboard's pads and a bass line on its keys at once, and record both in one pass: each goes into its own track. `Backspace` still works on the selected track, so press `1` to take back a drum hit. tBand knows the pads of common controllers, such as Novation's Launchkey, on whatever channel they send. On a device it doesn't know, notes on channel 10, the General MIDI drum channel, are pads and the rest are keys, so set its pads to channel 10 if you can.
 - **The sustain pedal** holds the MIDI keyboard's notes on bass, chords and lead after you let go. Letter keys and drums don't use it.
+- **The pitch wheel** bends the notes you play on the keys up to two semitones each way. The loop stays on pitch, and the bend isn't recorded into it.
+- **Buttons** work the loop on a controller tBand knows by name, such as a Launchkey: Play, Stop, Record (as `Enter`) and Loop, which closes the take and plays it without recording over it. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the track's sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes the whole band, until you press it again.
+
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
 
 A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. Knobs, faders and the pitch wheel do nothing.
 
@@ -272,7 +276,7 @@ tband kits                      List the sounds and slice sets for every track
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
---midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name; auto:keys or auto:pads for only that part
+--midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name; auto:keys or auto:pads for only that part; auto:active only while it's the app picked in a jam
 --no-fx        Don't send to tFx (sends only while tFx is running)
 --calibrate    Measure how late the sound output plays before you start; Enter saves it
 ```

@@ -15,13 +15,14 @@ import {
   useFxState,
   useMessages,
 } from '@gfargo/tsoundkit/ink'
+import { followJam } from '@gfargo/tsoundkit/jam'
 import type { MidiInput } from '@gfargo/tsoundkit/midi-input'
 import type { SetPickerState } from '@gfargo/tsoundkit/sample-sets'
 import { SetPicker } from '@gfargo/tsoundkit/set-picker'
 import { isTooSmall, TooSmallScreen } from '@gfargo/tsoundkit/too-small'
 import type { SoundState } from '@gfargo/tsoundkit/header'
 import { DEFAULT_VELOCITY, type Band } from '../band/band.js'
-import type { BandSync } from '../band/sync.js'
+import { SYNC_APP, type BandSync } from '../band/sync.js'
 import type { Converter } from '../convert/converter.js'
 import type { SampleMode } from '../engine/patch.js'
 import { keyName } from '../music/theory.js'
@@ -76,11 +77,12 @@ export type AppProps = {
   /**
   The link to the other apps, with `--sync`.
   */
-  readonly sync?: Pick<BandSync, 'part'>
+  readonly sync?: Pick<BandSync, 'part'> & Partial<Pick<BandSync, 'link'>>
   /**
   The MIDI keyboards that play the selected track (`--midi`).
   */
-  readonly midi?: Pick<MidiInput, 'listen' | 'devices'>
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'> &
+    Partial<Pick<MidiInput, 'followsActive' | 'setActive'>>
   /**
   The send to tFx, unless --no-fx: the header says so while it's linked.
   */
@@ -338,6 +340,11 @@ const useMidi = (
         },
         devices({ connected, gone }) {
           setDevices([...midi.devices])
+          if (gone.length > 0) {
+            // Nothing says where its wheel went.
+            band.bend(0)
+          }
+
           band.resolve(MIDI_PROBLEM)
           band.news(
             [
@@ -417,6 +424,25 @@ export default function App({
   })
 
   const midiDevices = useMidi(midi, band, controls)
+  // A controller's buttons work the loop, and in a jam pick the app it plays.
+  useEffect(
+    () =>
+      followJam({
+        app: SYNC_APP,
+        input: midi,
+        link: sync?.link?.jam,
+        button(button) {
+          controls.pressButton(button)
+        },
+        stop() {
+          band.stop()
+        },
+        changed({ active, app }) {
+          band.setPlaying(app, active)
+        },
+      }),
+    [midi, sync, band, controls]
+  )
 
   const width = columns > 0 ? columns : 80
   const height = rows > 0 ? rows : 24
@@ -575,6 +601,8 @@ export default function App({
         metronome={song.metronome}
         sound={soundState(band)}
         midi={midiDevices}
+        playingOn={band.playingOn}
+        muted={band.engine.muted}
         fx={fxState}
         wait={band.playWait(HEADER_WAIT_ROOM, frame)}
         sync={sync === undefined ? undefined : () => sync.part()}

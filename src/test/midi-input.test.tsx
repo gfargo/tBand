@@ -16,6 +16,9 @@ import {
   type MidiInputEvent,
   type MidiInputListener,
 } from '@gfargo/tsoundkit/midi-input'
+import { detectPitch } from '@gfargo/tsoundkit/instrument'
+import type { JamButton } from '@gfargo/tsoundkit/jam'
+import { SampleVoice } from '../engine/voice.js'
 import { Band } from '../band/band.js'
 import type { EngineEvent } from '../engine/engine.js'
 import { readSettings, settingProblem } from '../settings.js'
@@ -542,31 +545,39 @@ test('a note drops a question waiting for a second press, as a letter does', (t)
 A MIDI keyboard the test plays, plugged in from the start or later.
 */
 const fakeMidi = (...devices: string[]) => {
-  let listener: MidiInputListener | undefined
+  const listeners = new Set<MidiInputListener>()
   return {
     midi: {
       devices,
       listen(next: MidiInputListener) {
-        listener = next
+        listeners.add(next)
         return () => {
-          listener = undefined
+          listeners.delete(next)
         }
       },
     } satisfies AppProps['midi'],
-    listening: () => listener !== undefined,
+    listening: () => listeners.size > 0,
     send(event: MidiInputEvent) {
-      listener?.event?.(event)
+      for (const listener of listeners) {
+        listener.event?.(event)
+      }
     },
     plugIn(name: string) {
       devices.push(name)
-      listener?.devices?.({ connected: [name], gone: [] })
+      for (const listener of listeners) {
+        listener.devices?.({ connected: [name], gone: [] })
+      }
     },
     pullOut(name: string) {
       devices.splice(devices.indexOf(name), 1)
-      listener?.devices?.({ connected: [], gone: [name] })
+      for (const listener of listeners) {
+        listener.devices?.({ connected: [], gone: [name] })
+      }
     },
     fail(text: string) {
-      listener?.problem?.(text)
+      for (const listener of listeners) {
+        listener.problem?.(text)
+      }
     },
   }
 }
@@ -651,4 +662,158 @@ test('the midi setting takes auto, off or a name, but not nothing', (t) => {
     values: { midi: 'keystep' },
     problems: [],
   })
+})
+
+const pressing = (controls: Controls, band: Band) => (button: JamButton) => {
+  controls.pressButton(button)
+  advance(band, 0.05)
+}
+
+test('the buttons of a controller work the loop', (t) => {
+  const { band, midi, controls } = playing(LEAD)
+  const press = pressing(controls, band)
+  press('loop')
+  t.is(band.message, 'No loop yet: Record starts one')
+  press('record')
+  t.is(band.looper.state, 'armed')
+  midi(on(60))
+  midi(off(60))
+  t.is(band.looper.state, 'first')
+  advance(band, 1.8)
+  // Closes the take, and doesn't go on recording over it.
+  press('loop')
+  t.is(band.looper.state, 'playing')
+  t.is(band.song.loopTicks, 384)
+  press('play')
+  t.is(band.looper.state, 'playing')
+  press('record')
+  t.is(band.looper.state, 'overdub')
+  press('loop')
+  t.is(band.looper.state, 'playing')
+  press('stop')
+  t.is(band.looper.state, 'stopped')
+  press('stop')
+  t.is(band.looper.state, 'stopped')
+  press('restart')
+  t.is(band.looper.state, 'playing')
+  press('stop')
+  press('loop')
+  t.is(band.looper.state, 'playing')
+  press('undo')
+  t.is(trackEvents(band.trackState).length, 0)
+  controls.dispose()
+})
+
+test('the buttons change the sound, the click, the grid and the mute', (t) => {
+  const { band, controls } = playing(LEAD)
+  const press = pressing(controls, band)
+  const { name } = band.trackState.sound
+  press('next')
+  t.not(band.trackState.sound.name, name)
+  press('previous')
+  t.is(band.trackState.sound.name, name)
+  press('click')
+  t.true(band.song.metronome)
+  const { quantize } = band.song
+  press('quantize')
+  t.not(band.song.quantize, quantize)
+  press('mute')
+  t.true(band.engine.muted)
+  t.deepEqual(
+    band.song.tracks.map(({ muted }) => muted),
+    [false, false, false, false]
+  )
+  press('mute')
+  t.false(band.engine.muted)
+  controls.dispose()
+})
+
+/**
+The note a band plays now, from half a second of it.
+*/
+const pitchOf = (band: Band) => {
+  band.engine.render(Math.round(RATE * 0.2))
+  const audio = band.engine.render(Math.round(RATE / 2))
+  const left = audio.filter((_, index) => index % 2 === 0)
+  return detectPitch(left, RATE)?.note
+}
+
+test('the pitch wheel bends the notes the keys play, not the letters', (t) => {
+  const { band, controls } = playing(BASS)
+  const wheel = (value: number) => {
+    controls.handleMidi({
+      type: 'pitchBend',
+      device: 'Keys',
+      channel: 0,
+      value,
+    })
+  }
+
+  controls.handleMidi(on(45))
+  t.is(pitchOf(band), 45)
+  wheel(1)
+  t.is(pitchOf(band), 47)
+  wheel(-1)
+  t.is(pitchOf(band), 43)
+  controls.handleMidi(off(45))
+  pitchOf(band)
+  band.keyDown('a')
+  const straight = pitchOf(band)
+  wheel(0)
+  t.is(pitchOf(band), straight)
+  controls.dispose()
+})
+
+test('a slice bends without a jump, and a loop plays it sample for sample', (t) => {
+  const wave = Float32Array.from(
+    { length: 4410 },
+    (_, index) => Math.sin((2 * Math.PI * 440 * index) / RATE) * 0.5
+  )
+  const play = (rates: number[]) => {
+    const voice = new SampleVoice(wave, {
+      gain: 1,
+      pan: 0,
+      pad: '60',
+      loopFrom: 0,
+    })
+    const left = new Float32Array(rates.length * 32)
+    for (const [index, rate] of rates.entries()) {
+      voice.render(left, new Float32Array(left.length), index * 32, 32, rate)
+    }
+
+    return left
+  }
+
+  const plain = play(Array.from({ length: 200 }, () => 1))
+  t.is(plain[4410 + 7], wave[7])
+  const bent = play(
+    Array.from({ length: 800 }, (_, index) => (index < 20 ? 1 : 2 ** (2 / 12)))
+  )
+  t.is(detectPitch(bent.subarray(4000), RATE)?.note, 71)
+  let jump = 0
+  for (let index = 1; index < bent.length; index++) {
+    jump = Math.max(jump, Math.abs(bent[index]! - bent[index - 1]!))
+  }
+
+  t.true(jump < (0.5 * 2 * Math.PI * 520) / RATE)
+})
+
+test('the header says which app the controller plays, and a muted band', (t) => {
+  const info = {
+    state: 'stopped' as const,
+    tempo: 96,
+    songKey: 'C minor',
+    scale: 'pentatonic',
+    quantize: '1/8',
+    metronome: false,
+    midi: ['Launchkey'],
+  }
+  const text = (more: { playingOn?: string; muted?: boolean }) =>
+    headerParts({ ...info, ...more })
+      .map((part) => part.text)
+      .join(' ')
+  t.true(text({ playingOn: 'tbass' }).includes('midi: on tbass'))
+  t.true(text({}).includes('midi: Launchkey'))
+  t.false(text({}).includes('muted'))
+  t.true(text({ muted: true }).includes('muted'))
 })
