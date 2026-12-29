@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.1](https://github.com/gfargo/tBand/compare/v0.34.0...v0.34.1) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* keep the loop playing under a solo on one-voice sounds ([#156](https://github.com/gfargo/tBand/issues/156)) ([2072fae](https://github.com/gfargo/tBand/commit/2072fae1ea014eb519bf51049b0342dcf5363d63))
+
 ## [0.34.0](https://github.com/gfargo/tBand/compare/v0.33.1...v0.34.0) (2026-12-29)
 
 
