@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/gfargo/tBand/compare/v0.33.1...v0.34.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* show what tBand is doing on a Launchkey MK3, and use its track buttons ([#154](https://github.com/gfargo/tBand/issues/154)) ([e963f0c](https://github.com/gfargo/tBand/commit/e963f0c42285cf3d3fd470303a7c173aa22d7698))
+
 ## [0.33.1](https://github.com/gfargo/tBand/compare/v0.33.0...v0.33.1) (2026-12-29)
 
 
