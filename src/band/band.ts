@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { isDeepStrictEqual } from 'node:util'
+import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { MessageBoard, NOTICE_MS } from '@gfargo/tsoundkit/messages'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
@@ -211,6 +212,10 @@ export class Band {
   */
   exportFolder: string | undefined
   private readonly held = new Map<string, HeldKey>()
+  /**
+  The other app in the jam that the MIDI controller plays now, if one does.
+  */
+  playingOn: string | undefined
   /**
   Whether the MIDI keyboard's sustain pedal is down.
   */
@@ -608,6 +613,14 @@ export class Band {
   }
 
   /**
+  The MIDI keyboard's pitch wheel, in semitones: it bends the notes that
+  keyboard plays. The loop and the letter keys stay on pitch.
+  */
+  bend(semitones: number): void {
+    this.engine.bend(semitones)
+  }
+
+  /**
   Play a key on a track, the selected one unless given, hold it, and record
   it.
   */
@@ -659,6 +672,7 @@ export class Band {
           track,
           note,
           velocity,
+          ...(midi && { bends: true }),
         })
       }
 
@@ -739,6 +753,7 @@ export class Band {
   releaseAll({ pedal = false } = {}): void {
     if (pedal) {
       this.pedalDown = false
+      this.engine.bend(0)
     }
 
     // A Map's iterator copes with keys deleted along the way.
@@ -1316,6 +1331,104 @@ export class Band {
   record(): void {
     this.looper.recordTrack = this.track
     this.looper.record(this.heard())
+  }
+
+  /**
+  What a MIDI controller's button does. They do what the keys do, but Play
+  only plays and Stop only stops.
+  */
+  pressButton(button: JamButton): void {
+    const { looper } = this
+    switch (button) {
+      case 'play': {
+        if (!looper.running) {
+          this.playStop()
+        }
+
+        break
+      }
+
+      case 'stop': {
+        this.stop()
+        break
+      }
+
+      case 'restart': {
+        this.stop()
+        this.playStop()
+        break
+      }
+
+      case 'record': {
+        this.record()
+        break
+      }
+
+      case 'loop': {
+        looper.recordTrack = this.track
+        if (!looper.closeTake(this.heard())) {
+          this.say('No loop yet: Record starts one')
+        }
+
+        break
+      }
+
+      case 'click': {
+        this.toggleMetronome()
+        break
+      }
+
+      case 'quantize': {
+        this.cycleQuantize()
+        break
+      }
+
+      case 'undo': {
+        this.undoLayer()
+        break
+      }
+
+      case 'mute': {
+        this.toggleMuteAll()
+        break
+      }
+
+      case 'previous': {
+        this.stepSound(-1)
+        break
+      }
+
+      case 'next': {
+        this.stepSound(1)
+        break
+      }
+    }
+  }
+
+  /**
+  Stop the loop, if it plays.
+  */
+  stop(): void {
+    if (this.looper.running) {
+      this.playStop()
+    }
+  }
+
+  /**
+  Silence the whole band, or bring it back, whatever each track's own mute.
+  */
+  toggleMuteAll(): void {
+    const { engine } = this
+    engine.muted = !engine.muted
+    this.say(engine.muted ? 'Muted the band' : 'The band is back')
+  }
+
+  /**
+  In a jam, `app` is the one the MIDI controller plays now.
+  */
+  setPlaying(app: string, active: boolean): void {
+    this.playingOn = active ? undefined : app
+    this.changed()
   }
 
   playStop(): void {

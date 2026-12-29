@@ -13,7 +13,16 @@ import { MasterBus, Reverb } from './units.js'
 import { SampleVoice } from './voice.js'
 
 export type EngineEvent =
-  | { type: 'noteOn'; track: number; note: number; velocity: number }
+  /**
+  With `bends` the note follows the pitch wheel: a key plays it, not the loop.
+  */
+  | {
+      type: 'noteOn'
+      track: number
+      note: number
+      velocity: number
+      bends?: boolean
+    }
   | { type: 'noteOff'; track: number; note: number }
   | { type: 'hit'; track: number; pad: PadId; velocity: number }
   | { type: 'click'; accent: boolean }
@@ -45,6 +54,10 @@ export class Engine {
   frame = 0
   masterVolume = 0.9
   metronomeVolume = 0.6
+  /**
+  Every track silent at once, whatever their own mutes; the click plays on.
+  */
+  muted = false
   onBlock?: BlockListener
   private queue: Scheduled[] = []
   private order = 0
@@ -94,6 +107,15 @@ export class Engine {
   playSetsFrom(source: NoteSamples): void {
     for (const track of this.tracks) {
       track.noteSamples = source
+    }
+  }
+
+  /**
+  Bend the notes played with `bends`, in semitones.
+  */
+  bend(semitones: number): void {
+    for (const track of this.tracks) {
+      track.bend = semitones
     }
   }
 
@@ -167,7 +189,11 @@ export class Engine {
   private apply(event: EngineEvent): void {
     switch (event.type) {
       case 'noteOn': {
-        this.tracks[event.track]?.noteOn(event.note, event.velocity)
+        this.tracks[event.track]?.noteOn(
+          event.note,
+          event.velocity,
+          event.bends
+        )
         break
       }
 
@@ -232,7 +258,7 @@ export class Engine {
 
     const anySolo = this.tracks.some((track) => track.soloed)
     for (const track of this.tracks) {
-      const audible = !track.muted && (!anySolo || track.soloed)
+      const audible = !this.muted && !track.muted && (!anySolo || track.soloed)
       if (
         track.render(
           { out: this.out, send: this.send },

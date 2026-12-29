@@ -854,7 +854,7 @@ for (const notice of notices) {
 const { openMidiInput } = await import('@gfargo/tsoundkit/midi-input')
 const { input: midi, problem: midiProblem } = await openMidiInput({
   want: options.midi,
-  only: ['keys', 'pads'],
+  only: ['keys', 'pads', 'buttons'],
 })
 if (midiProblem !== undefined) {
   band.problem(midiProblem, { id: MIDI_PROBLEM })

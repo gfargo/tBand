@@ -8,6 +8,7 @@ import {
   type KeyPress,
 } from '@gfargo/tsoundkit/keys'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import type { JamButton } from '@gfargo/tsoundkit/jam'
 import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { isTooSmall, tooSmallAllows } from '@gfargo/tsoundkit/too-small'
 import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
@@ -444,10 +445,24 @@ export class Controls {
         break
       }
 
+      case 'bend': {
+        band.bend(action.semitones)
+        break
+      }
+
       case undefined: {
         break
       }
     }
+  }
+
+  /**
+  A MIDI controller's button, on every screen. As a note does, it drops a
+  question waiting for an answer.
+  */
+  pressButton(button: JamButton): void {
+    this.confirm.key(undefined)
+    this.band.pressButton(button)
   }
 
   /**

@@ -81,7 +81,15 @@ export const noNoteSamples: NoteSamples = () => undefined
 A note from a slice set, sounding: held until its key is let go, then faded
 out over the sound's release.
 */
-type NoteVoice = { note: number; voice: SampleVoice; held: boolean }
+type NoteVoice = {
+  note: number
+  voice: SampleVoice
+  held: boolean
+  /**
+  Whether it follows the pitch wheel.
+  */
+  bends: boolean
+}
 
 /**
 How loud a slice plays at full velocity: slices are cut from recordings that
@@ -111,6 +119,12 @@ const PREVIEW_STOP = 0.02
 How far the volume glides toward a new setting each frame.
 */
 const VOLUME_GLIDE = 0.002
+
+/**
+Seconds the pitch takes to settle after the wheel moves. Its messages come in
+steps, which would be heard as steps.
+*/
+const BEND_SECONDS = 0.012
 
 const POLYPHONY: Record<Sound['kind'], number> = {
   drums: 24,
@@ -158,6 +172,11 @@ export class TrackChannel {
   Peak level of the last rendered block, for the meters.
   */
   meter = 0
+  /**
+  Where the pitch wheel is, in semitones: notes played with `bends` ease to
+  it.
+  */
+  bend = 0
   private readonly synthVoices: SynthVoice[] = []
   private sampleVoices: SampleVoice[] = []
   /**
@@ -171,14 +190,20 @@ export class TrackChannel {
   /**
   Notes held down, oldest first (for mono last-note priority).
   */
-  private readonly noteStack: Array<{ note: number; velocity: number }> = []
+  private readonly noteStack: Array<{
+    note: number
+    velocity: number
+    bends: boolean
+  }> = []
+
   private readonly lfo1 = new LfoUnit()
   private readonly lfo2 = new LfoUnit()
-  private readonly modulation: TrackModulation = {
+  private readonly modulation: TrackModulation & { bend: number } = {
     lfo1: 0,
     lfo2: 0,
     tone: 0,
     space: 0,
+    bend: 0,
   }
 
   private readonly trackSums = emptySums()
@@ -340,9 +365,12 @@ export class TrackChannel {
     }
   }
 
-  noteOn(note: number, velocity: number): void {
+  /**
+  Start a note. With `bends` it follows the pitch wheel.
+  */
+  noteOn(note: number, velocity: number, bends = false): void {
     if (this.sampled) {
-      this.sampleOn(note, velocity)
+      this.sampleOn(note, velocity, bends)
       return
     }
 
@@ -356,10 +384,11 @@ export class TrackChannel {
       this.noteStack.splice(existing, 1)
     }
 
-    this.noteStack.push({ note, velocity })
+    this.noteStack.push({ note, velocity, bends })
     if (patch.mono) {
       const voice = this.monoVoice()
       const legato = voice.held && voice.active
+      voice.bends = bends
       voice.start(note, velocity, patch, legato)
       return
     }
@@ -369,6 +398,7 @@ export class TrackChannel {
       (voice) => voice.note === note && voice.active
     )
     const voice = same ?? this.freeVoice()
+    voice.bends = bends
     voice.start(note, velocity, patch, false)
   }
 
@@ -376,7 +406,7 @@ export class TrackChannel {
   Play a note from the slice set: the set's sound for it, at the velocity,
   cut off by the next note when the sound is mono.
   */
-  private sampleOn(note: number, velocity: number): void {
+  private sampleOn(note: number, velocity: number, bends: boolean): void {
     const held = heldSample(this.noteSamples, this.sound, note, this.sampleRate)
     if (held === undefined) {
       return
@@ -404,6 +434,7 @@ export class TrackChannel {
         ...(held.loopFrom !== undefined && { loopFrom: held.loopFrom }),
       }),
       held: true,
+      bends,
     })
     const ringing = this.noteVoices.filter(({ voice }) => !voice.isFading)
     if (ringing.length > POLYPHONY[this.sound.kind]) {
@@ -445,6 +476,7 @@ export class TrackChannel {
       const previous = this.noteStack.at(-1)
       if (previous) {
         // Fall back to the last note still held, like a mono synth.
+        voice.bends = previous.bends
         voice.start(previous.note, previous.velocity, patch, true)
       } else {
         voice.release()
@@ -634,6 +666,8 @@ export class TrackChannel {
     this.smoothedVolume =
       target + (this.smoothedVolume - target) * (1 - VOLUME_GLIDE) ** count
     this.muteGain = audible ? 1 : 0
+    // Nothing sounds, so the next note starts where the wheel is.
+    this.modulation.bend = this.bend
     this.meter *= 0.85
   }
 
@@ -647,6 +681,22 @@ export class TrackChannel {
       sound.lfo2.wave,
       (lfoIncrement(sound.lfo2, tempo, this.sampleRate) * size) / CONTROL_RATE
     )
+  }
+
+  /**
+  Ease the pitch toward where the wheel is.
+  */
+  private stepBend(size: number): void {
+    const { modulation, bend } = this
+    if (modulation.bend === bend) {
+      return
+    }
+
+    const off = modulation.bend - bend
+    modulation.bend =
+      Math.abs(off) < 1e-3
+        ? bend
+        : bend + off * Math.exp(-size / (BEND_SECONDS * this.sampleRate))
   }
 
   /**
@@ -707,6 +757,7 @@ export class TrackChannel {
       this.stepLfos(size, tempo)
       modulation.tone = (this.tone - 0.5) * 2
       modulation.space = (this.space - 0.5) * 2
+      this.stepBend(size)
       const sums = this.trackSums
       for (const key of Object.keys(sums) as Array<keyof typeof sums>) {
         sums[key] = 0
@@ -718,8 +769,9 @@ export class TrackChannel {
 
       // Notes from a slice set, which can ring on just after the track
       // goes back to its synth.
-      for (const { voice } of this.noteVoices) {
-        voice.render(dryLeft, dryRight, start, size)
+      const rate = 2 ** (modulation.bend / 12)
+      for (const { voice, bends } of this.noteVoices) {
+        voice.render(dryLeft, dryRight, start, size, bends ? rate : 1)
       }
 
       for (const voice of this.previewVoices) {

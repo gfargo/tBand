@@ -59,6 +59,14 @@ export type HeaderInfo = {
   */
   readonly midi?: readonly string[]
   /**
+  The other app in the jam that they play now, if one does.
+  */
+  readonly playingOn?: string | undefined
+  /**
+  The whole band is muted, from a MIDI controller.
+  */
+  readonly muted?: boolean
+  /**
   What tFx says while tBand sends to it.
   */
   readonly fx?: HubState
@@ -84,6 +92,7 @@ export const headerParts = (info: HeaderInfo): HeaderPart[] => {
       ? STATE[info.state]
       : { text: info.wait, bold: true, color: 'wait' },
     tempoPart(info.tempo),
+    ...(info.muted ? [{ text: 'muted', bold: true, color: 'wait' }] : []),
   ]
   const sound = info.sound === undefined ? undefined : soundPart(info.sound)
   const sync = info.sync?.()
@@ -103,7 +112,7 @@ export const headerParts = (info: HeaderInfo): HeaderPart[] => {
     }),
     info.metronome && { text: 'click', dim: true, drop: 7 },
     sound,
-    midiPart(info.midi ?? []),
+    midiPart(info.midi ?? [], { playing: info.playingOn }),
     fxPart(info.fx),
   ])
 }

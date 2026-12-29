@@ -26,6 +26,10 @@ export type TrackModulation = {
   */
   tone: number
   space: number
+  /**
+  Where the pitch wheel is, in semitones, for the voices that follow it.
+  */
+  bend?: number
 }
 
 export type ModulationSums = Record<ModulationDestination, number>
@@ -122,6 +126,10 @@ export class SynthVoice {
   The key is down (or a recorded note's gate is open).
   */
   held = false
+  /**
+  Whether it follows the pitch wheel: a note a MIDI key plays, not the loop's.
+  */
+  bends = false
   private frequency = 440
   private targetFrequency = 440
   private glideCoefficient = 0
@@ -250,7 +258,8 @@ export class SynthVoice {
       keyTrack: (this.note - 60) / 24,
     })
 
-    const base = this.frequency * 2 ** (sums.pitch / 12)
+    const bend = this.bends ? (track.bend ?? 0) : 0
+    const base = this.frequency * 2 ** ((sums.pitch + bend) / 12)
     this.increment1 =
       (base * 2 ** (patch.osc1.semitones / 12 + patch.osc1.detune / 1200)) /
       this.sampleRate
@@ -450,27 +459,36 @@ export class SampleVoice {
     this.fadeLength = this.fadeOut
   }
 
+  /**
+  Add `count` frames, read at `rate` times the usual speed: past 1 it sounds
+  higher, for a note bent with the pitch wheel.
+  */
   render(
     left: Float32Array,
     right: Float32Array,
     offset: number,
-    count: number
+    count: number,
+    rate = 1
   ): void {
     const { sound } = this
     const leftGain = this.gain * Math.min(1, 1 - this.pan)
     const rightGain = this.gain * Math.min(1, 1 + this.pan)
     const end = offset + count
     const { loops } = this
+    // Until the wheel moves, it plays sample for sample.
+    const straight = rate === 1 && Number.isSafeInteger(this.position)
     for (let frame = offset; frame < end; frame++) {
       if (this.position >= sound.length) {
         if (!loops) {
           return
         }
 
-        this.position = this.loopFrom!
+        const from = this.loopFrom!
+        this.position =
+          from + ((this.position - sound.length) % (sound.length - from))
       }
 
-      let sample = sound[this.position++]!
+      let sample = straight ? sound[this.position++]! : this.readBetween(rate)
       if (this.fading) {
         if (this.fadeOut <= 0) {
           return
@@ -483,5 +501,18 @@ export class SampleVoice {
       left[frame]! += sample * leftGain
       right[frame]! += sample * rightGain
     }
+  }
+
+  /**
+  The sound between two samples, moving on by `rate`.
+  */
+  private readBetween(rate: number): number {
+    const { sound, position } = this
+    const at = Math.floor(position)
+    const sample = sound[at]!
+    const after = at + 1 < sound.length ? at + 1 : this.loopFrom
+    const next = after === undefined ? 0 : (sound[after] ?? 0)
+    this.position += rate
+    return sample + (next - sample) * (position - at)
   }
 }

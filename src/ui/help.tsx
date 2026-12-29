@@ -134,7 +134,7 @@ export const SYNC_NOTE =
 The note under the keys while a MIDI keyboard is plugged in.
 */
 export const midiNote = (devices: readonly string[]): string =>
-  `MIDI: ${devices.join(', ')}. Keys play this track note for note; pads, the drums.`
+  `MIDI: ${devices.join(', ')}. Keys play this track; pads, the drums; buttons, the loop.`
 
 export type HelpProps = {
   readonly width: number
