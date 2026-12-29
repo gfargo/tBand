@@ -715,6 +715,10 @@ test('the buttons change the sound, the click, the grid and the mute', (t) => {
   t.not(band.trackState.sound.name, name)
   press('previous')
   t.is(band.trackState.sound.name, name)
+  controls.pressButton('nextTrack')
+  t.is(band.track, 0)
+  controls.pressButton('previousTrack')
+  t.is(band.track, LEAD)
   press('click')
   t.true(band.song.metronome)
   const { quantize } = band.song
