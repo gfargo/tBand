@@ -276,7 +276,7 @@ tband kits                      List the sounds and slice sets for every track
 --scene        With export: which scene to write (default: the one playing when saved)
 --undo         Recorded notes Backspace can take back, 0-1000 (default 50; 0 takes back whole layers)
 --sync         Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
---midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name; auto:keys or auto:pads for only that part
+--midi         MIDI keyboards to play from: auto (default, every one), off, or part of a device's name; auto:keys or auto:pads for only that part; auto:active only while it's the app picked in a jam
 --no-fx        Don't send to tFx (sends only while tFx is running)
 --calibrate    Measure how late the sound output plays before you start; Enter saves it
 ```
