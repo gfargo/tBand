@@ -34,6 +34,8 @@ tband
 
 tBand streams its audio to a player on your `PATH`. For the tightest timing, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). SoX's `rec` also records the mic. See [Sound](#sound).
 
+When a newer version is out, tBand says so once a day and prints the command that updates it when you quit. It never updates by itself. `TSOUNDKIT_UPDATES=off` turns this off, and `npx @gfargo/tmusic update off` does it for good, in every app.
+
 ## Playing
 
 Pick a track with `1`–`4`. The keys sit in three rows of seven, and each row covers a whole octave of the scale, so you can play by shape:
