@@ -96,6 +96,8 @@ Track rows show `M` or `S` only while a track is muted or soloed. tBand asks the
 
 ### MIDI keyboards and pads
 
+The [MIDI guide](https://music.griffen.codes/docs/tband/midi) has every control in tables, and [what a Launchkey MK3 does](https://music.griffen.codes/docs/midi/launchkey-mk3). To get your controller's pads and knobs supported, [request it](https://music.griffen.codes/midi#request).
+
 Plug in a MIDI keyboard or pads, before or after you start tBand, and play the selected track: the header names the device (`midi: KeyStep 37`). Notes are as loud as you strike them, and go into the loop with that velocity like any other, so quantize, `Backspace` and layers all work on them.
 
 - **On bass, chords and lead,** each key plays its own note, exactly as struck. The scale, the octave (`[` `]`) and the one-key chords are for the letter keys, which are too few for every note. So a MIDI keyboard can play outside the scale, and on the chords track you finger the chords yourself.
@@ -113,7 +115,7 @@ On a Launchkey MK3 the other buttons work inside the app. The track buttons go t
 
 On a Novation Launchkey MK3, the screen says what the loop is doing and each pad lights up in the color of its kind of drum. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tBand's own.
 
-A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. The pitch wheel does nothing. The first fader is how loud the band plays, knob 1 how bright and knob 8 how loud; in a jam each app has a fader of its own, in the order they were started.
+A note ends on the track it started on, so you can hold a bass note, pick the lead with `4` and play over it. The keyboard plays on every screen, and while the help is open or you type a song's name; it never does anything but play. `Esc` on the Play screen lets go of everything, the pedal too, and so do `Ctrl+Z` and pulling the device out. The mod wheel does nothing. The first fader is how loud the band plays, knob 1 how bright and knob 8 how loud; in a jam each app has a fader of its own, in the order they were started.
 
 tBand listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. After a colon, say which parts of it to use: `--midi auto:keys` for the keys, with their pedal, `--midi auto:pads` for the pads, or `--midi launchkey:keys+pads` for both on a Launchkey. That way two apps can share one controller, such as tBand on the keys and tDrums on the pads. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tBand says which ones are, and connects once it's plugged in.
 
