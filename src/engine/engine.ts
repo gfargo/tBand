@@ -142,6 +142,15 @@ export class Engine {
   }
 
   /**
+  The MIDI notes every track that is heard plays now.
+  */
+  get notes(): number[] {
+    return this.tracks.flatMap((track) =>
+      this.isHeard(track) ? track.notes : []
+    )
+  }
+
+  /**
   How hard the master bus and limiter are working, 1 = not at all.
   */
   get gainReduction(): number {
@@ -256,14 +265,24 @@ export class Engine {
     }
   }
 
+  /**
+  Whether a track is heard, by its mute and solo and everyone else's.
+  */
+  private isHeard(track: TrackChannel): boolean {
+    return (
+      !this.muted &&
+      !track.muted &&
+      (track.soloed || this.tracks.every(({ soloed }) => !soloed))
+    )
+  }
+
   private renderSegment(offset: number, count: number): void {
     if (count <= 0) {
       return
     }
 
-    const anySolo = this.tracks.some((track) => track.soloed)
     for (const track of this.tracks) {
-      const audible = !this.muted && !track.muted && (!anySolo || track.soloed)
+      const audible = this.isHeard(track)
       if (
         track.render(
           { out: this.out, send: this.send },

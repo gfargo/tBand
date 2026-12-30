@@ -66,3 +66,20 @@ test.serial('changing the key in the band changes the jam’s', (t) => {
   band.undoKey()
   t.deepEqual(shared, ['A minor', 'D minor'])
 })
+
+test.serial(
+  'the notes heard are those held on tracks that are not muted',
+  (t) => {
+    const band = new Band(RATE)
+    band.selectTrack(LEAD)
+    t.deepEqual(band.engine.notes, [])
+    band.engine.now({ type: 'noteOn', track: LEAD, note: 69, velocity: 1 })
+    band.engine.render(512)
+    t.deepEqual(band.engine.notes, [69])
+    band.engine.tracks[LEAD]!.muted = true
+    t.deepEqual(band.engine.notes, [])
+    band.engine.tracks[LEAD]!.muted = false
+    band.engine.tracks[0]!.soloed = true
+    t.deepEqual(band.engine.notes, [])
+  }
+)

@@ -462,6 +462,7 @@ export default function App({
           band.say(text)
         },
         levelKnobs: true,
+        sounding: () => band.engine.notes,
       }),
     [midi, sync, band, controls]
   )

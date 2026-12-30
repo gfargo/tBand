@@ -295,6 +295,17 @@ export class TrackChannel {
   }
 
   /**
+  The MIDI notes held now: none for drums.
+  */
+  get notes(): number[] {
+    return this.sound.kind === 'drums'
+      ? []
+      : [...this.synthVoices, ...this.noteVoices]
+          .filter(({ held }) => held)
+          .map(({ note }) => note)
+  }
+
+  /**
   Whether notes play from a slice set rather than the synth.
   */
   get sampled(): boolean {
