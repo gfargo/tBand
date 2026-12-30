@@ -446,6 +446,10 @@ export default function App({
         changed({ active, app }) {
           band.setPlaying(app, active)
         },
+        level(text) {
+          band.say(text)
+        },
+        levelKnobs: true,
       }),
     [midi, sync, band, controls]
   )

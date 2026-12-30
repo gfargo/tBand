@@ -396,10 +396,10 @@
     "@eslint/core" "^1.2.1"
     levn "^0.4.1"
 
-"@gfargo/tsoundkit@^0.40.0":
-  version "0.40.0"
-  resolved "https://registry.yarnpkg.com/@gfargo/tsoundkit/-/tsoundkit-0.40.0.tgz#6bc965a3b98f879acac50798845cd84cd18065a8"
-  integrity sha512-LHMN2bnAHfMoIVrc2rYor4w/OvMvq5FxDP0Y3l+74r8/CZXDVcxnbv11YqlNyEuwAbgYPSWgP0m6iGIvkivIyA==
+"@gfargo/tsoundkit@^0.41.0":
+  version "0.41.0"
+  resolved "https://registry.yarnpkg.com/@gfargo/tsoundkit/-/tsoundkit-0.41.0.tgz#3439ed6b4d6ced99010e5000d4d58b46d4d3da9b"
+  integrity sha512-+zxPg0im3iMsANbVj5zXE/FDDuhvgzvLxd2KDtd1Zmlco83NO8VvVrMiZq5kl2TDqr91q6k7C5R2zEpEG2m1LQ==
   dependencies:
     cli-truncate "^6.0.0"
     string-width "^8.3.0"

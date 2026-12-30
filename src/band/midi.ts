@@ -28,8 +28,8 @@ The one place that decides what a MIDI event does. Drum pads play the drums
 track, so the pads and the keys of one keyboard play side by side; keys play
 the selected track. tSoundKit tells them apart by the device's profile, or
 for a device it doesn't know by the channel: 10 is pads. The pitch wheel
-bends the notes the keys play. Knobs, faders and the mod wheel do nothing, and
-the buttons are the jam's (see `followJam`).
+bends the notes the keys play. The mod wheel does nothing. The knobs, the
+faders and the buttons are the jam's (see `followJam`).
 */
 export const midiAction = (event: MidiInputEvent): MidiAction | undefined => {
   switch (event.type) {
