@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.37.0](https://github.com/gfargo/tBand/compare/v0.36.0...v0.37.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* play in one key with the jam, and share the notes that sound ([#164](https://github.com/gfargo/tBand/issues/164)) ([1f78ce5](https://github.com/gfargo/tBand/commit/1f78ce5e6059993147a14ded581b8f8f6a0ea610))
+
+
+### 📝 Documentation
+
+* link the MIDI guide, and correct what the readme says about MIDI ([#162](https://github.com/gfargo/tBand/issues/162)) ([8e76e85](https://github.com/gfargo/tBand/commit/8e76e85feec01a50f0d1fada0f26a3bfce32ec66))
+
 ## [0.36.0](https://github.com/gfargo/tBand/compare/v0.35.0...v0.36.0) (2026-12-30)
 
 
