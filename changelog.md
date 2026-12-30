@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/gfargo/tBand/compare/v0.35.0...v0.36.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* a fader for the volume and a knob for the tone ([#160](https://github.com/gfargo/tBand/issues/160)) ([11751bb](https://github.com/gfargo/tBand/commit/11751bb8554801bb52b8e796c1a66e3d75d68870))
+
 ## [0.35.0](https://github.com/gfargo/tBand/compare/v0.34.1...v0.35.0) (2026-12-30)
 
 
