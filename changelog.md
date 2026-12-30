@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/gfargo/tBand/compare/v0.34.1...v0.35.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* Capture MIDI makes what was just played a layer ([#158](https://github.com/gfargo/tBand/issues/158)) ([603b1dc](https://github.com/gfargo/tBand/commit/603b1dcbf40fb26ee5ac84e72f4a517366327b9a))
+
 ## [0.34.1](https://github.com/gfargo/tBand/compare/v0.34.0...v0.34.1) (2026-12-29)
 
 
