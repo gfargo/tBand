@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { playKey } from '@gfargo/tsoundkit/scales'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
 import {
   latencyProblem,
@@ -64,7 +65,12 @@ import { PADS } from './drums/pads.js'
 import { FLAGS, LAUNCH } from './flags.js'
 import { Engine } from './engine/engine.js'
 import { cloneSound, TRACK_KINDS, type TrackKind } from './engine/patch.js'
-import { noteName, parseKey, type ScaleMode } from './music/theory.js'
+import {
+  keyOfScale,
+  noteName,
+  parseKey,
+  type ScaleMode,
+} from './music/theory.js'
 import {
   DEFAULT_FRAME_RATE,
   flagName,
@@ -145,7 +151,10 @@ const helpText = (): string =>
                      starts a new song, saved under that name
     --tempo, -t      Tempo in BPM (40-240)
     --key, -k        Key, such as "C minor", "F#", "Bb major". A saved
-                     song's notes move to the new key
+                     song's notes move to the new key. A scale such as
+                     "D celtic", an instrument such as "C harmonica" or its
+                     notes, as in "D E F G A C", also keeps every note
+                     played in it
     --scale          pentatonic, diatonic or chromatic
     --quantize       Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or
                      1/32 (default 1/16)
@@ -436,7 +445,22 @@ if (start.tempo !== undefined) {
 
 // On a saved song, --key moves the notes too, as changing key in the app does.
 if (start.key !== undefined) {
-  moveSongToKey(song, parseKey(start.key)!)
+  const key = parseKey(start.key)
+  if (key !== undefined) {
+    moveSongToKey(song, key)
+  }
+
+  // More than a key: every note is kept to it, as in a jam that is in one. A
+  // key typed changes the jam's; the settings file's doesn't.
+  if (
+    playKey.scale === undefined ? key === undefined : flags.key !== undefined
+  ) {
+    playKey.set(start.key)
+  }
+}
+
+if (playKey.scale !== undefined) {
+  moveSongToKey(song, keyOfScale(playKey.scale))
 }
 
 if (start.scale !== undefined) {

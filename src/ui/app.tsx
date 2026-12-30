@@ -426,6 +426,14 @@ export default function App({
 
   const midiDevices = useMidi(midi, band, controls)
   // A controller's buttons work the loop, and in a jam pick the app it plays.
+  useEffect(() => {
+    const jam = sync?.link?.jam
+    if (jam?.setKey !== undefined) {
+      band.onShareKey((name) => {
+        jam.setKey?.(name)
+      })
+    }
+  }, [sync, band])
   useEffect(
     () =>
       followJam({
@@ -447,6 +455,10 @@ export default function App({
           band.setPlaying(app, active)
         },
         level(text) {
+          band.say(text)
+        },
+        key(text) {
+          band.followPlayKey()
           band.say(text)
         },
         levelKnobs: true,

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers'
 import { isDeepStrictEqual } from 'node:util'
+import { playKey } from '@gfargo/tsoundkit/scales'
 import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { MessageBoard, NOTICE_MS } from '@gfargo/tsoundkit/messages'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
@@ -14,6 +15,7 @@ import { Engine } from '../engine/engine.js'
 import { cloneSound, TRACK_KINDS, type Sound } from '../engine/patch.js'
 import {
   keyName,
+  keyOfScale,
   moveToKey,
   noteName,
   SCALE_MODES,
@@ -147,6 +149,10 @@ undefined compare the same.
 const asSaved = (sound: Sound): unknown => JSON.parse(JSON.stringify(sound))
 
 export class Band {
+  private shareKey = (name: string): void => {
+    playKey.set(name)
+  }
+
   song: Song
   engine: Engine
   looper: Looper
@@ -497,6 +503,13 @@ export class Band {
   shownProblem(): string | undefined {
     const shown = this.messages.current()
     return shown?.kind === 'problem' ? shown.text : undefined
+  }
+
+  /**
+  Hear of a key picked here while the jam is in one, to tell the other apps.
+  */
+  onShareKey(share: (name: string) => void): void {
+    this.shareKey = share
   }
 
   get trackState() {
@@ -1273,10 +1286,39 @@ export class Band {
     this.song.key = key
     this.previousChord = undefined
     this.keyChanges.add({ key: before, moved, followed: this.song.followKey })
+    this.tellKey()
     if (moved.length > 0) {
       this.say(`Moved the notes to ${keyName(key)}; Backspace takes it back`)
     } else {
       this.changed()
+    }
+  }
+
+  /**
+  Go to the key the whole jam changed to, notes and all.
+  */
+  followPlayKey(): void {
+    if (playKey.scale === undefined) {
+      this.changed()
+      return
+    }
+
+    const key = keyOfScale(playKey.scale)
+    if (keyName(key) === keyName(this.song.key)) {
+      this.changed()
+    } else {
+      this.setKey(key)
+    }
+  }
+
+  /**
+  In a jam that is in a key, changing it here changes it for everyone.
+  */
+  private tellKey(): void {
+    const { scale } = playKey
+    const name = keyName(this.song.key)
+    if (scale !== undefined && keyName(keyOfScale(scale)) !== name) {
+      this.shareKey(name)
     }
   }
 
@@ -1314,6 +1356,7 @@ export class Band {
 
     this.song.key = change.key
     this.previousChord = undefined
+    this.tellKey()
     this.say(
       `Back to ${keyName(change.key)}${overdubs || change.moved.length > 0 ? ', notes and all' : ''}`
     )

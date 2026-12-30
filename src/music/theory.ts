@@ -1,3 +1,4 @@
+import type { Scale } from '@gfargo/tsoundkit/scales'
 /**
 Keys, scales and chords. Everything here works in MIDI note numbers
 (60 = middle C) and pitch classes (0 = C ... 11 = B).
@@ -135,6 +136,15 @@ export const noteName = (note: number, flats = false): string =>
 
 export const keyName = (key: Key): string =>
   `${pitchName(key.root, usesFlats(key))} ${key.mode}`
+
+/**
+The key a scale of any kind is played in: minor with a minor third, major
+otherwise. What it plays is still kept to the scale itself.
+*/
+export const keyOfScale = ({ root, steps }: Scale): Key => ({
+  root,
+  mode: steps.includes(3) && !steps.includes(4) ? 'minor' : 'major',
+})
 
 /**
 Parse "C", "f#", "Bb minor", "Am", "eb maj" and the like.
