@@ -182,7 +182,8 @@ const helpText = (): string =>
                      a colon and parts to use only those: auto:keys,
                      auto:pads or launchkey:keys+pads. In a jam,
                      auto:active plays it only while it's the app picked
-                     with the device or track buttons
+                     with the device or track buttons, and
+                     auto:active+active-knobs its knobs too
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, then
@@ -857,7 +858,7 @@ for (const notice of notices) {
 const { openMidiInput } = await import('@gfargo/tsoundkit/midi-input')
 const { input: midi, problem: midiProblem } = await openMidiInput({
   want: options.midi,
-  only: ['keys', 'pads', 'buttons'],
+  only: ['keys', 'pads', 'knobs', 'faders', 'buttons'],
 })
 if (midiProblem !== undefined) {
   band.problem(midiProblem, { id: MIDI_PROBLEM })
