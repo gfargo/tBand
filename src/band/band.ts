@@ -1365,7 +1365,16 @@ export class Band {
       }
 
       case 'record': {
-        this.record()
+        // The first take ends here. The key goes on overdubbing, but someone
+        // at the controller may be about to play over the loop.
+        if (looper.state === 'first') {
+          looper.recordTrack = this.track
+          looper.closeTake(this.heard())
+          this.say('Loop closed: Record adds to it')
+        } else {
+          this.record()
+        }
+
         break
       }
 
@@ -1379,6 +1388,11 @@ export class Band {
           )
         }
 
+        break
+      }
+
+      case 'capture': {
+        this.capture()
         break
       }
 
@@ -1412,6 +1426,34 @@ export class Band {
         break
       }
     }
+  }
+
+  /**
+  Make what was just played over the loop part of it, though nothing was
+  recording.
+  */
+  capture(): void {
+    const { looper } = this
+    if (looper.recordingNow) {
+      this.say("It's recording already, so what you play is kept")
+      return
+    }
+
+    if (looper.state !== 'playing') {
+      this.say(
+        looper.hasLoop
+          ? 'Play the loop and play over it, then capture that'
+          : 'No loop yet: Record starts one'
+      )
+      return
+    }
+
+    const count = looper.capture()
+    this.say(
+      count === 0
+        ? 'Nothing to capture yet: play over the loop first'
+        : `Captured ${count} ${count === 1 ? 'note' : 'notes'} as a new layer`
+    )
   }
 
   /**

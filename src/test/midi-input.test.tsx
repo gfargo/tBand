@@ -707,6 +707,23 @@ test('the buttons of a controller work the loop', (t) => {
   controls.dispose()
 })
 
+test('Record ends the first take, and a cleared track comes back with Undo', (t) => {
+  const { band, midi, controls } = playing(LEAD)
+  const press = pressing(controls, band)
+  press('record')
+  midi(on(60))
+  midi(off(60))
+  advance(band, 1.8)
+  press('record')
+  t.is(band.looper.state, 'playing')
+  t.is(trackEvents(band.trackState).length, 1)
+  controls.clearHeld()
+  t.is(trackEvents(band.trackState).length, 0)
+  press('undo')
+  t.is(trackEvents(band.trackState).length, 1)
+  controls.dispose()
+})
+
 test('the buttons change the sound, the click, the grid and the mute', (t) => {
   const { band, controls } = playing(LEAD)
   const press = pressing(controls, band)

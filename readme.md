@@ -34,6 +34,8 @@ tband
 
 tBand streams its audio to a player on your `PATH`. For the tightest timing, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). SoX's `rec` also records the mic. See [Sound](#sound).
 
+When a newer version is out, tBand says so once a day and prints the command that updates it when you quit. It never updates by itself. `TSOUNDKIT_UPDATES=off` turns this off, and `npx @gfargo/tmusic update off` does it for good, in every app.
+
 ## Playing
 
 Pick a track with `1`–`4`. The keys sit in three rows of seven, and each row covers a whole octave of the scale, so you can play by shape:
@@ -101,7 +103,7 @@ Plug in a MIDI keyboard or pads, before or after you start tBand, and play the s
 - **Drum pads** always play the drums track, whichever track is selected. So you can play the drums on a keyboard's pads and a bass line on its keys at once, and record both in one pass: each goes into its own track. `Backspace` still works on the selected track, so press `1` to take back a drum hit. tBand knows the pads of common controllers, such as Novation's Launchkey, on whatever channel they send. On a device it doesn't know, notes on channel 10, the General MIDI drum channel, are pads and the rest are keys, so set its pads to channel 10 if you can.
 - **The sustain pedal** holds the MIDI keyboard's notes on bass, chords and lead after you let go. Letter keys and drums don't use it.
 - **The pitch wheel** bends the notes you play on the keys up to two semitones each way. The loop stays on pitch, and the bend isn't recorded into it.
-- **Buttons** work the loop on a controller tBand knows by name, such as a Launchkey: Play, Stop, Record (as `Enter`) and Loop, which closes the take and plays it without recording over it. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the track's sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes the whole band, until you press it again.
+- **Buttons** work the loop on a controller tBand knows by name, such as a Launchkey: Play, Stop, Record and Loop. Record starts a take, and pressing it again closes the take and plays it (`Enter` goes on recording a new layer); after that it starts and stops adding a layer. Loop also closes a take, and never starts one. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the track's sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes the whole band, until you press it again. Hold Undo to clear the track you're on, and press it again to bring it back. Capture MIDI keeps what you just played over the loop, though nothing was recording: the notes of the last time round become a layer.
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: Device Select and Device Lock pick which, or the track buttons on one without those, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
 

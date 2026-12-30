@@ -130,7 +130,7 @@ test('reads the progress SoX and ffplay print', (t) => {
   )
   t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
   // Both players are asked to report progress, or there'd be none to read.
-  const [sox, ffplay] = streamPlayers('darwin')
+  const [, sox, ffplay] = streamPlayers('darwin')
   t.true(sox?.args(44_100, 2).includes('-S'))
   t.false(sox?.args(44_100, 2).includes('-q'))
   t.true(ffplay?.args(44_100, 2).includes('-stats'))
@@ -167,7 +167,7 @@ test('--output names are checked against the players tBand knows', (t) => {
   )
   t.is(
     outputNameProblem('pacat', 'darwin'),
-    '--output must be one of: sox, ffplay, none'
+    '--output must be one of: coreaudio, sox, ffplay, none'
   )
 })
 
@@ -219,7 +219,7 @@ test('a player tBand does not know here is named as such', async (t) => {
   })
   t.is(output.kind, 'silent')
   t.deepEqual(problems, [
-    "pacat isn't a player tBand knows. Try sox, ffplay, none.",
+    "pacat isn't a player tBand knows. Try coreaudio, sox, ffplay, none.",
   ])
   output.close()
 })

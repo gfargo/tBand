@@ -27,6 +27,7 @@ import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import { boundKeysHelp, soundHelpText } from '@gfargo/tsoundkit/help-text'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
+import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
 import { joinBand, type BandSync } from './band/sync.js'
@@ -933,6 +934,15 @@ const saveAndStop = (): boolean => {
   )
   return true
 }
+
+// Looked up in the background, once a day, and quiet when there's nothing new.
+void remindOfUpdate({
+  app: 'tBand',
+  from: import.meta.url,
+  say(text) {
+    band.say(text)
+  },
+})
 
 await runUntilExit(app, async () => {
   await converter.dispose()

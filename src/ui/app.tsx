@@ -435,6 +435,11 @@ export default function App({
         button(button) {
           controls.pressButton(button)
         },
+        held: {
+          undo() {
+            controls.clearHeld()
+          },
+        },
         stop() {
           band.stop()
         },
@@ -456,6 +461,7 @@ export default function App({
   const { muted } = band.engine
   const trackKind = TRACK_KINDS[band.track]!
   const songName = `${keyName(song.key)} ${song.scale}`
+  const soundName = band.trackState.sound.name
   useEffect(() => {
     midi?.show?.(
       controllerShow({
@@ -463,9 +469,10 @@ export default function App({
         muted,
         song: songName,
         track: trackKind,
+        sound: soundName,
       })
     )
-  }, [midi, looper.state, muted, songName, trackKind])
+  }, [midi, looper.state, muted, songName, trackKind, soundName])
   // The help's room: all but the header, message and footer lines.
   const help = {
     width: width - 2,
