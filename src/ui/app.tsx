@@ -443,6 +443,7 @@ export default function App({
         button(button) {
           controls.pressButton(button)
         },
+        playing: () => band.looper.running,
         held: {
           undo() {
             controls.clearHeld()
