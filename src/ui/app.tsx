@@ -435,8 +435,10 @@ export default function App({
         button(button) {
           controls.pressButton(button)
         },
-        clear() {
-          controls.clearHeld()
+        held: {
+          undo() {
+            controls.clearHeld()
+          },
         },
         stop() {
           band.stop()

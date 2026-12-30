@@ -321,3 +321,39 @@ test('after the first loop closes, recording follows the track you pick', (t) =>
   band.record()
   t.is(band.looper.state, 'overdub')
 })
+
+test('Capture makes what was played over the loop a layer', (t) => {
+  const band = newBand()
+  band.pressButton('capture')
+  band.record()
+  advance(band, 0.2)
+  tap(band, 'z')
+  advance(band, 1.9)
+  band.record()
+  band.record()
+  t.is(band.looper.state, 'playing')
+  const layers = () => band.song.tracks[0]!.layers
+  const before = layers().length
+  t.is(band.looper.capture(), 0)
+  tap(band, 'x')
+  advance(band, 0.5)
+  tap(band, 'x')
+  t.is(layers().length, before)
+  band.pressButton('capture')
+  t.is(layers().length, before + 1)
+  const { events } = layers().at(-1)!
+  t.deepEqual(
+    events.map((event) => event.pad),
+    ['snare', 'snare']
+  )
+  // It plays the next time round.
+  const heard = watch(band)
+  advance(band, 2.1)
+  t.is(
+    heard.filter(({ event }) => event.type === 'hit' && event.pad === 'snare')
+      .length,
+    2
+  )
+  band.pressButton('undo')
+  t.is(layers().length, before)
+})

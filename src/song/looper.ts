@@ -176,6 +176,11 @@ seconds: early enough that a bar pulled earlier still sounds on time.
 const ALIGN_AHEAD = 0.05
 
 /**
+The most notes kept for a capture: more than anyone plays in one loop.
+*/
+const MAX_HEARD = 512
+
+/**
 The loop recorder and player. Time is counted in ticks from `anchor`, the
 engine frame where the loop's first pass begins; the loop repeats every
 `song.loopTicks`. Recording happens at the frame the player heard, so a
@@ -196,6 +201,16 @@ export class Looper {
   */
   private readonly recording = new Map<number, Layer>()
   private readonly held = new Set<HeldRecording>()
+  /**
+  Notes played over the loop with recording off, oldest first, and the tick
+  each was played at.
+  */
+  private heardNotes: Array<{
+    track: number
+    event: RecordedEvent
+    at: number
+  }> = []
+
   /**
   Notes recorded this session, newest last, for taking back one at a time.
   */
@@ -412,6 +427,7 @@ export class Looper {
       return
     }
 
+    this.heardNotes = []
     this.anchor = this.startFrame()
     this.lastCycle = 0
     // Pass numbers start again, so everything recorded plays at once.
@@ -433,6 +449,7 @@ export class Looper {
   record key would, so the take is kept and plays back next time.
   */
   stop(heard = this.engine.frame): void {
+    this.heardNotes = []
     if (this.state === 'first') {
       let played = false
       for (const layer of this.recording.values()) {
@@ -602,6 +619,7 @@ export class Looper {
       return
     }
 
+    this.heardNotes = []
     this.finishHeld(barFrame)
     this.closeRecording()
     enterScene(this.song, index)
@@ -624,6 +642,7 @@ export class Looper {
   }
 
   private startOverdub(): void {
+    this.heardNotes = []
     this.state = 'overdub'
     this.changed()
   }
@@ -724,7 +743,9 @@ export class Looper {
       this.changed()
     }
 
-    if (!this.recordingNow) {
+    // Played over the loop with recording off, it's kept for a capture.
+    const over = !this.waiting(heard) && this.state === 'playing'
+    if (!over && !this.recordingNow) {
       return undefined
     }
 
@@ -754,6 +775,21 @@ export class Looper {
       event.cycle = this.cycleAt(heard)
     }
 
+    if (over) {
+      this.heardNotes.push({ track, event, at: raw })
+      if (this.heardNotes.length > MAX_HEARD) {
+        this.heardNotes.shift()
+      }
+
+      if (pad !== undefined) {
+        return undefined
+      }
+
+      const handle = { track, event, startTick: raw }
+      this.held.add(handle)
+      return handle
+    }
+
     this.layerFor(track).events.push(event)
     // Something new: what was taken back can no longer come back.
     this.dropTakenLayers()
@@ -767,6 +803,40 @@ export class Looper {
     this.held.add(handle)
     this.changed()
     return handle
+  }
+
+  /**
+  Make what was played over the loop with recording off a layer on each track
+  it was played on: the notes of the last time round. Backspace takes them
+  back as it does recorded ones. Returns how many there were.
+  */
+  capture(): number {
+    const last = this.heardNotes.at(-1)
+    if (last === undefined || this.state !== 'playing') {
+      return 0
+    }
+
+    const from = last.at - this.song.loopTicks
+    const notes = this.heardNotes.filter(({ at }) => at > from)
+    this.heardNotes = []
+    this.dropTakenLayers()
+    const layers = new Map<number, Layer>()
+    for (const { track, event } of notes) {
+      let layer = layers.get(track)
+      if (layer === undefined) {
+        layer = { events: [] }
+        this.recordedLayers.add(layer)
+        layers.set(track, layer)
+        this.song.tracks[track]?.layers.push(layer)
+      }
+
+      layer.events.push(event)
+      this.notes.add({ track, event })
+    }
+
+    this.reschedule()
+    this.changed()
+    return notes.length
   }
 
   noteEnd(handle: HeldRecording | undefined, heard: number): void {
