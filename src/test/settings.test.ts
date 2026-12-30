@@ -136,7 +136,7 @@ test('a setting that cannot be used is skipped, and the rest still count', (t) =
       '"stream" in FILE has an unclosed " quote, so it was skipped',
       '"latency" in FILE must be a number, so it was skipped',
       '"tempo" in FILE must be a number of beats per minute from 40 to 240, so it was skipped',
-      '"key" in FILE must be a key such as "C minor", "F#" or "Bb major", so it was skipped',
+      '"key" in FILE must be a key such as "C minor" or "Bb major", a scale such as "D celtic", or an instrument such as "C harmonica", so it was skipped',
       '"scale" in FILE must be one of: pentatonic, diatonic, chromatic, so it was skipped',
       '"undo" in FILE must be a whole number from 0 to 1000, so it was skipped',
     ]

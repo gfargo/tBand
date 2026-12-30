@@ -1,3 +1,5 @@
+import { chordName } from '@gfargo/tsoundkit/chords'
+import { playKey } from '@gfargo/tsoundkit/scales'
 import { padForNote } from '../convert/from-midi.js'
 import { PADS, type Pad, type PadId } from '../drums/pads.js'
 import type { TrackKind } from '../engine/patch.js'
@@ -9,6 +11,7 @@ import {
   tonicNote,
   usesFlats,
   voiceChord,
+  type Chord,
   type ChordShape,
   type Key,
   type ScaleMode,
@@ -124,6 +127,17 @@ export type Musical = {
   octave: number
 }
 
+/**
+A chord's name, or that of what it comes to when the jam's key moves some of
+its notes.
+*/
+const nameInKey = (chord: Chord): string => {
+  const notes = chord.intervals.map((step) => 60 + chord.root + step)
+  return notes.every((note) => playKey.has(note))
+    ? chord.name
+    : (chordName(playKey.fitAll(notes)) ?? chord.name)
+}
+
 export type Played =
   | { kind: 'pad'; pad: PadId; label: string }
   | { kind: 'notes'; notes: number[]; label: string }
@@ -154,8 +168,8 @@ export const playForKey = (
     const chord = chordOn(musical.key, slot.column, shape)
     const center =
       tonicNote(musical.key, BASE_OCTAVE.chords + musical.octave) + 7
-    const notes = voiceChord(chord, center, previousChord)
-    return { kind: 'notes', notes, label: chord.name }
+    const notes = playKey.fitAll(voiceChord(chord, center, previousChord))
+    return { kind: 'notes', notes, label: nameInKey(chord) }
   }
 
   const note = melodicNote(kind, slot, musical)
@@ -164,15 +178,17 @@ export const playForKey = (
 
 /**
 What a note from a MIDI keyboard plays on a track: the drum pad General MIDI
-gives it, if any, or the note itself. The scale, the octave keys and the
-chords are for the letter keys, which have too few keys for every note.
+gives it, if any, or the note itself, or the nearest one in the jam's key. The
+song's scale, the octave keys and the chords are for the letter keys, which
+have too few keys for every note.
 */
 export const playForNote = (
   kind: TrackKind,
-  note: number,
+  struck: number,
   key: Key
 ): Played | undefined => {
   if (kind !== 'drums') {
+    const note = playKey.fit(struck)
     return {
       kind: 'notes',
       notes: [note],
@@ -180,7 +196,7 @@ export const playForNote = (
     }
   }
 
-  const id = padForNote(note)
+  const id = padForNote(struck)
   const pad = PADS.find((each) => each.id === id)
   return pad && { kind: 'pad', pad: pad.id, label: pad.name }
 }
@@ -192,14 +208,16 @@ export const melodicNote = (
 ): number => {
   const base = tonicNote(musical.key, BASE_OCTAVE[kind] + musical.octave)
   if (musical.scale === 'chromatic') {
-    return base + slot.row * 7 + slot.column
+    return playKey.fit(base + slot.row * 7 + slot.column)
   }
 
-  return scaleNote(
-    base + slot.row * 12,
-    slot.column,
-    musical.key.mode,
-    musical.scale
+  return playKey.fit(
+    scaleNote(
+      base + slot.row * 12,
+      slot.column,
+      musical.key.mode,
+      musical.scale
+    )
   )
 }
 
@@ -230,5 +248,7 @@ bottom row first, to show beside the Roman numerals.
 */
 export const chordNames = (key: Key): string[][] =>
   playRows().map((letters, row) =>
-    [...letters].map((_, column) => chordOn(key, column, CHORD_ROWS[row]!).name)
+    [...letters].map((_, column) =>
+      nameInKey(chordOn(key, column, CHORD_ROWS[row]!))
+    )
   )

@@ -12,6 +12,7 @@ import {
 } from '@gfargo/tsoundkit/header'
 import { HeaderLine } from '@gfargo/tsoundkit/ink'
 import { midiPart } from '@gfargo/tsoundkit/midi-input'
+import { playKey } from '@gfargo/tsoundkit/scales'
 import type { LooperState } from '../song/looper.js'
 
 export type { HeaderPart } from '@gfargo/tsoundkit/header'
@@ -100,8 +101,12 @@ export const headerParts = (info: HeaderInfo): HeaderPart[] => {
     ...always,
     sync,
     {
-      text: `${info.songKey} ${info.scale}`,
-      short: info.songKey,
+      // The jam's key, when it is in one, is what the notes are kept to.
+      text:
+        playKey.scale === undefined
+          ? `${info.songKey} ${info.scale}`
+          : `key: ${playKey.text}`,
+      short: playKey.scale === undefined ? info.songKey : playKey.text,
       shorten: 5,
       dim: true,
     },

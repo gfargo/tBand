@@ -1,5 +1,6 @@
 import path from 'node:path'
 import process from 'node:process'
+import { parseScale } from '@gfargo/tsoundkit/scales'
 import { quantizeReason, QUANTIZE_SETTINGS } from '@gfargo/tsoundkit/quantize'
 import {
   ALL_SHARED_SETTINGS,
@@ -163,8 +164,8 @@ const checksFor = (platform: NodeJS.Platform): Checks => ({
   mic: SHARED_SETTING_CHECKS.stream,
   tempo: unitRangeCheck(MIN_TEMPO, MAX_TEMPO, 'beats per minute'),
   key: (value) =>
-    parseKey(value) === undefined
-      ? 'must be a key such as "C minor", "F#" or "Bb major"'
+    parseKey(value) === undefined && parseScale(value) === undefined
+      ? 'must be a key such as "C minor" or "Bb major", a scale such as "D celtic", or an instrument such as "C harmonica"'
       : undefined,
   scale: oneOf(SCALE_MODES satisfies readonly ScaleMode[]),
   quantize: quantizeReason,

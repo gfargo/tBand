@@ -257,6 +257,12 @@ tband convert tpiano-loop.mid --track lead               # a MIDI file's notes, 
 tband convert tbass-line.mid --track bass                # a tBass line on the bass track
 ```
 
+## Playing in a key
+
+`--key "D celtic"` keeps what you play in one scale: a key next to it plays the nearest note in it, so whatever you play goes with the instrument beside you. Name a scale (`"Am"`, `"E dorian"`, `"G minor pentatonic"`, `"D kurd"`), an instrument (`"C harmonica"`, `"C harmonica 2nd"` for one played in 2nd position, `"D whistle"`, `"C kalimba"`), or the notes themselves, the main one first (`"D3 A3 C4 D4 E4 F4 G4"`). The song goes to that key, its recorded notes with it, and the chords change to fit. The drums stay as they are. The header shows the key.
+
+In a jam, [tMusic](https://github.com/gfargo/tMusic) sets it for every app at once: `tmusic key "D celtic"`, also while the jam plays, and `tmusic key off`.
+
 ## Options
 
 ```text
@@ -267,7 +273,7 @@ tband kits                      List the sounds and slice sets for every track
 
 --song, -s     A song to open: a name or a .json file (a new one starts a new song)
 --tempo, -t    Tempo in BPM (40-240)
---key, -k      Key, such as "C minor", "F#" or "Bb major"; a saved song's notes move with it
+--key, -k      Key, such as "C minor", "F#" or "Bb major"; a saved song's notes move with it. A scale such as "D celtic" also keeps every note played in it
 --scale        pentatonic, diatonic or chromatic
 --quantize     Grid recorded notes snap to: off, 1/4, 1/8, 1/16 or 1/32 (default 1/16)
 --swing        How far the off-beat sixteenths swing, 50-75 (50 plays straight)
