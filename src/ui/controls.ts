@@ -474,6 +474,14 @@ export class Controls {
   }
 
   /**
+  Undo was held on a controller: clear the track. Holding it is the asking.
+  */
+  clearHeld(): void {
+    this.confirm.key(undefined)
+    this.band.clearTrack()
+  }
+
+  /**
   Which question a key would answer: \ the track's clear, | the clear of
   every track, Delete a layer or a scene on their screens.
   */

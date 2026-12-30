@@ -1365,7 +1365,16 @@ export class Band {
       }
 
       case 'record': {
-        this.record()
+        // The first take ends here. The key goes on overdubbing, but someone
+        // at the controller may be about to play over the loop.
+        if (looper.state === 'first') {
+          looper.recordTrack = this.track
+          looper.closeTake(this.heard())
+          this.say('Loop closed: Record adds to it')
+        } else {
+          this.record()
+        }
+
         break
       }
 
