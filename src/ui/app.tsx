@@ -448,6 +448,9 @@ export default function App({
           undo() {
             controls.clearHeld()
           },
+          quantize() {
+            band.holdQuantize()
+          },
         },
         stop() {
           band.stop()

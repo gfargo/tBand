@@ -196,3 +196,33 @@ test('a note snapped past the playhead waits for the next pass', (t) => {
   const next = snares[0]! - (pass + 1) * BAR_TICKS
   t.true(next > 90 && next <= 96, String(next))
 })
+
+test('Quantise on a controller snaps the track, holding it moves the grid on, and Undo puts the notes back', (t) => {
+  const band = newBand()
+  looseLoop(band)
+  const played = ticksOf(band)
+  const { layers } = band.song.tracks[0]!
+  const grid = () => band.song.quantize
+  band.song.quantize = '1/4'
+  band.pressButton('quantize')
+  t.is(band.message, 'Snapped 3 notes to 1/4; Undo puts them back')
+  t.is(band.song.quantize, '1/4')
+  t.true(ticksOf(band).every((tick) => tick % PPQ === 0))
+  band.pressButton('quantize')
+  t.regex(band.message!, /on the 1\/4 grid already: hold Quantise/v)
+
+  // From where they were played, not from where the first snap put them.
+  band.holdQuantize()
+  t.is(grid(), '1/8')
+  t.regex(band.message!, /^Snapped \d notes? to 1\/8$/v)
+  t.true(ticksOf(band).every((tick) => tick % (PPQ / 2) === 0))
+
+  band.pressButton('undo')
+  t.is(band.message, 'Put 3 notes back where you played them')
+  t.deepEqual(ticksOf(band), played)
+  t.is(band.song.tracks[0]!.layers.length, layers.length)
+  // With the snap gone, Undo is the layer again.
+  band.pressButton('undo')
+  t.is(band.message, 'Took back the last layer')
+  t.deepEqual(ticksOf(band), [])
+})

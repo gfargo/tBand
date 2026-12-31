@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { playKey } from '@gfargo/tsoundkit/scales'
 import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { MessageBoard, NOTICE_MS } from '@gfargo/tsoundkit/messages'
+import { SNAP_GRID } from '@gfargo/tsoundkit/looper'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
@@ -1251,6 +1252,28 @@ export class Band {
     this.onQuantize?.(this.song.quantize)
   }
 
+  /**
+  Quantise held on a controller: the next grid. Straight after a snap this
+  track is snapped to that one instead.
+  */
+  holdQuantize(): void {
+    const wasSnapped = this.looper.undoSnap(this.track) !== undefined
+    this.cycleQuantize()
+    if (!wasSnapped) {
+      return
+    }
+
+    const { quantize } = this.song
+    if (quantize === 'off') {
+      this.say('Quantize off: the notes are back where you played them')
+      return
+    }
+
+    const snapped = this.looper.snapTrack(this.track)
+    const moved = snapped.result === 'snapped' ? snapped.moved : 0
+    this.say(`Snapped ${notesText(moved)} to ${quantize}`)
+  }
+
   cycleScale(): void {
     this.releaseLetters()
     const index = SCALE_MODES.indexOf(this.song.scale)
@@ -1445,12 +1468,12 @@ export class Band {
       }
 
       case 'quantize': {
-        this.cycleQuantize()
+        this.pressQuantize()
         break
       }
 
       case 'undo': {
-        this.undoLayer()
+        this.pressUndo()
         break
       }
 
@@ -1653,6 +1676,49 @@ export class Band {
         this.say('Nothing to snap on this track yet')
         break
       }
+    }
+  }
+
+  /**
+  Quantise on a controller: it snaps this track's notes, to 1/16 with the grid
+  off. Before there are any it moves on to the next grid, as 8 does.
+  */
+  private pressQuantize(): void {
+    const grid = this.song.quantize === 'off' ? SNAP_GRID : this.song.quantize
+    const snapped = this.looper.snapTrack(this.track, grid)
+    switch (snapped.result) {
+      case 'snapped': {
+        const undo = this.looper.undoNotes > 0 ? '; Undo puts them back' : ''
+        this.say(`Snapped ${notesText(snapped.moved)} to ${grid}${undo}`)
+        break
+      }
+
+      case 'on-grid': {
+        this.say(
+          `Every note on this track is on the ${grid} grid already: hold Quantise for the next grid`
+        )
+        break
+      }
+
+      case 'grid-off':
+      case 'nothing': {
+        this.cycleQuantize()
+        break
+      }
+    }
+  }
+
+  /**
+  Undo on a controller: a snap goes back by itself, before the layer does.
+  */
+  private pressUndo(): void {
+    const moved = this.looper.undoSnap(this.track)
+    if (moved === undefined) {
+      this.undoLayer()
+    } else {
+      this.say(
+        `Put ${notesText(moved)} back where you played ${moved === 1 ? 'it' : 'them'}`
+      )
     }
   }
 
