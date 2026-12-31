@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/gfargo/tBand/compare/v0.37.0...v0.38.0) (2026-12-31)
+
+
+### 🌟 New Features
+
+* Quantise snaps the track's notes, and tBand takes turns in a jam by itself ([#165](https://github.com/gfargo/tBand/issues/165)) ([1f1c4f8](https://github.com/gfargo/tBand/commit/1f1c4f8370732392f7106535d812ca69744f2887))
+
 ## [0.37.0](https://github.com/gfargo/tBand/compare/v0.36.0...v0.37.0) (2026-12-30)
 
 
