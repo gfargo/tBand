@@ -893,7 +893,8 @@ export class Looper {
       matches: (item) =>
         item.track === track &&
         (isSnap(item)
-          ? item.layers === this.song.tracks[track]?.layers
+          ? item.layers === this.song.tracks[track]?.layers &&
+            this.holdsMoves(item)
           : this.layerHolding(item) !== undefined),
       isGone: (item) =>
         isSnap(item)
@@ -1191,9 +1192,10 @@ export class Looper {
   been played on it: notes recorded with the grid off, or on another grid.
   Lengths stay, notes still held stay where they are, and a note snapped
   onto the loop's end wraps round to its start. Backspace takes the snap
-  back, in turn with notes, and Ctrl+Y does it again.
+  back, in turn with notes, and Ctrl+Y does it again. The grid is the song's
+  unless another is given.
   */
-  snapTrack(track: number): TrackSnap {
+  snapTrack(track: number, quantize: Quantize = this.song.quantize): TrackSnap {
     const state = this.song.tracks[track]
     const current = this.recording.get(track)
     const layers = [...(state?.layers ?? []), ...(current ? [current] : [])]
@@ -1202,7 +1204,6 @@ export class Looper {
       return { result: 'nothing' }
     }
 
-    const { quantize } = this.song
     if (gridTicks(quantize, PPQ) === 0) {
       return { result: 'grid-off' }
     }
@@ -1228,6 +1229,42 @@ export class Looper {
     this.dropTakenLayers()
     this.notes.add(snap)
     return { result: 'snapped', moved, quantize }
+  }
+
+  /**
+  Take back a snap of a track, when that is the newest thing done to it: for a
+  button that takes back a whole layer otherwise. Returns how many notes went
+  back, or undefined when it was something else.
+  */
+  undoSnap(track: number): number | undefined {
+    const layers = this.song.tracks[track]?.layers
+    const newest = this.notes.newest(
+      (item) =>
+        item.track === track &&
+        (isSnap(item)
+          ? item.layers === layers && this.holdsMoves(item)
+          : this.layerHolding(item) !== undefined)
+    )
+    if (newest === undefined || !isSnap(newest)) {
+      return undefined
+    }
+
+    this.notes.takeBack({ matches: (item) => item === newest })
+    newest.order = ++this.takeBacks
+    return this.moveEvents(newest, 'from')
+  }
+
+  /**
+  Whether any note a snap moved is still there: with its layer taken back there
+  is nothing to put back.
+  */
+  private holdsMoves({ track, layers, moves }: RememberedSnap): boolean {
+    const current = this.recording.get(track)
+    return moves.some(
+      ({ event }) =>
+        current?.events.includes(event) === true ||
+        layers.some((layer) => layer.events.includes(event))
+    )
   }
 
   /**

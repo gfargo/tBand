@@ -189,10 +189,10 @@ const helpText = (): string =>
                      auto (default: every one plugged in, now or later),
                      off, or part of a device's name, such as keystep. Add
                      a colon and parts to use only those: auto:keys,
-                     auto:pads or launchkey:keys+pads. In a jam,
-                     auto:active plays it only while it's the app picked
-                     with the device or track buttons, and
-                     auto:active+active-knobs its knobs too
+                     auto:pads or launchkey:keys+pads. In a jam (--sync) it
+                     plays only while it's the app picked with the device or
+                     track buttons, as auto:active+active-knobs does; auto:all
+                     plays it always
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --calibrate      Measure how late the sound output plays before you
                      start: tap Space along to four bars of clicks, then
