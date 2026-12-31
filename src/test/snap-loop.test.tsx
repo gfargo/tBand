@@ -226,3 +226,32 @@ test('Quantise on a controller snaps the track, holding it moves the grid on, an
   t.is(band.message, 'Took back the last layer')
   t.deepEqual(ticksOf(band), [])
 })
+
+test('Ctrl+Y after Undo took back a snap snaps again, though a clear came back before', (t) => {
+  const band = newBand()
+  looseLoop(band)
+  band.song.quantize = '1/4'
+  band.clearTrack()
+  band.pressButton('undo')
+  const loose = ticksOf(band)
+  t.true(loose.length > 0)
+  band.pressButton('quantize')
+  const snapped = ticksOf(band)
+  t.notDeepEqual(snapped, loose)
+  band.pressButton('undo')
+  t.deepEqual(ticksOf(band), loose)
+  band.bringBack()
+  t.deepEqual(ticksOf(band), snapped)
+})
+
+test('Undo passes over a snap whose layer is gone', (t) => {
+  const band = newBand()
+  looseLoop(band)
+  band.song.quantize = '1/4'
+  band.pressButton('quantize')
+  band.undoLayer()
+  t.is(band.looper.undoSnap(0), undefined)
+  // It counts again once the layer is back.
+  band.bringBack()
+  t.is(band.looper.undoSnap(0), 3)
+})

@@ -893,7 +893,8 @@ export class Looper {
       matches: (item) =>
         item.track === track &&
         (isSnap(item)
-          ? item.layers === this.song.tracks[track]?.layers
+          ? item.layers === this.song.tracks[track]?.layers &&
+            this.holdsMoves(item)
           : this.layerHolding(item) !== undefined),
       isGone: (item) =>
         isSnap(item)
@@ -1241,7 +1242,7 @@ export class Looper {
       (item) =>
         item.track === track &&
         (isSnap(item)
-          ? item.layers === layers
+          ? item.layers === layers && this.holdsMoves(item)
           : this.layerHolding(item) !== undefined)
     )
     if (newest === undefined || !isSnap(newest)) {
@@ -1251,6 +1252,19 @@ export class Looper {
     this.notes.takeBack({ matches: (item) => item === newest })
     newest.order = ++this.takeBacks
     return this.moveEvents(newest, 'from')
+  }
+
+  /**
+  Whether any note a snap moved is still there: with its layer taken back there
+  is nothing to put back.
+  */
+  private holdsMoves({ track, layers, moves }: RememberedSnap): boolean {
+    const current = this.recording.get(track)
+    return moves.some(
+      ({ event }) =>
+        current?.events.includes(event) === true ||
+        layers.some((layer) => layer.events.includes(event))
+    )
   }
 
   /**

@@ -1246,8 +1246,7 @@ export class Band {
   before). The choice is kept for new songs too.
   */
   cycleQuantize(step = 1): void {
-    this.song.quantize = nextQuantize(this.song.quantize, step)
-    this.defaultQuantize = this.song.quantize
+    this.moveGrid(step)
     this.say(`Quantize ${this.song.quantize}`)
     this.onQuantize?.(this.song.quantize)
   }
@@ -1257,21 +1256,29 @@ export class Band {
   track is snapped to that one instead.
   */
   holdQuantize(): void {
-    const wasSnapped = this.looper.undoSnap(this.track) !== undefined
-    this.cycleQuantize()
-    if (!wasSnapped) {
+    this.uncleared = undefined
+    if (this.looper.undoSnap(this.track) === undefined) {
+      this.cycleQuantize()
       return
     }
 
+    this.moveGrid(1)
     const { quantize } = this.song
-    if (quantize === 'off') {
-      this.say('Quantize off: the notes are back where you played them')
-      return
-    }
-
     const snapped = this.looper.snapTrack(this.track)
-    const moved = snapped.result === 'snapped' ? snapped.moved : 0
-    this.say(`Snapped ${notesText(moved)} to ${quantize}`)
+    this.say(
+      snapped.result === 'snapped'
+        ? `Snapped ${notesText(snapped.moved)} to ${quantize}`
+        : quantize === 'off'
+          ? 'Quantize off: the notes are back where you played them'
+          : `Every note on this track is on the ${quantize} grid already`
+    )
+    // Last, so that what went wrong in keeping it is what shows.
+    this.onQuantize?.(quantize)
+  }
+
+  private moveGrid(step: number): void {
+    this.song.quantize = nextQuantize(this.song.quantize, step)
+    this.defaultQuantize = this.song.quantize
   }
 
   cycleScale(): void {
@@ -1649,6 +1656,7 @@ export class Band {
   Backspace puts them back.
   */
   snapTrack(): void {
+    this.uncleared = undefined
     const snapped = this.looper.snapTrack(this.track)
     switch (snapped.result) {
       case 'snapped': {
@@ -1685,6 +1693,7 @@ export class Band {
   */
   private pressQuantize(): void {
     const grid = this.song.quantize === 'off' ? SNAP_GRID : this.song.quantize
+    this.uncleared = undefined
     const snapped = this.looper.snapTrack(this.track, grid)
     switch (snapped.result) {
       case 'snapped': {
@@ -1712,6 +1721,7 @@ export class Band {
   Undo on a controller: a snap goes back by itself, before the layer does.
   */
   private pressUndo(): void {
+    this.uncleared = undefined
     const moved = this.looper.undoSnap(this.track)
     if (moved === undefined) {
       this.undoLayer()
