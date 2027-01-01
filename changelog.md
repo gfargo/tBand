@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/gfargo/tBand/compare/v0.39.1...v0.40.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* edit a track's notes on the piano roll ([#171](https://github.com/gfargo/tBand/issues/171)) ([6d46316](https://github.com/gfargo/tBand/commit/6d463168e0bfc6468347f0e2ffaa5b5415d684e6))
+
 ## [0.39.1](https://github.com/gfargo/tBand/compare/v0.39.0...v0.39.1) (2027-01-01)
 
 
