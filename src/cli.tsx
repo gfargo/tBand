@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { claimCopy, copyNumber } from '@gfargo/tsoundkit/copies'
 import { playKey } from '@gfargo/tsoundkit/scales'
 import { parseQuantize } from '@gfargo/tsoundkit/quantize'
 import {
@@ -31,7 +32,7 @@ import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { Autosaver } from './band/autosave.js'
 import { Band } from './band/band.js'
-import { joinBand, type BandSync } from './band/sync.js'
+import { joinBand, type BandSync, SYNC_APP } from './band/sync.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { analyse } from './convert/analyse.js'
 import { Converter, isMidiFile } from './convert/converter.js'
@@ -406,11 +407,19 @@ const openSong = (
   }
 }
 
+// A second tBand goes by a name of its own, and starts a jam of its own.
+if (cli.input.length === 0) {
+  await claimCopy(SYNC_APP)
+}
+
 const opened =
   cli.flags.song === undefined || cli.flags.song === ''
     ? undefined
     : openSong(cli.flags.song)
-const song: Song = opened?.song ?? { ...newSong(), name: jamName() }
+const song: Song = opened?.song ?? {
+  ...newSong(),
+  name: jamName(new Date(), copyNumber(SYNC_APP)),
+}
 // A new song starts with the kits in the settings file, before the kits and
 // sets the song plays are loaded.
 if (opened?.fresh !== false) {

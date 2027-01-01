@@ -1,4 +1,5 @@
 import React from 'react'
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import {
   fxPart,
   headerParts as shared,
@@ -88,7 +89,7 @@ scale drops, and out of time is a problem that stays.
 */
 export const headerParts = (info: HeaderInfo): HeaderPart[] => {
   const always: HeaderPart[] = [
-    { text: 'tBand', bold: true, color: 'cyan' },
+    { text: copyTitle('tBand'), bold: true, color: 'cyan' },
     info.wait === undefined
       ? STATE[info.state]
       : { text: info.wait, bold: true, color: 'wait' },

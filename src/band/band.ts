@@ -39,7 +39,12 @@ import {
   saveUserKit,
   soundsFor,
 } from '../sounds/user-kits.js'
-import { Looper, type HeldRecording, type MovedNotes } from '../song/looper.js'
+import {
+  Looper,
+  type HeldRecording,
+  type MovedNotes,
+  type UndoSteps,
+} from '../song/looper.js'
 import {
   clampSwing,
   copyScene,
@@ -131,9 +136,16 @@ action a key can take. The screen only draws; this does the work.
 A clear Backspace can take back: the layers it cleared, from which scene,
 and for | the loop length.
 */
-type Cleared =
-  | { kind: 'track'; scene: number; track: number; layers: Layer[] }
-  | { kind: 'all'; scene: number; layers: Layer[][]; loopTicks: number }
+type Cleared = {
+  scene: number
+  /**
+  What Backspace could take back before the clear.
+  */
+  steps: UndoSteps
+} & (
+  | { kind: 'track'; track: number; layers: Layer[] }
+  | { kind: 'all'; layers: Layer[][]; loopTicks: number }
+)
 
 /**
 Whether `sound` differs from the kit or set it was picked as. A sound with
@@ -2015,11 +2027,11 @@ export class Band {
   clearTrack(): void {
     const { track } = this
     const { layers } = this.trackState
-    this.looper.clearTrack(track)
+    const steps = this.looper.clearTrack(track)
     this.cleared =
       layers.length === 0
         ? undefined
-        : { kind: 'track', scene: this.song.scene, track, layers }
+        : { kind: 'track', scene: this.song.scene, track, layers, steps }
     this.say(
       `Cleared ${this.trackLabel(track).toLowerCase()}${layers.length === 0 ? '' : '; Backspace takes it back'}`
     )
@@ -2032,13 +2044,13 @@ export class Band {
   clearAll(): void {
     const layers = this.song.tracks.map((track) => track.layers)
     const { loopTicks } = this.song
-    this.looper.clearAll()
+    const steps = this.looper.clearAll()
     const what =
       this.song.scenes.length > 1 ? `scene ${this.song.scene + 1}` : 'the loop'
     this.cleared =
       loopTicks === 0
         ? undefined
-        : { kind: 'all', scene: this.song.scene, layers, loopTicks }
+        : { kind: 'all', scene: this.song.scene, layers, loopTicks, steps }
     this.say(
       `Cleared ${what}${loopTicks === 0 ? '' : '; Backspace takes it back'}`
     )
@@ -2074,14 +2086,14 @@ export class Band {
     }
 
     if (cleared.kind === 'track') {
-      this.looper.setLayers(cleared.track, cleared.layers)
+      this.looper.setLayers(cleared.track, cleared.layers, cleared.steps)
       this.say(
         `${this.trackLabel(cleared.track)} is back; Ctrl+Y clears it again`
       )
     } else {
       this.song.loopTicks = cleared.loopTicks
       for (const [index, layers] of cleared.layers.entries()) {
-        this.looper.setLayers(index, layers)
+        this.looper.setLayers(index, layers, cleared.steps)
       }
 
       this.say(

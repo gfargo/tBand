@@ -193,6 +193,8 @@ test('a new jam never takes the name of a saved song', (t) => {
     t.is(second, 'Jam 2026-12-12 044507 2')
     saveSong(recorded(), songFile(second))
     t.is(jamName(now), 'Jam 2026-12-12 044507 3')
+    // A second tBand started in the same second has another name already.
+    t.is(jamName(new Date(0), 2), `${jamName(new Date(0))} 2`)
   } finally {
     if (before === undefined) {
       delete process.env['XDG_CONFIG_HOME']
