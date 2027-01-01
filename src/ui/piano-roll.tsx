@@ -99,14 +99,15 @@ const padRow = new Map(PADS.map((pad, index) => [pad.id, index]))
 /**
 The notes of a track's layers as the roll draws them: each note of a chord
 on its own row, and drum hits on their pad's row. The newest layer is the
-one Delete takes back; muted layers are left out, as they don't play.
+one Delete takes back; those `picked` are being edited; muted layers are left out, as they don't play.
 */
 export const rollNotes = (
   layers: ReadonlyArray<{
     events: readonly RecordedEvent[]
     muted?: boolean
   }>,
-  accentAbove: number
+  accentAbove: number,
+  picked?: ReadonlySet<RecordedEvent>
 ): RollNote[] => {
   const notes: RollNote[] = []
   for (const [index, layer] of layers.entries()) {
@@ -128,6 +129,7 @@ export const rollNotes = (
           length: event.length,
           accent,
           newest,
+          ...(picked?.has(event) && { picked: true }),
         })
       }
     }

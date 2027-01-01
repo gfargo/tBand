@@ -220,6 +220,8 @@ const helpText = (): string =>
     them). ${keysOf('record')} records, ${keysOf('playStop')} plays, 1-4 pick a track, Tab changes
     screen (Play, Sound, Song, Convert, Layers, Scenes; Shift+Tab goes
     back), ${keysOf('exportMidi')} exports the scene as MIDI and WAV, ${keysOf('sampleSets')} picks a sample set,
+    & (Shift+7) edits the track's notes on the piano roll: pick, move,
+    transpose, copy and remove them, and Esc is done.
     ~ puts the track's piano roll below or beside the keys, ${keysOf('help', ' or ')} shows
     every key, Ctrl+Z suspends to the shell. Once you record
     something, your song saves as you go and when you quit.

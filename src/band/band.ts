@@ -6,6 +6,7 @@ import { playKey } from '@gfargo/tsoundkit/scales'
 import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { MessageBoard, NOTICE_MS } from '@gfargo/tsoundkit/messages'
 import { SNAP_GRID } from '@gfargo/tsoundkit/looper'
+import { NoteEditor, type NoteEditKey } from '@gfargo/tsoundkit/note-edit'
 import { nextQuantize } from '@gfargo/tsoundkit/quantize'
 import { barWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
@@ -43,6 +44,7 @@ import {
   Looper,
   type HeldRecording,
   type MovedNotes,
+  type TrackEdit,
   type UndoSteps,
 } from '../song/looper.js'
 import {
@@ -71,6 +73,7 @@ import {
 } from '../song/song.js'
 import { bounceWav, exportMidi, exportScene } from './export.js'
 import { keyAt, playForKey, playForNote, type Played } from './layout.js'
+import { TrackNotes } from './track-notes.js'
 import { notesToWarm, warmNotes } from './warm.js'
 
 type HeldKey = {
@@ -112,6 +115,33 @@ type SceneEdit =
 How a scene reads for telling whether it changed: everything but the pass
 each note was recorded in, which moves as the loop plays.
 */
+/**
+The highest MIDI note, and how long a note picked for editing plays.
+*/
+const HIGHEST_MIDI = 127
+const HEAR_SECONDS = 0.3
+
+/**
+What taking back an edit made on the piano roll did.
+*/
+const uneditedText = ({ kind, events }: TrackEdit): string => {
+  const notes = notesText(events.length)
+  switch (kind) {
+    case 'removed': {
+      return `Brought back ${notes} you removed`
+    }
+
+    case 'copied': {
+      return `Took back ${notes} you copied`
+    }
+
+    case 'snapped':
+    case 'edited': {
+      return `Put ${notes} back as ${events.length === 1 ? 'it was' : 'they were'} before the edit`
+    }
+  }
+}
+
 const notesText = (count: number): string =>
   count === 1 ? '1 note' : `${count} notes`
 
@@ -264,6 +294,11 @@ export class Band {
   still waiting to play.
   */
   private previews = 0
+  /**
+  The selected track's loop on the piano roll, and what edits it there.
+  */
+  readonly notes: TrackNotes
+  readonly editor: NoteEditor
 
   constructor(
     readonly sampleRate: number,
@@ -306,6 +341,8 @@ export class Band {
     )
     this.engine.playSetsFrom(noteSamples)
     this.looper = new Looper(song, this.engine, sampleRate, undoNotes)
+    this.notes = new TrackNotes(this.looper, () => this.track)
+    this.editor = this.makeEditor()
     this.looper.onChange = () => {
       // Once the scene that waited has started, its word has done its job.
       if (
@@ -840,6 +877,71 @@ export class Band {
     return notes
   }
 
+  private makeEditor(): NoteEditor {
+    const isDrums = () => this.trackState.sound.kind === 'drums'
+    const { notes } = this
+    const highest = () =>
+      isDrums()
+        ? PADS.length - 1
+        : HIGHEST_MIDI - notes.widest(this.editor.pickedNotes)
+    return new NoteEditor(notes, {
+      lowest: 0,
+      // A chord goes up as far as its highest note can.
+      get highest() {
+        return highest()
+      },
+      label: (midi) => (isDrums() ? (PADS[midi]?.name ?? '') : noteName(midi)),
+      name: (note) => this.eventName(notes.eventsOf([note])[0]!),
+      hear: (note) => {
+        this.hearEvent(notes.eventsOf([note])[0]!)
+      },
+    })
+  }
+
+  /**
+  Ctrl+E edits the selected track's notes on the piano roll, or stops.
+  */
+  editNotes(): void {
+    this.say(this.editor.toggle())
+  }
+
+  /**
+  A key while notes are edited. Whether the editor took it.
+  */
+  editKey(key: NoteEditKey): boolean {
+    const result = this.editor.press(key)
+    if (result === 'other') {
+      return false
+    }
+
+    if (result.say === undefined) {
+      this.changed()
+    } else {
+      this.say(result.say)
+    }
+
+    return true
+  }
+
+  /**
+  Play a recorded note, chord or hit once, as the loop does.
+  */
+  private hearEvent({ notes = [], pad, velocity }: RecordedEvent): void {
+    const { engine, track } = this
+    if (pad !== undefined) {
+      engine.now({ type: 'hit', track, pad, velocity })
+      return
+    }
+
+    for (const note of notes) {
+      engine.now({ type: 'noteOn', track, note, velocity, solo: true })
+      engine.schedule(
+        engine.frame + Math.round(HEAR_SECONDS * this.sampleRate),
+        { type: 'noteOff', track, note, solo: true }
+      )
+    }
+  }
+
   /**
   Play a drum pad from the screen (the Sound screen's audition).
   */
@@ -1269,7 +1371,7 @@ export class Band {
   */
   holdQuantize(): void {
     this.uncleared = undefined
-    if (this.looper.undoSnap(this.track) === undefined) {
+    if (this.looper.undoEdit(this.track, 'snapped') === undefined) {
       this.cycleQuantize()
       return
     }
@@ -1615,6 +1717,11 @@ export class Band {
         break
       }
 
+      case 'unedited': {
+        this.say(uneditedText(taken.edit))
+        break
+      }
+
       case 'used-up': {
         this.say(
           `Backspace takes back the last ${this.looper.undoNotes} notes; Delete takes back a whole layer`
@@ -1653,6 +1760,13 @@ export class Band {
 
       case 'snapped': {
         this.say(`Snapped ${notesText(back.moved)} again`)
+        return undefined
+      }
+
+      case 'edited': {
+        this.say(
+          `Changed ${notesText(back.edit.events.length)} again, as on the piano roll`
+        )
         return undefined
       }
 
@@ -1733,15 +1847,24 @@ export class Band {
   Undo on a controller: a snap goes back by itself, before the layer does.
   */
   private pressUndo(): void {
-    this.uncleared = undefined
-    const moved = this.looper.undoSnap(this.track)
-    if (moved === undefined) {
-      this.undoLayer()
-    } else {
-      this.say(
-        `Put ${notesText(moved)} back where you played ${moved === 1 ? 'it' : 'them'}`
-      )
+    if (this.editor.active) {
+      this.editKey({ char: 'u' })
+      return
     }
+
+    this.uncleared = undefined
+    const edit = this.looper.undoEdit(this.track)
+    if (edit === undefined) {
+      this.undoLayer()
+      return
+    }
+
+    const { length } = edit.events
+    this.say(
+      edit.kind === 'snapped'
+        ? `Put ${notesText(length)} back where you played ${length === 1 ? 'it' : 'them'}`
+        : uneditedText(edit)
+    )
   }
 
   /**

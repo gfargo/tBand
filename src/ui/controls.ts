@@ -39,6 +39,7 @@ import {
   layoutChar,
   sharedAction,
   type BandAction,
+  EDIT_KEY,
 } from './keys.js'
 import { exportBase, SONG_ITEMS } from './song-items.js'
 import { VIEWS, type View } from './views.js'
@@ -186,6 +187,21 @@ export type ControlsOptions = {
 
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '='])
+
+const isEditKey = (press: KeyPress): boolean =>
+  press.ctrl && !press.meta && press.char === EDIT_KEY
+
+/**
+What a held key does only once while notes are edited: the rest repeats.
+*/
+const ONCE_WHILE_EDITING: ReadonlySet<string> = new Set([
+  'delete',
+  'backspace',
+  'escape',
+  'return',
+  'tab',
+  'i',
+])
 
 /**
 What Shift makes of a key on a US keyboard, for terminals that send the
@@ -825,6 +841,18 @@ export class Controls {
       return
     }
 
+    if (isEditKey(press)) {
+      if (press.type === undefined || press.type === 'press') {
+        this.toggleEditing()
+      }
+
+      return
+    }
+
+    if (this.editKey(press)) {
+      return
+    }
+
     if (!press.ctrl && !press.meta && isPlayKey(this.band, press.char)) {
       if (press.type !== 'release') {
         this.accents.set(press.char, press.shift)
@@ -858,6 +886,40 @@ export class Controls {
     this.command(press)
   }
 
+  /**
+  While notes are edited, the editor's keys come before what they do otherwise,
+  play keys among them. The others work as ever.
+  */
+  private editKey(press: KeyPress): boolean {
+    if (
+      !this.band.editor.active ||
+      press.type === 'release' ||
+      press.ctrl ||
+      press.meta
+    ) {
+      return false
+    }
+
+    const once = ONCE_WHILE_EDITING.has(press.name ?? press.char)
+    return (press.type === 'repeat' && once) || this.band.editKey(press)
+  }
+
+  /**
+  Ctrl+E: edit the track's notes on the play screen's roll, or stop.
+  */
+  private toggleEditing(): void {
+    const { browser, naming } = this.state
+    if (browser !== undefined || naming !== undefined || this.picker?.isOpen) {
+      return
+    }
+
+    if (!this.band.editor.active) {
+      this.showView('play')
+    }
+
+    this.band.editNotes()
+  }
+
   dispose(): void {
     this.confirm.dispose()
     this.picker?.close()
@@ -884,6 +946,11 @@ export class Controls {
   }
 
   private showView(view: View): void {
+    // The piano roll is on the play screen.
+    if (view !== 'play' && this.band.editor.active) {
+      this.band.editNotes()
+    }
+
     this.set({
       view,
       showHelp: false,
@@ -1022,6 +1089,11 @@ export class Controls {
       }
 
       case 'bringBack': {
+        if (this.band.editor.active) {
+          this.band.editKey({ char: 'y' })
+          break
+        }
+
         this.bringBack()
         break
       }
@@ -1394,7 +1466,13 @@ export class Controls {
 
       case '`': {
         // Plain ` picks a sample set (a shared key); ~ places the roll.
-        if (press.shift) {
+        if (!press.shift) {
+          break
+        }
+
+        if (this.band.editor.active) {
+          this.band.editNotes()
+        } else {
           this.cycleRoll()
         }
 

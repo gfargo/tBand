@@ -273,8 +273,8 @@ test('Undo passes over a snap whose layer is gone', (t) => {
   band.song.quantize = '1/4'
   band.pressButton('quantize')
   band.undoLayer()
-  t.is(band.looper.undoSnap(0), undefined)
+  t.is(band.looper.undoEdit(0), undefined)
   // It counts again once the layer is back.
   band.bringBack()
-  t.is(band.looper.undoSnap(0), 3)
+  t.is(band.looper.undoEdit(0)?.events.length, 3)
 })
