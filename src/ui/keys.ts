@@ -65,6 +65,12 @@ const chars = (text: string, shift?: boolean) =>
   [...text].map((char) => ({ char, shift }))
 
 /**
+The key, with Ctrl, that edits notes on the piano roll, as in every app that
+has one.
+*/
+export const EDIT_KEY = 'e'
+
+/**
 The keys only tBand has, for checking that none of them lands on a shared
 one.
 */
@@ -76,7 +82,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   track: { keys: chars('1234'), label: 'Pick a track' },
   nextScreen: { keys: [{ name: 'tab' }], label: 'Next screen (Shift: back)' },
   editNotes: {
-    keys: chars('7', true),
+    keys: [{ char: EDIT_KEY, ctrl: true }],
     label: "Edit the track's notes on the piano roll",
   },
   muteSolo: { keys: chars('67', false), label: 'Mute / solo' },

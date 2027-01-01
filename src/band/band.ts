@@ -899,7 +899,7 @@ export class Band {
   }
 
   /**
-  Shift+7 (&) edits the selected track's notes on the piano roll, or stops.
+  Ctrl+E edits the selected track's notes on the piano roll, or stops.
   */
   editNotes(): void {
     this.say(this.editor.toggle())
@@ -1847,6 +1847,11 @@ export class Band {
   Undo on a controller: a snap goes back by itself, before the layer does.
   */
   private pressUndo(): void {
+    if (this.editor.active) {
+      this.editKey({ char: 'u' })
+      return
+    }
+
     this.uncleared = undefined
     const edit = this.looper.undoEdit(this.track)
     if (edit === undefined) {

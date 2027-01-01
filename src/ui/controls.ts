@@ -39,6 +39,7 @@ import {
   layoutChar,
   sharedAction,
   type BandAction,
+  EDIT_KEY,
 } from './keys.js'
 import { exportBase, SONG_ITEMS } from './song-items.js'
 import { VIEWS, type View } from './views.js'
@@ -186,6 +187,9 @@ export type ControlsOptions = {
 
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '='])
+
+const isEditKey = (press: KeyPress): boolean =>
+  press.ctrl && !press.meta && press.char === EDIT_KEY
 
 /**
 What a held key does only once while notes are edited: the rest repeats.
@@ -837,6 +841,14 @@ export class Controls {
       return
     }
 
+    if (isEditKey(press)) {
+      if (press.type === undefined || press.type === 'press') {
+        this.toggleEditing()
+      }
+
+      return
+    }
+
     if (this.editKey(press)) {
       return
     }
@@ -890,6 +902,22 @@ export class Controls {
 
     const once = ONCE_WHILE_EDITING.has(press.name ?? press.char)
     return (press.type === 'repeat' && once) || this.band.editKey(press)
+  }
+
+  /**
+  Ctrl+E: edit the track's notes on the play screen's roll, or stop.
+  */
+  private toggleEditing(): void {
+    const { browser, naming } = this.state
+    if (browser !== undefined || naming !== undefined || this.picker?.isOpen) {
+      return
+    }
+
+    if (!this.band.editor.active) {
+      this.showView('play')
+    }
+
+    this.band.editNotes()
   }
 
   dispose(): void {
@@ -1061,6 +1089,11 @@ export class Controls {
       }
 
       case 'bringBack': {
+        if (this.band.editor.active) {
+          this.band.editKey({ char: 'y' })
+          break
+        }
+
         this.bringBack()
         break
       }
@@ -1347,12 +1380,6 @@ export class Controls {
       }
 
       case '7': {
-        if (press.shift) {
-          this.showView('play')
-          band.editNotes()
-          break
-        }
-
         band.toggleSolo()
         break
       }

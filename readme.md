@@ -65,7 +65,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)                                       |
 | `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)                                        |
 | `6` / `7`                   | Mute / solo the track                                                                 |
-| `&`                         | Edit the track's notes on the piano roll (`Shift`+`7`)                                |
+| `Ctrl+E`                    | Edit the track's notes on the piano roll                                              |
 | `Enter`                     | Record, close the loop, stop or start overdubbing                                     |
 | `Space`                     | Play / stop                                                                           |
 | `Backspace`                 | Take back the last note recorded on this track                                        |
@@ -166,7 +166,7 @@ The selected track's loop shows as a piano roll under the keys whenever it fits.
 
 #### Editing notes
 
-Press `&` (`Shift`+`7`) to edit the selected track's loop. The roll takes the whole panel, with the note you're on lit, and the message line says what it is: `Note 1 of 8: C4 E4 G4 at bar 1 beat 1, 1 beat long`. These keys come before what they do elsewhere until you press `Esc`:
+Press `Ctrl+E` to edit the selected track's loop. The roll takes the whole panel, with the note you're on lit, and the message line says what it is: `Note 1 of 8: C4 E4 G4 at bar 1 beat 1, 1 beat long`. These keys come before what they do elsewhere until you press `Esc`:
 
 | Keys                         | What they do                                                  |
 | ---------------------------- | ------------------------------------------------------------- |
@@ -179,7 +179,7 @@ Press `&` (`Shift`+`7`) to edit the selected track's loop. The roll takes the wh
 | `I`                          | Copy them to right after themselves                           |
 | `Delete`                     | Remove them                                                   |
 | `U` / `Y`                    | Take back an edit / do it again                               |
-| `Esc`, `Enter`, `&` or `~`   | Back to playing                                               |
+| `Esc`, `Enter` or `Ctrl+E`   | Back to playing                                               |
 
 A chord is one note here, so it moves, transposes and is copied whole. `1`–`4` go on to another track's notes. Muted layers are left out. `Backspace` takes back edits too, in turn with the notes you recorded, and so does Undo on a controller. It's the same editor as in tPiano, tSynth and tBass.
 

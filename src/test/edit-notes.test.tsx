@@ -178,10 +178,10 @@ test('a note moved ahead of the playhead waits for the next pass', (t) => {
   t.is(band.trackState.layers[0]!.events[1]!.cycle, -1)
 })
 
-test('& puts the track on the roll with the editor keys first, and other screens end it', async (t) => {
+test('Ctrl+E puts the track on the roll with the editor keys first, and other screens end it', async (t) => {
   const band = newBand()
   const controls = new Controls({ band })
-  controls.handleInput('&', inkKey({ shift: true }))
+  controls.handleInput('e', inkKey({ ctrl: true }))
   t.true(band.editor.active)
   // U plays a note and Tab changes screen otherwise.
   controls.handleInput('\t', inkKey({ tab: true }))
@@ -190,6 +190,15 @@ test('& puts the track on the roll with the editor keys first, and other screens
   controls.handleInput('1', inkKey({}))
   t.true(band.editor.active)
   t.is(band.editor.pickedNotes.length, 1)
+  // A controller's Undo and Ctrl+Y work on the edits while there are any.
+  const before = shown(band.trackState.layers)
+  controls.handleInput('', inkKey({ upArrow: true }))
+  const edited = shown(band.trackState.layers)
+  t.notDeepEqual(edited, before)
+  band.pressButton('undo')
+  t.deepEqual(shown(band.trackState.layers), before)
+  controls.handleInput('y', inkKey({ ctrl: true }))
+  t.deepEqual(shown(band.trackState.layers), edited)
   controls.handleInput('o', inkKey({}))
   t.is(controls.getState().view, 'sound')
   t.false(band.editor.active)
@@ -198,7 +207,7 @@ test('& puts the track on the roll with the editor keys first, and other screens
   band.selectTrack(CHORDS)
   const app = render(<App band={band} />)
   await delay(20)
-  app.stdin.write('&')
+  app.stdin.write('\u{5}')
   await delay(30)
   const screen = plain(app.lastFrame())
   t.log(screen)
