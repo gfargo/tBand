@@ -53,7 +53,7 @@ export const helpSectionsFor = (layout: Layout): HelpSections => {
         [`${key(',')} ${key('.')}`, 'kit or set, heard'],
         ['[ ]', 'octave'],
         ['← → ↑ ↓', 'tone, space (⇧ more)'],
-        ['6  7', 'mute / solo'],
+        ['6  7  &', 'mute, solo, edit'],
         [key('p'), 'hear the last pad'],
         [`${keysFor('sampleSets')}  ~`, 'sample sets, roll'],
       ],

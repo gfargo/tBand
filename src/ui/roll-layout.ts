@@ -17,6 +17,8 @@ Where the roll ends up in a window, and what that leaves the keys.
 - `below`: under the keys, `height` rows, the full width.
 - `beside`: right of keys `keysWidth` columns wide, `width` columns and up
   to `height` rows.
+- `editing`: the roll has the panel to itself, `height` rows, while its notes
+  are edited.
 - `hidden`: no roll; the keys as they were.
 */
 export type RollPlacement =
@@ -28,6 +30,7 @@ export type RollPlacement =
       width: number
       height: number
     }
+  | { kind: 'editing'; tallKeys: boolean; height: number }
   | { kind: 'hidden'; tallKeys: boolean }
 
 /**

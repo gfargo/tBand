@@ -1,3 +1,4 @@
+import { NOTE_EDIT_HINTS } from '@gfargo/tsoundkit/note-edit'
 import { useApp, useInput, useWindowSize } from 'ink'
 import React, {
   useEffect,
@@ -721,6 +722,9 @@ function MessageText({
   )
 }
 
+const fitFirst = (choices: readonly string[], room: number): string =>
+  choices.find((text) => text.length <= room) ?? choices.at(-1)!
+
 /**
 The footer under a screen, for a line `room` wide.
 */
@@ -739,7 +743,9 @@ const footerFor = (
     }
 
     case 'play': {
-      return playFooter(band.looper, room)
+      return band.editor.active
+        ? fitFirst(NOTE_EDIT_HINTS, room)
+        : playFooter(band.looper, room)
     }
 
     case 'layers': {
@@ -825,7 +831,11 @@ const playPanelHeight = (height: number): number => height - 10
 The selected track's notes, as the roll draws them.
 */
 const selectedNotes = (band: Band): RollNote[] =>
-  rollNotes(band.trackState.layers, DEFAULT_VELOCITY)
+  rollNotes(
+    band.trackState.layers,
+    DEFAULT_VELOCITY,
+    new Set(band.notes.eventsOf(band.editor.pickedNotes))
+  )
 
 /**
 Where the selected track's roll goes in a window this size.
@@ -836,6 +846,15 @@ export const rollPlacement = (
   width: number,
   height: number
 ): RollPlacement => {
+  if (band.editor.active) {
+    // The notes being edited have the whole panel.
+    return {
+      kind: 'editing',
+      height: playPanelHeight(height),
+      tallKeys: false,
+    }
+  }
+
   const kind = band.trackState.sound.kind === 'drums' ? 'drums' : 'notes'
   return placeRoll({
     setting,
@@ -897,6 +916,10 @@ function PlayPanel({ band, placement, width, position }: PlayPanelProps) {
       }
     />
   )
+  if (placement.kind === 'editing') {
+    return roll
+  }
+
   if (placement.kind === 'beside') {
     return (
       <Box>

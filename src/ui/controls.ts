@@ -188,6 +188,18 @@ const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '='])
 
 /**
+What a held key does only once while notes are edited: the rest repeats.
+*/
+const ONCE_WHILE_EDITING: ReadonlySet<string> = new Set([
+  'delete',
+  'backspace',
+  'escape',
+  'return',
+  'tab',
+  'i',
+])
+
+/**
 What Shift makes of a key on a US keyboard, for terminals that send the
 key and Shift rather than the character (the kitty protocol, as tBand asks
 for it).
@@ -825,6 +837,10 @@ export class Controls {
       return
     }
 
+    if (this.editKey(press)) {
+      return
+    }
+
     if (!press.ctrl && !press.meta && isPlayKey(this.band, press.char)) {
       if (press.type !== 'release') {
         this.accents.set(press.char, press.shift)
@@ -858,6 +874,24 @@ export class Controls {
     this.command(press)
   }
 
+  /**
+  While notes are edited, the editor's keys come before what they do otherwise,
+  play keys among them. The others work as ever.
+  */
+  private editKey(press: KeyPress): boolean {
+    if (
+      !this.band.editor.active ||
+      press.type === 'release' ||
+      press.ctrl ||
+      press.meta
+    ) {
+      return false
+    }
+
+    const once = ONCE_WHILE_EDITING.has(press.name ?? press.char)
+    return (press.type === 'repeat' && once) || this.band.editKey(press)
+  }
+
   dispose(): void {
     this.confirm.dispose()
     this.picker?.close()
@@ -884,6 +918,11 @@ export class Controls {
   }
 
   private showView(view: View): void {
+    // The piano roll is on the play screen.
+    if (view !== 'play' && this.band.editor.active) {
+      this.band.editNotes()
+    }
+
     this.set({
       view,
       showHelp: false,
@@ -1308,6 +1347,12 @@ export class Controls {
       }
 
       case '7': {
+        if (press.shift) {
+          this.showView('play')
+          band.editNotes()
+          break
+        }
+
         band.toggleSolo()
         break
       }
@@ -1394,7 +1439,13 @@ export class Controls {
 
       case '`': {
         // Plain ` picks a sample set (a shared key); ~ places the roll.
-        if (press.shift) {
+        if (!press.shift) {
+          break
+        }
+
+        if (this.band.editor.active) {
+          this.band.editNotes()
+        } else {
           this.cycleRoll()
         }
 

@@ -65,6 +65,7 @@ On the drums track the same keys are twelve pads: kick, snare, hat and open hat 
 | `←` `→`                     | Tone: darker / brighter (`Shift`: bigger steps)                                       |
 | `↑` `↓`                     | Space: echo and reverb (`Shift`: bigger steps)                                        |
 | `6` / `7`                   | Mute / solo the track                                                                 |
+| `&`                         | Edit the track's notes on the piano roll (`Shift`+`7`)                                |
 | `Enter`                     | Record, close the loop, stop or start overdubbing                                     |
 | `Space`                     | Play / stop                                                                           |
 | `Backspace`                 | Take back the last note recorded on this track                                        |
@@ -162,6 +163,25 @@ New notes snap to the quantize grid as you record them: 1/16 to start with, and 
 The selected track's loop shows as a piano roll under the keys whenever it fits. Press `~` to move it beside them, again to hide it, and again to bring it back below; tBand remembers where you left it. Each note gets a row, named for the song's key, with the notes outside the key dimmed; on the drums track each pad the loop uses gets a row. Bar numbers run along the top with `│` at each bar, `┊` at each beat and `·` on the grid. Notes in the newest layer, the one `Delete` takes back, start with `●` and hold with `━`; older ones with `•` and `─`. Accents start with `◆` (`♦` in an older layer). While the loop plays, `▼` over the bar numbers marks where it is (red while recording) and the notes sounding show in reverse video; the names of notes you hold light up. The roll shrinks to fit: when it has more notes than rows, neighbouring notes share a row (`F2+`), the keys go down to one line each to make room, and beside the keys becomes below them in a narrow window. When even a small roll has no room, it hides and says so. Muted layers don't show, as they don't play.
 
 ![The chords track's two-bar loop on a piano roll, moved beside the keys with `~`, one row per note, with the chords sounding in reverse video](media/tband-roll.svg)
+
+#### Editing notes
+
+Press `&` (`Shift`+`7`) to edit the selected track's loop. The roll takes the whole panel, with the note you're on lit, and the message line says what it is: `Note 1 of 8: C4 E4 G4 at bar 1 beat 1, 1 beat long`. These keys come before what they do elsewhere until you press `Esc`:
+
+| Keys                         | What they do                                                  |
+| ---------------------------- | ------------------------------------------------------------- |
+| `←` `→` (`Shift`: pick more) | Pick the note before / after                                  |
+| `Tab`                        | Pick every note, or go back to one                            |
+| `↑` `↓` (`Shift`: octave)    | Move them up / down a semitone; on the drums, to the next pad |
+| `,` `.`                      | Move them earlier / later, by the grid `8` picks              |
+| `[` `]`                      | Shorten / lengthen them                                       |
+| `{` `}`                      | Softer / louder                                               |
+| `I`                          | Copy them to right after themselves                           |
+| `Delete`                     | Remove them                                                   |
+| `U` / `Y`                    | Take back an edit / do it again                               |
+| `Esc`, `Enter`, `&` or `~`   | Back to playing                                               |
+
+A chord is one note here, so it moves, transposes and is copied whole. `1`–`4` go on to another track's notes. Muted layers are left out. `Backspace` takes back edits too, in turn with the notes you recorded, and so does Undo on a controller. It's the same editor as in tPiano, tSynth and tBass.
 
 ## Scenes
 
