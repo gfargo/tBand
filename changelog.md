@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/gfargo/tBand/compare/v0.38.0...v0.39.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* bring a track's undo back with it, and run two tBands at once ([#167](https://github.com/gfargo/tBand/issues/167)) ([35ea0ba](https://github.com/gfargo/tBand/commit/35ea0ba005aebdfb8a8d93526289260101d75f28))
+
 ## [0.38.0](https://github.com/gfargo/tBand/compare/v0.37.0...v0.38.0) (2026-12-31)
 
 
