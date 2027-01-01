@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.1](https://github.com/gfargo/tBand/compare/v0.39.0...v0.39.1) (2027-01-01)
+
+
+### 🐞 Bug Fixes
+
+* draw from the top, and tell tFx this app's fader ([#169](https://github.com/gfargo/tBand/issues/169)) ([e821754](https://github.com/gfargo/tBand/commit/e821754620167670d69c8105c029fafad6b19949))
+
 ## [0.39.0](https://github.com/gfargo/tBand/compare/v0.38.0...v0.39.0) (2027-01-01)
 
 
