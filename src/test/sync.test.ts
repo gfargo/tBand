@@ -283,7 +283,7 @@ test('a tempo from another app applies without going back, on the beat', (t) => 
   t.is(band.song.tempo, 132)
   t.is(band.engine.tempo, 132)
   t.deepEqual(link.tempos, [])
-  t.regex(band.message ?? '', /tdrums set the tempo to 132/v)
+  t.regex(band.message ?? '', /tDrums set the tempo to 132/v)
   const from = clock.time + 0.3
   setup.run(4)
   const beat = 60 / 132
@@ -433,11 +433,11 @@ test('out of time is a problem in the header, and stays', (t) => {
 test('news of apps joining and leaving', (t) => {
   t.is(
     appsNews(['tband'], ['tband', 'tdrums'], 'tband'),
-    'tdrums joined in time'
+    'tDrums joined in time'
   )
-  t.is(appsNews(['tband', 'tdrums'], ['tband'], 'tband'), 'tdrums left')
+  t.is(appsNews(['tband', 'tdrums'], ['tband'], 'tband'), 'tDrums left')
   t.is(appsNews(['tband'], ['tband'], 'tband'), undefined)
-  t.is(appsNews(['tband'], ['tband', 'tband'], 'tband'), 'tband joined in time')
+  t.is(appsNews(['tband'], ['tband', 'tband'], 'tband'), 'tBand joined in time')
 })
 
 test('another app joining shows in a message, and news waits for the one showing', async (t) => {
@@ -445,11 +445,11 @@ test('another app joining shows in a message, and news waits for the one showing
   const { band, link } = setUp({}, 'leader', 96, 300)
   link.apps = ['tband', 'tpiano']
   link.emit({ grid: link.grid, reason: 'apps' })
-  t.is(band.message, 'tpiano joined in time')
+  t.is(band.message, 'tPiano joined in time')
   link.role = 'leader'
   link.emit({ grid: link.grid, reason: 'leader' })
   // The news that came second doesn't replace the first.
-  t.is(band.message, 'tpiano joined in time')
+  t.is(band.message, 'tPiano joined in time')
   await new Promise((resolve) => {
     setTimeout(resolve, 450)
   })
@@ -458,9 +458,9 @@ test('another app joining shows in a message, and news waits for the one showing
 
 test('news shows at once when nothing else is up, and never replaces a word being read', (t) => {
   const { band } = setUp({}, 'leader')
-  band.news('tpiano left')
-  t.is(band.message, 'tpiano left')
+  band.news('tPiano left')
+  t.is(band.message, 'tPiano left')
   band.say('Saved', { stay: true })
-  band.news('tdrums joined in time')
+  band.news('tDrums joined in time')
   t.is(band.message, 'Saved')
 })

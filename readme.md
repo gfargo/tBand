@@ -212,7 +212,7 @@ tband --sync     # in another
 The first app to start leads, and the others follow its tempo. The header says which: `sync: leading (tdrums)`, `sync: leading, no other apps yet` or `sync: following tdrums`, shortened to `sync: following` or `sync: follow` in a narrow window. If the others play at a tempo tBand can't (past 40 to 240 BPM), the header shows `sync: out of time` as a problem, in the error colour and never left out, until the tempo comes back.
 
 - `Space` and `Enter` start the loop on the others' next bar, so it lines up with what they're playing. Until that bar is heard, the header and the loop line count down the beats: `starts in 3 beats`. With no loop yet, the first take starts on the bar your first note falls in.
-- A tempo change anywhere (`-` `=`, tapping `0`, opening a song) reaches every app, and a tempo set elsewhere is saved with your song. tBand says who changed it (`tdrums set the tempo to 120 BPM`), who joined or left, and when it leads because the leader quit.
+- A tempo change anywhere (`-` `=`, tapping `0`, opening a song) reaches every app, and a tempo set elsewhere is saved with your song. tBand says who changed it (`tDrums set the tempo to 120 BPM`), who joined or left, and when it leads because the leader quit.
 - tBand keeps its bars on theirs as it plays. A 2-bar loop and a 4-bar beat both stay on the bar lines.
 - When the leader quits, another app takes over at the same tempo, and the music carries on.
 
