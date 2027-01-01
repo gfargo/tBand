@@ -168,14 +168,14 @@ test('a scene waiting for its bar is a lasting notice: it never fades, and goes 
   // Lasting: the board has no fade due for it.
   t.is(band.messages.nextChange(), undefined)
   // News waits behind it.
-  band.news('tpiano joined in time')
+  band.news('tPiano joined in time')
   t.is(band.message, 'Scene 2 starts on the next bar')
   band.problem('No sound: the player stopped', { id: 'sound' })
   advance(band, 3.4)
   t.is(band.looper.nextScene, undefined)
   band.resolve('sound')
   // The wait came down while the problem showed; the news has its turn.
-  t.is(band.message, 'tpiano joined in time')
+  t.is(band.message, 'tPiano joined in time')
   band.looper.stop()
 })
 
