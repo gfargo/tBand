@@ -727,13 +727,14 @@ const slugOf = (name: string, drop: RegExp, fallback: string): string => {
 
 /**
 A name for a new jam that no saved song has yet, so quitting never writes
-over another session's jam.
+over another session's jam. `first` is the number to start from: two tBands
+started together haven't saved anything yet, so each starts from its own.
 */
-export const jamName = (now = new Date()): string => {
+export const jamName = (now = new Date(), first = 1): string => {
   const pad = (value: number) => String(value).padStart(2, '0')
   const base = `Jam ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-  let name = base
-  for (let count = 2; fs.existsSync(songFile(name)); count++) {
+  let name = first === 1 ? base : `${base} ${first}`
+  for (let count = first + 1; fs.existsSync(songFile(name)); count++) {
     name = `${base} ${count}`
   }
 

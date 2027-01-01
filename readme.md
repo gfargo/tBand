@@ -218,6 +218,8 @@ The first app to start leads, and the others follow its tempo. The header says w
 
 tBand plays from 40 to 240 BPM. If another app goes faster or slower than that, tBand says so and plays on at its own pace until the tempo is back in range. If tBand can't reach the others, it says so and plays on its own.
 
+You can play two of them: start tBand again in another terminal and it is `tBand 2`, on its screen, in the other apps and in tFx, and starts a jam of its own. Each takes the lowest free number as it starts, so the one you start first is always plain tBand.
+
 ## Playing through tFx
 
 Run [tFx](https://github.com/gfargo/tFx) in another terminal and tBand's sound goes through its reverb and echo:

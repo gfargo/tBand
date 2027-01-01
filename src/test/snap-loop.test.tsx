@@ -244,6 +244,29 @@ test('Ctrl+Y after Undo took back a snap snaps again, though a clear came back b
   t.deepEqual(ticksOf(band), snapped)
 })
 
+for (const clear of ['clearTrack', 'clearAll'] as const) {
+  test(`Undo goes on from before a ${clear} that came back`, (t) => {
+    const band = newBand()
+    looseLoop(band)
+    const loose = ticksOf(band)
+    band.song.quantize = '1/4'
+    band.pressButton('quantize')
+    const snapped = ticksOf(band)
+    t.notDeepEqual(snapped, loose)
+    band[clear]()
+    t.deepEqual(ticksOf(band), [])
+    band.pressButton('undo')
+    t.deepEqual(ticksOf(band), snapped)
+    // The snap goes before the layer does.
+    band.pressButton('undo')
+    t.deepEqual(ticksOf(band), loose)
+    // And Backspace takes back single notes, as it did.
+    band.undo()
+    t.is(ticksOf(band).length, loose.length - 1)
+    t.regex(band.message ?? '', /Took back/v)
+  })
+}
+
 test('Undo passes over a snap whose layer is gone', (t) => {
   const band = newBand()
   looseLoop(band)

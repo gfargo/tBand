@@ -85,6 +85,12 @@ type RememberedSnap = {
   order?: number
 }
 
+/**
+What Backspace took back a track's notes and snaps with before a clear, for
+when the clear is taken back.
+*/
+export type UndoSteps = ReadonlyArray<RememberedNote | RememberedSnap>
+
 const isSnap = (
   item: RememberedNote | RememberedSnap
 ): item is RememberedSnap => 'moves' in item
@@ -1371,9 +1377,13 @@ export class Looper {
     this.changed()
   }
 
-  clearTrack(track: number): void {
+  /**
+  Clear a track in the scene playing. Returns what Backspace could take back on
+  it, for `setLayers` to put back with its layers.
+  */
+  clearTrack(track: number): UndoSteps {
     this.takenLayers = this.takenLayers.filter((taken) => taken.track !== track)
-    this.notes.forget((note) => note.track === track)
+    const steps = this.notes.forget((note) => note.track === track)
     this.recording.delete(track)
     const state = this.song.tracks[track]
     if (state) {
@@ -1383,19 +1393,27 @@ export class Looper {
     this.reschedule()
     this.engine.now({ type: 'allOff', track })
     this.changed()
+    return steps
   }
 
   /**
   Put a track's layers back as they were before a clear, or clear them
-  again, as Backspace and Ctrl+Y do after \ or |.
+  again, as Backspace and Ctrl+Y do after \ or |. `steps` are what the clear
+  returned: with the notes back, Backspace goes on from where it was.
   */
-  setLayers(track: number, layers: Layer[]): void {
+  setLayers(track: number, layers: Layer[], steps: UndoSteps = []): void {
     const state = this.song.tracks[track]
     if (!state) {
       return
     }
 
     state.layers = layers
+    for (const step of steps) {
+      if (step.track === track) {
+        this.notes.add(step)
+      }
+    }
+
     this.reschedule()
     this.engine.now({ type: 'allOff', track })
     this.changed()
@@ -1403,13 +1421,13 @@ export class Looper {
 
   /**
   Forget the scene's loop entirely: every track and the loop length. Other
-  scenes stay as they are.
+  scenes stay as they are. Returns what Backspace could take back.
   */
-  clearAll(): void {
+  clearAll(): UndoSteps {
     this.nextScene = undefined
     this.stop()
     this.recording.clear()
-    this.notes.clear()
+    const steps = this.notes.forget(() => true)
     this.takenLayers = []
     for (const track of this.song.tracks) {
       track.layers = []
@@ -1417,6 +1435,7 @@ export class Looper {
 
     this.song.loopTicks = 0
     this.changed()
+    return steps
   }
 
   /**
